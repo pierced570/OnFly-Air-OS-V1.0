@@ -6,6 +6,7 @@ import {
   buildInvoiceItineraryLines,
   buildInvoiceStopNotes,
 } from '@/domain/qbInvoice'
+import { formatClientTailLines } from '@/domain/sharedTripOperators'
 import { parseLooseDurationMinutes } from '@/domain/quickDispatchChain'
 import { formatClientLocal } from '@/domain/timeFmt'
 import type { TripStoreRow } from '@/lib/tripStore'
@@ -18,6 +19,8 @@ export type InvoiceTripFacts = {
   flightDate: string | null
   aircraftType: string | null
   tail: string | null
+  /** Client-facing tail lines (Leg 1 / Leg 2 or ranges). */
+  tailLines: string[]
   payTerms: string
   itineraryLines: string[]
   pickupAddress: string | null
@@ -55,6 +58,12 @@ export function invoiceTripFacts(
   const aircraftType =
     trip.quick?.aircraft_type || selected?.type_name || null
   const tail = trip.quick?.tail || selected?.tail || null
+  const tailLines = formatClientTailLines({
+    op1Tail: tail,
+    op2Tail: trip.quick?.operator2?.tail ?? null,
+    legCount: trip.quick?.legs?.length || 1,
+    fliesFromLeg: trip.quick?.flies_from_leg ?? null,
+  })
   const payTerms = trip.quick?.pay_terms || 'Net 30'
 
   const positionLeg = trip.eta_chain.find(
@@ -155,6 +164,7 @@ export function invoiceTripFacts(
     flightDate,
     aircraftType,
     tail,
+    tailLines,
     payTerms,
     itineraryLines: safeItinerary,
     pickupAddress,

@@ -8,10 +8,12 @@ import { resolveAircraftMtowLbs } from '@/lib/resolveAircraftMtow'
 import { computeReferralShareAmount } from '@/domain/referrals'
 import {
   newVendorLine,
+  sumVendorLineAmounts,
   type FinancialRecord,
   type FinancialVendorLine,
   type TaxBreakdownLine,
 } from '@/domain/financials'
+import { normalizeFliesFromLeg } from '@/domain/sharedTripOperators'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
 import { getReferral, getReferralByName } from '@/lib/referralStore'
 import { upsertFinancial, getFinancial } from '@/lib/financialsStore'
@@ -44,9 +46,12 @@ export function ensureFinancialFromBookedTrip(trip: TripStoreRow): FinancialReco
     trip.hard_quote?.total ??
     existing?.client_invoiced_amount ??
     0
-  const vendorCost =
-    trip.quick?.vendor_cost ?? existing?.vendor_amount ?? 0
-  const margin = round2(Number(clientPrice) - Number(vendorCost))
+  // quick.vendor_cost is the combined operator cost (op1 + optional op2).
+  const combinedVendorCost =
+    trip.quick?.vendor_cost != null
+      ? Number(trip.quick.vendor_cost) || 0
+      : (existing?.vendor_amount ?? 0)
+  const margin = round2(Number(clientPrice) - Number(combinedVendorCost))
 
   const referralName =
     (trip.referral?.name || trip.quick?.referred_by || existing?.referral_name || '')
@@ -136,34 +141,83 @@ export function ensureFinancialFromBookedTrip(trip: TripStoreRow): FinancialReco
     }
   }
 
-  // Keep extra vendors already on the ledger; refresh / seed the primary aircraft line.
+  // Keep ground/FBO lines; upsert up to two aircraft operator slots.
   const priorLines = existing?.vendor_lines ?? []
   const nonAircraft = priorLines.filter((l) => l.kind !== 'aircraft')
-  const priorAircraft =
-    priorLines.find((l) => l.kind === 'aircraft') ?? priorLines[0]
-  const aircraftLine: FinancialVendorLine = newVendorLine({
-    id: priorAircraft?.id ?? `${id}-aircraft`,
-    kind: 'aircraft',
-    vendor_name: vendorName ?? priorAircraft?.vendor_name ?? '',
-    tail_number: tail,
-    aircraft_type: aircraftType,
-    amount:
-      Number(vendorCost) ||
-      priorAircraft?.amount ||
-      0,
-    pay_terms: payTerms,
-    vendor_paid: priorAircraft?.vendor_paid ?? existing?.vendor_paid ?? false,
-    bill_logged_in_qb:
-      priorAircraft?.bill_logged_in_qb ?? existing?.bill_logged_in_qb ?? false,
-    vendor_bill_url:
-      priorAircraft?.vendor_bill_url ?? existing?.vendor_bill_url ?? null,
-    vendor_bill_verified:
-      priorAircraft?.vendor_bill_verified ??
-      existing?.vendor_bill_verified ??
-      false,
-    notes: priorAircraft?.notes ?? null,
-  })
-  const vendor_lines = [aircraftLine, ...nonAircraft]
+  const priorAircraft = priorLines
+    .filter((l) => l.kind === 'aircraft')
+    .sort((a, b) => (a.operator_slot ?? 99) - (b.operator_slot ?? 99))
+  const priorOp1 =
+    priorAircraft.find((l) => l.operator_slot === 1) ?? priorAircraft[0]
+  const priorOp2 =
+    priorAircraft.find((l) => l.operator_slot === 2) ??
+    (priorAircraft.length > 1 ? priorAircraft[1] : undefined)
+
+  const op2Meta = trip.quick?.operator2 ?? null
+  const op2Amount = op2Meta ? Number(op2Meta.cost) || 0 : 0
+  const op1Amount = op2Meta
+    ? round2(Number(combinedVendorCost) - op2Amount)
+    : Number(combinedVendorCost) || priorOp1?.amount || 0
+  const fliesFrom = normalizeFliesFromLeg(
+    trip.quick?.flies_from_leg,
+    trip.quick?.legs?.length ?? 0,
+  )
+
+  const aircraftLines: FinancialVendorLine[] = [
+    newVendorLine({
+      id: priorOp1?.id ?? `${id}-aircraft`,
+      kind: 'aircraft',
+      operator_slot: 1,
+      vendor_name: vendorName ?? priorOp1?.vendor_name ?? '',
+      tail_number: tail,
+      aircraft_type: aircraftType,
+      amount: op1Amount,
+      pay_terms: payTerms,
+      vendor_paid: priorOp1?.vendor_paid ?? existing?.vendor_paid ?? false,
+      bill_logged_in_qb:
+        priorOp1?.bill_logged_in_qb ?? existing?.bill_logged_in_qb ?? false,
+      vendor_bill_url:
+        priorOp1?.vendor_bill_url ?? existing?.vendor_bill_url ?? null,
+      vendor_bill_verified:
+        priorOp1?.vendor_bill_verified ??
+        existing?.vendor_bill_verified ??
+        false,
+      notes: priorOp1?.notes ?? null,
+      flies_from_leg: null,
+    }),
+  ]
+
+  if (op2Meta || priorOp2) {
+    const op2Name =
+      op2Meta?.operator_name?.trim() || priorOp2?.vendor_name || ''
+    const op2Type =
+      unifyAircraftType(op2Meta?.aircraft_type || priorOp2?.aircraft_type || '') ||
+      priorOp2?.aircraft_type ||
+      null
+    const op2Tail =
+      (op2Meta?.tail || priorOp2?.tail_number || '').trim().toUpperCase() ||
+      null
+    aircraftLines.push(
+      newVendorLine({
+        id: priorOp2?.id ?? `${id}-aircraft-2`,
+        kind: 'aircraft',
+        operator_slot: 2,
+        vendor_name: op2Name,
+        tail_number: op2Tail,
+        aircraft_type: op2Type,
+        amount: op2Meta ? op2Amount : priorOp2?.amount || 0,
+        pay_terms: payTerms,
+        vendor_paid: priorOp2?.vendor_paid ?? false,
+        bill_logged_in_qb: priorOp2?.bill_logged_in_qb ?? false,
+        vendor_bill_url: priorOp2?.vendor_bill_url ?? null,
+        vendor_bill_verified: priorOp2?.vendor_bill_verified ?? false,
+        notes: priorOp2?.notes ?? null,
+        flies_from_leg: fliesFrom ?? priorOp2?.flies_from_leg ?? null,
+      }),
+    )
+  }
+
+  const vendor_lines = [...aircraftLines, ...nonAircraft]
 
   const row: FinancialRecord = {
     id,
@@ -187,7 +241,8 @@ export function ensureFinancialFromBookedTrip(trip: TripStoreRow): FinancialReco
     tax_total,
     tax_breakdown,
     client_invoiced_amount: Number(clientPrice) || 0,
-    vendor_amount: Number(vendorCost) || 0,
+    vendor_amount:
+      sumVendorLineAmounts(vendor_lines) || Number(combinedVendorCost) || 0,
     margin,
     funded_by: existing?.funded_by ?? 'Jonny 1%',
     deposited_to: existing?.deposited_to ?? null,

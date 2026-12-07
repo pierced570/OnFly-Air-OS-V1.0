@@ -305,6 +305,14 @@ export type OfferRow = {
   quote_link_channel: 'sms' | 'email' | 'both'
 }
 
+/** Optional second aircraft operator on one shared Quick Dispatch trip. */
+export type QuickDispatchOperator2 = {
+  operator_name: string
+  aircraft_type: string
+  tail: string
+  cost: number
+}
+
 export type QuickDispatchMeta = {
   client_id: string
   client_name: string
@@ -333,6 +341,16 @@ export type QuickDispatchMeta = {
   pickup_stop?: PortalStopLocation | null
   /** Drop-off at last-leg dest. */
   dropoff_stop?: PortalStopLocation | null
+  /**
+   * Second aircraft operator on the same trip (one Financials line).
+   * `vendor_cost` stays the combined cost for legacy readers.
+   */
+  operator2?: QuickDispatchOperator2 | null
+  /**
+   * 1-based leg index where operator 2 takes over (that leg onward).
+   * Default for two-leg trips: 2.
+   */
+  flies_from_leg?: number | null
   legs: Array<{
     origin_icao: string
     dest_icao: string
@@ -2390,6 +2408,7 @@ export async function createInvoiceForTrip(
     flightDate: facts.flightDate,
     aircraftType: facts.aircraftType,
     tail: facts.tail,
+    tailLines: facts.tailLines,
     poNumber: po,
     payTerms,
     vendorNumber: (trips.get(tripId) ?? t).vendor_number,
@@ -2707,6 +2726,7 @@ export async function sendTripInvoiceEmail(
     flightDate: facts.flightDate,
     aircraftType: facts.aircraftType,
     tail: facts.tail,
+    tailLines: facts.tailLines,
     poNumber: po,
     payTerms: facts.payTerms,
     vendorNumber: trip.vendor_number,

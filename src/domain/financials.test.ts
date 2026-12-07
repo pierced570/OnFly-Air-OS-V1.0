@@ -45,6 +45,52 @@ function base(partial: Partial<FinancialRecord> = {}): FinancialRecord {
 }
 
 describe('vendor lines under one PO', () => {
+  it('rolls two aircraft operator costs into margin + investor basis', () => {
+    const c = computeFields(
+      base({
+        client_invoiced_amount: 10000,
+        vendor_lines: [
+          {
+            id: 'op1',
+            kind: 'aircraft',
+            operator_slot: 1,
+            vendor_name: 'Op One',
+            tail_number: 'N111AA',
+            aircraft_type: 'Caravan',
+            amount: 4000,
+            pay_terms: 'Net 30',
+            vendor_paid: false,
+            bill_logged_in_qb: false,
+            vendor_bill_url: null,
+            vendor_bill_verified: false,
+            notes: null,
+          },
+          {
+            id: 'op2',
+            kind: 'aircraft',
+            operator_slot: 2,
+            flies_from_leg: 2,
+            vendor_name: 'Op Two',
+            tail_number: 'N222BB',
+            aircraft_type: 'King Air',
+            amount: 3000,
+            pay_terms: 'Net 30',
+            vendor_paid: false,
+            bill_logged_in_qb: false,
+            vendor_bill_url: null,
+            vendor_bill_verified: false,
+            notes: null,
+          },
+        ],
+      }),
+    )
+    expect(c.vendor_amount).toBe(7000)
+    expect(c.margin).toBe(3000)
+    expect(c.jonny_invested).toBe(7000)
+    expect(c.vendor_name).toContain('Op One')
+    expect(c.vendor_name).toContain('Op Two')
+  })
+
   it('rolls multiple vendor amounts into margin math', () => {
     const c = computeFields(
       base({

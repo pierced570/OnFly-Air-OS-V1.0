@@ -124,12 +124,20 @@ export default function QuickDispatchPage({
   const [operatorId, setOperatorId] = useState<string | null>(null)
   const [aircraftType, setAircraftType] = useState('')
   const [tail, setTail] = useState('')
+  const [vendorCost, setVendorCost] = useState('')
+
+  const [addSecondOp, setAddSecondOp] = useState(false)
+  const [operator2, setOperator2] = useState('')
+  const [operator2Id, setOperator2Id] = useState<string | null>(null)
+  const [aircraftType2, setAircraftType2] = useState('')
+  const [tail2, setTail2] = useState('')
+  const [vendorCost2, setVendorCost2] = useState('')
+  const [fliesFromLeg, setFliesFromLeg] = useState(2)
 
   useEffect(() => {
     void ensureDeskOperatorsLoaded()
   }, [])
 
-  const [vendorCost, setVendorCost] = useState('')
   const [clientPrice, setClientPrice] = useState('')
   const [payTerms, setPayTerms] = useState('Net 30')
 
@@ -163,12 +171,17 @@ export default function QuickDispatchPage({
   const lastPoHint = poHint?.lastPo ?? null
   const suggestedPo = poHint?.suggestedPo ?? '00001'
 
+  const combinedVendorCost = useMemo(() => {
+    const a = Number(vendorCost) || 0
+    const b = addSecondOp ? Number(vendorCost2) || 0 : 0
+    return Math.round((a + b) * 100) / 100
+  }, [vendorCost, vendorCost2, addSecondOp])
+
   const margin = useMemo(() => {
-    const v = Number(vendorCost)
     const p = Number(clientPrice)
-    if (!Number.isFinite(v) || !Number.isFinite(p)) return null
-    return p - v
-  }, [vendorCost, clientPrice])
+    if (!Number.isFinite(p)) return null
+    return Math.round((p - combinedVendorCost) * 100) / 100
+  }, [clientPrice, combinedVendorCost])
 
   const selectedReferrer = referredById ? getReferral(referredById) : undefined
   const previewShare =
@@ -277,6 +290,16 @@ export default function QuickDispatchPage({
         setError('Real tail number required (not TBD) — needed for live tracking')
         return
       }
+      if (addSecondOp) {
+        if (!operator2.trim()) {
+          setError('Second operator name required')
+          return
+        }
+        if (!isAssignableAircraftTail(tail2)) {
+          setError('Second operator needs a real tail number (not TBD)')
+          return
+        }
+      }
 
       const poTyped = po.trim()
       const poFinal = poTyped || suggestedPo
@@ -323,7 +346,7 @@ export default function QuickDispatchPage({
         operator_name: operator.trim(),
         aircraft_type: unifyAircraftType(aircraftType) || aircraftType.trim(),
         tail: normalizeAircraftTail(tail),
-        vendor_cost: Number(vendorCost) || 0,
+        vendor_cost: combinedVendorCost,
         client_price: Number(clientPrice) || 0,
         pay_terms: payTerms,
         invoice_email: invoiceEmail.trim(),
@@ -337,6 +360,18 @@ export default function QuickDispatchPage({
             ? null
             : Number(referralShareOverride) || 0,
         notes: notes.trim(),
+        operator2: addSecondOp
+          ? {
+              operator_name: operator2.trim(),
+              aircraft_type:
+                unifyAircraftType(aircraftType2) || aircraftType2.trim(),
+              tail: normalizeAircraftTail(tail2),
+              cost: Number(vendorCost2) || 0,
+            }
+          : null,
+        flies_from_leg: addSecondOp
+          ? Math.min(Math.max(fliesFromLeg, 2), Math.max(legs.length, 2))
+          : null,
         pickup_stop: {
           ...pickupStop,
           icao: legs[0]?.origin_icao.trim().toUpperCase() || pickupStop.icao,
@@ -787,10 +822,10 @@ export default function QuickDispatchPage({
         </div>
       </section>
 
-      {/* Operator */}
+      {/* Operator 1 */}
       <section className="space-y-2">
         <div className="text-xs font-medium uppercase tracking-wider text-muted">
-          Operator &amp; aircraft
+          {addSecondOp ? 'Operator 1 & aircraft' : 'Operator & aircraft'}
         </div>
         <OperatorSelect
           value={operator}
@@ -838,37 +873,154 @@ export default function QuickDispatchPage({
             }}
           />
         </div>
+        <label className={label}>
+          {addSecondOp ? 'First operator cost ($)' : 'Operator cost ($)'}
+          <input
+            type="text"
+            inputMode="decimal"
+            className={input}
+            value={vendorCost}
+            onChange={(e) => {
+              const v = e.target.value.replace(/,/g, '')
+              if (v === '' || /^\d*\.?\d*$/.test(v)) setVendorCost(v)
+            }}
+            placeholder="0.00"
+          />
+        </label>
+        {!addSecondOp ? (
+          <button
+            type="button"
+            className="text-xs font-medium text-gold hover:text-gold-lt"
+            onClick={() => {
+              setAddSecondOp(true)
+              setFliesFromLeg(Math.min(2, Math.max(legs.length, 2)))
+            }}
+          >
+            + Add second operator
+          </button>
+        ) : null}
       </section>
+
+      {addSecondOp ? (
+        <section className="space-y-2 rounded-lg border border-gold/30 bg-gold/5 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-medium uppercase tracking-wider text-gold">
+              Operator 2 &amp; aircraft
+            </div>
+            <button
+              type="button"
+              className="text-[11px] text-late hover:underline"
+              onClick={() => {
+                setAddSecondOp(false)
+                setOperator2('')
+                setOperator2Id(null)
+                setAircraftType2('')
+                setTail2('')
+                setVendorCost2('')
+              }}
+            >
+              Remove operator 2
+            </button>
+          </div>
+          <OperatorSelect
+            value={operator2}
+            required
+            onChange={(name, hit) => {
+              setOperator2(name)
+              setOperator2Id(hit?.operator_id ?? null)
+              if (hit?.type_name && !aircraftType2.trim()) {
+                setAircraftType2(
+                  unifyAircraftType(hit.type_name) || hit.type_name,
+                )
+              }
+              if (
+                hit?.tail &&
+                isAssignableAircraftTail(hit.tail) &&
+                !tail2.trim()
+              ) {
+                setTail2(normalizeAircraftTail(hit.tail))
+              }
+            }}
+          />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <AircraftTypeFleetSelect
+              value={aircraftType2}
+              operatorName={operator2}
+              operatorId={operator2Id}
+              onChange={setAircraftType2}
+            />
+            <AircraftTailFleetSelect
+              value={tail2}
+              required
+              operatorName={operator2}
+              operatorId={operator2Id}
+              typeName={aircraftType2}
+              onChange={(next) => setTail2(normalizeAircraftTail(next))}
+              onPickAircraft={(hit) => {
+                setTail2(hit.tail)
+                if (hit.type_name) {
+                  setAircraftType2(
+                    unifyAircraftType(hit.type_name) || hit.type_name,
+                  )
+                }
+                if (hit.operator_name && !operator2.trim()) {
+                  setOperator2(hit.operator_name)
+                  setOperator2Id(hit.operator_id)
+                }
+              }}
+            />
+          </div>
+          <label className={label}>
+            Second operator cost ($)
+            <input
+              type="text"
+              inputMode="decimal"
+              className={input}
+              value={vendorCost2}
+              onChange={(e) => {
+                const v = e.target.value.replace(/,/g, '')
+                if (v === '' || /^\d*\.?\d*$/.test(v)) setVendorCost2(v)
+              }}
+              placeholder="0.00"
+            />
+          </label>
+          {legs.length > 2 ? (
+            <label className={label}>
+              Flies from (Op2 takes over)
+              <select
+                className={input}
+                value={fliesFromLeg}
+                onChange={(e) => setFliesFromLeg(Number(e.target.value))}
+              >
+                {legs.slice(1).map((_, idx) => {
+                  const legNum = idx + 2
+                  return (
+                    <option key={legNum} value={legNum}>
+                      Leg {legNum} onward
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          ) : (
+            <p className="text-[11px] text-muted">
+              Op1 flies Leg 1 · Op2 flies Leg 2
+            </p>
+          )}
+        </section>
+      ) : null}
 
       {/* Pricing */}
       <section className="space-y-2">
         <div className="text-xs font-medium uppercase tracking-wider text-muted">
           Pricing &amp; invoice
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <label className={label}>
-            Vendor cost ($)
-            <input
-              type="text"
-              inputMode="decimal"
-              min={0}
-              step="0.01"
-              className={input}
-              value={vendorCost}
-              onChange={(e) => {
-                const v = e.target.value.replace(/,/g, '')
-                if (v === '' || /^\d*\.?\d*$/.test(v)) setVendorCost(v)
-              }}
-              placeholder="0.00"
-            />
-          </label>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className={label}>
             Client price ($)
             <input
               type="text"
               inputMode="decimal"
-              min={0}
-              step="0.01"
               className={input}
               value={clientPrice}
               onChange={(e) => {
@@ -883,7 +1035,14 @@ export default function QuickDispatchPage({
             <div className="mt-1 rounded-md border border-border bg-surface-2 px-3 py-2.5 avionic text-sm text-cream">
               {margin == null
                 ? '—'
-                : `$${margin.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+                : `$${margin.toLocaleString(undefined, {
+                    maximumFractionDigits: 0,
+                  })}`}
+              {addSecondOp ? (
+                <span className="ml-2 text-[11px] font-sans text-muted">
+                  after both operator costs
+                </span>
+              ) : null}
             </div>
           </label>
         </div>

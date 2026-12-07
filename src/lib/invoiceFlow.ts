@@ -91,11 +91,21 @@ export async function sendFinancialInvoice(
   const vendorNote = client?.profile.vendor_number?.trim()
     ? `Vendor #${client.profile.vendor_number.trim()}`
     : null
+  const { formatClientTailLines } = await import('@/domain/sharedTripOperators')
+  const { aircraftOperatorLines } = await import('@/domain/financials')
+  const aircraftOps = aircraftOperatorLines(row.vendor_lines ?? [])
+  const tailLines = formatClientTailLines({
+    op1Tail: aircraftOps[0]?.tail_number ?? row.tail_number,
+    op2Tail: aircraftOps[1]?.tail_number ?? null,
+    legCount: aircraftOps.length > 1 ? 2 : 1,
+    fliesFromLeg: aircraftOps[1]?.flies_from_leg ?? null,
+  })
   const memo = buildInvoiceCustomerMemo({
     lane,
     flightDate: row.date_of_flight,
     aircraftType: row.aircraft_type,
     tail: row.tail_number,
+    tailLines,
     poNumber,
     payTerms: row.pay_terms || client?.pay_terms || 'Net 30',
     itineraryLines,

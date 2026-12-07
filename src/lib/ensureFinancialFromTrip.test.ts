@@ -38,6 +38,77 @@ describe('ensureFinancialFromBookedTrip', () => {
     clearFinancialOverrides()
   })
 
+  it('seeds two aircraft operator lines from shared Quick Dispatch', () => {
+    const trip = stubTrip({
+      id: 'trip-shared-1',
+      quick: {
+        client_id: 'c1',
+        client_name: 'Acme Air',
+        po: 'PO #01000',
+        timing: 'asap',
+        roundtrip: false,
+        cargo_only: true,
+        operator_name: 'Op One',
+        aircraft_type: 'Caravan',
+        tail: 'N111AA',
+        vendor_cost: 7000,
+        client_price: 10000,
+        pay_terms: 'Net 30',
+        invoice_email: 'bill@acme.test',
+        cc_emails: [],
+        send_invoice: false,
+        referred_by: '',
+        referral_id: null,
+        referral_share_amount: null,
+        notes: '',
+        operator2: {
+          operator_name: 'Op Two',
+          aircraft_type: 'King Air',
+          tail: 'N222BB',
+          cost: 3000,
+        },
+        flies_from_leg: 2,
+        legs: [
+          {
+            origin_icao: 'KCAK',
+            dest_icao: 'KMDW',
+            date: '2026-12-07',
+            pax: 0,
+            repo_time: '',
+            live_leg_time: '',
+          },
+          {
+            origin_icao: 'KMDW',
+            dest_icao: 'KORD',
+            date: '2026-12-07',
+            pax: 0,
+            repo_time: '',
+            live_leg_time: '',
+          },
+        ],
+      },
+    })
+
+    const row = ensureFinancialFromBookedTrip(trip)
+    expect(row.margin).toBe(3000)
+    expect(row.vendor_amount).toBe(7000)
+    const aircraft = row.vendor_lines.filter((l) => l.kind === 'aircraft')
+    expect(aircraft).toHaveLength(2)
+    expect(aircraft[0]?.vendor_name).toBe('Op One')
+    expect(aircraft[0]?.amount).toBe(4000)
+    expect(aircraft[0]?.operator_slot).toBe(1)
+    expect(aircraft[1]?.vendor_name).toBe('Op Two')
+    expect(aircraft[1]?.amount).toBe(3000)
+    expect(aircraft[1]?.operator_slot).toBe(2)
+    expect(aircraft[1]?.flies_from_leg).toBe(2)
+
+    // Re-ensure must keep both aircraft slots (not wipe Op2).
+    const again = ensureFinancialFromBookedTrip(trip)
+    expect(again.vendor_lines.filter((l) => l.kind === 'aircraft')).toHaveLength(
+      2,
+    )
+  })
+
   it('writes referral name + computed share onto ledger', () => {
     const person = addReferral({
       name: 'Casey Broker',

@@ -32,6 +32,10 @@ export type FinancialVendorLine = {
   vendor_bill_url: string | null
   vendor_bill_verified: boolean
   notes: string | null
+  /** Aircraft operator slot on a shared trip (1 or 2). */
+  operator_slot?: 1 | 2 | null
+  /** 1-based leg where this operator takes over (usually set on slot 2). */
+  flies_from_leg?: number | null
 }
 
 export type FinancialRecord = {
@@ -111,8 +115,29 @@ export function newVendorLine(
     vendor_bill_url: null,
     vendor_bill_verified: false,
     notes: null,
+    operator_slot: null,
+    flies_from_leg: null,
     ...partial,
   }
+}
+
+/** Aircraft operators only (shared-trip slots), ordered Op1 → Op2. */
+export function aircraftOperatorLines(
+  lines: FinancialVendorLine[],
+): FinancialVendorLine[] {
+  const aircraft = lines.filter((l) => l.kind === 'aircraft')
+  return [...aircraft].sort((a, b) => {
+    const sa = a.operator_slot ?? 99
+    const sb = b.operator_slot ?? 99
+    if (sa !== sb) return sa - sb
+    return a.id.localeCompare(b.id)
+  })
+}
+
+export const MAX_AIRCRAFT_OPERATORS = 2
+
+export function canAddAircraftOperator(lines: FinancialVendorLine[]): boolean {
+  return aircraftOperatorLines(lines).length < MAX_AIRCRAFT_OPERATORS
 }
 
 /** When lines are empty, synthesize one from the rolled vendor_* fields. */
