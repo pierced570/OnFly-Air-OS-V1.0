@@ -29,6 +29,7 @@ import {
 import { formatInvoicePoHint } from '@/domain/invoicePoHint'
 import { getReferralByName } from '@/lib/referralStore'
 import { sendFinancialInvoice } from '@/lib/invoiceFlow'
+import { downloadFinancialsZip } from '@/lib/financialsZipExport'
 import { useQuickBooksDashboard } from '@/lib/useQuickBooksDashboard'
 import { isRealQbEnabled } from '@/adapters/accounting'
 import {
@@ -131,6 +132,7 @@ export default function FinancialsPage() {
   const [openAll, setOpenAll] = useState<Drawer>(null)
   const [invoiceBusy, setInvoiceBusy] = useState<string | null>(null)
   const [invoiceMsg, setInvoiceMsg] = useState<string | null>(null)
+  const [exportBusy, setExportBusy] = useState(false)
   const qb = useQuickBooksDashboard()
   const editedCount = financialOverrideCount()
 
@@ -425,6 +427,33 @@ export default function FinancialsPage() {
             }}
           >
             Collapse all
+          </button>
+          <button
+            type="button"
+            disabled={exportBusy || filtered.length === 0}
+            className="shrink-0 rounded border border-gold/50 px-3 py-2 font-medium text-gold hover:bg-gold/10 disabled:opacity-40"
+            onClick={() => {
+              setExportBusy(true)
+              setInvoiceMsg(null)
+              void downloadFinancialsZip(filtered)
+                .then((r) => {
+                  setInvoiceMsg(
+                    `Exported ${r.filename} · ${r.downloadedBills} bill file(s) · ${r.missingBills} missing-bill row(s)${
+                      r.failedDownloads
+                        ? ` · ${r.failedDownloads} download failure(s)`
+                        : ''
+                    }`,
+                  )
+                })
+                .catch((e) =>
+                  setInvoiceMsg(
+                    e instanceof Error ? e.message : String(e),
+                  ),
+                )
+                .finally(() => setExportBusy(false))
+            }}
+          >
+            {exportBusy ? 'Exporting…' : 'Export CSV'}
           </button>
         </div>
         {selected.size > 0 && (

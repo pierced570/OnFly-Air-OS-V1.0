@@ -18,6 +18,7 @@ import {
 import { buildPortalDispatchSees } from '@/domain/portalGuestHardQuote'
 import {
   emptyTripRequestDraft,
+  syncLegPayloadFromCargoOnly,
   type TripRequestDraft,
   type TripRequestRecord,
 } from '@/domain/tripRequest'
@@ -537,6 +538,21 @@ export default function PortalRequestPage() {
         loginHref={`/portal/login?next=${loginNext}`}
         sheet={bookSheet}
         wizardStep={wizardStep}
+        cargoOnly={liveDraft.cargo_only}
+        onCargoOnly={(cargoOnly) => {
+          const cur = formRef.current?.getDraft() ?? liveDraft
+          const next = syncLegPayloadFromCargoOnly({
+            ...cur,
+            cargo_only: cargoOnly,
+            pax_details_deferred: cargoOnly
+              ? false
+              : cur.pax_details_deferred,
+            pax: cargoOnly ? [] : cur.pax,
+          })
+          setLiveDraft(next)
+          setEditDraft(next)
+          setFormKey((k) => k + 1)
+        }}
         dispatch={dispatchSees}
         notes={panelNotes}
         onNotes={setPanelNotes}

@@ -1,7 +1,6 @@
 /**
- * Dispatch Center — one waterfall dashboard for day-to-day ops.
- * Consolidates Board / scratchpad / parse / chat / QD / new trip
- * without dropping their routes (tools drawer + deep links).
+ * Dispatch Center — Quick Dispatch or Quote a trip, plus Active attention list.
+ * Trip spine unchanged; deep links (?tool= / ?drawer=&focus=) still work.
  */
 
 import {
@@ -77,53 +76,6 @@ const TOOLS: {
   { id: 'newtrip', label: 'Start new request', hint: 'Full trip request form' },
   { id: 'chat', label: 'Trip contacts', hint: 'Click-to-call on trips going out' },
 ]
-
-function StageStrip({
-  counts,
-  openDrawer,
-  onSelect,
-}: {
-  counts: Record<DispatchDrawerId, number>
-  openDrawer: DispatchDrawerId | 'tools' | null
-  onSelect: (id: DispatchDrawerId) => void
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-      {DISPATCH_DRAWERS.map((d) => {
-        const count = counts[d.id]
-        const active = openDrawer === d.id
-        const hot = count > 0
-        return (
-          <button
-            key={d.id}
-            type="button"
-            onClick={() => onSelect(d.id)}
-            className={[
-              'rounded-xl border px-3 py-3 text-left transition-colors',
-              active
-                ? 'border-gold/55 bg-surface-2 ring-1 ring-gold/20'
-                : hot
-                  ? 'border-gold/40 bg-surface hover:border-gold/55'
-                  : 'border-border/70 bg-surface hover:border-border',
-            ].join(' ')}
-          >
-            <div
-              className={[
-                'avionic text-2xl font-semibold leading-none tabular-nums',
-                hot ? 'text-gold' : 'text-muted',
-              ].join(' ')}
-            >
-              {count}
-            </div>
-            <div className="mt-1.5 text-xs leading-snug text-muted">
-              {d.shortLabel}
-            </div>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
 
 function Chip({
   children,
@@ -230,70 +182,6 @@ function WaterfallCardHeader({
         </button>
       ) : null}
     </div>
-  )
-}
-
-function Drawer({
-  id,
-  title,
-  blurb,
-  count,
-  open,
-  onToggle,
-  children,
-}: {
-  id: string
-  title: string
-  blurb: string
-  count: number
-  open: boolean
-  onToggle: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <section className="overflow-hidden rounded-xl border border-border/80 bg-surface">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={`drawer-${id}`}
-        onClick={onToggle}
-        className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-surface-2/50"
-      >
-        <span
-          className={[
-            'avionic text-sm text-muted transition-transform',
-            open ? 'rotate-90 text-gold' : '',
-          ].join(' ')}
-          aria-hidden
-        >
-          ▸
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-cream">
-            {title}
-          </span>
-          <span className="mt-0.5 block text-sm text-muted">{blurb}</span>
-        </span>
-        <span
-          className={[
-            'avionic flex h-8 min-w-8 items-center justify-center rounded-full border px-2 text-sm font-semibold tabular-nums',
-            count > 0
-              ? 'border-gold/55 text-gold'
-              : 'border-border/80 text-muted',
-          ].join(' ')}
-        >
-          {count}
-        </span>
-      </button>
-      {open && (
-        <div
-          id={`drawer-${id}`}
-          className="border-t border-border/50 px-3 pb-3 pt-3"
-        >
-          {children}
-        </div>
-      )}
-    </section>
   )
 }
 
@@ -1217,10 +1105,6 @@ export default function DispatchCenterPage() {
 
   const scratchPreview = scratch.body.trim()
 
-  function toggle(id: DispatchDrawerId | 'tools') {
-    setOpenDrawer((cur) => (cur === id ? null : id))
-    if (id !== 'tools') setTool(null)
-  }
 
   function pushToTripRequests() {
     setPushError(null)
@@ -1238,14 +1122,6 @@ export default function DispatchCenterPage() {
     clearScratchPad()
     setPushError(null)
   }
-
-  const stageCounts = useMemo(
-    () =>
-      Object.fromEntries(
-        DISPATCH_DRAWERS.map((d) => [d.id, buckets[d.id].length]),
-      ) as Record<DispatchDrawerId, number>,
-    [buckets],
-  )
 
   if (tool) {
     const Tool = {
@@ -1282,42 +1158,97 @@ export default function DispatchCenterPage() {
     )
   }
 
+  const attention = useMemo(() => {
+    const order: DispatchDrawerId[] = [
+      'requests',
+      'offers',
+      'submitted_quotes',
+      'quotes',
+      'approved',
+      'tracking',
+    ]
+    return order.flatMap((id) =>
+      buckets[id].map((card) => ({
+        stage: id,
+        label:
+          DISPATCH_DRAWERS.find((d) => d.id === id)?.shortLabel ?? id,
+        card,
+      })),
+    )
+  }, [buckets])
+
+  const focusedStage = useMemo(() => {
+    if (drawerParam && DRAWER_IDS.has(drawerParam)) {
+      return drawerParam as DispatchDrawerId
+    }
+    if (focusTripId) {
+      for (const d of DISPATCH_DRAWERS) {
+        if (buckets[d.id].some((c) => c.trip_id === focusTripId || c.id === focusTripId)) {
+          return d.id
+        }
+      }
+    }
+    return null
+  }, [drawerParam, focusTripId, buckets])
+
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-cream">
-            Dispatch center
-          </h1>
-          <p className="text-sm text-muted">
-            Requests → offers → quotes → approved → live tracking.
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => nav('/scratch')}
-            className="rounded-lg border border-gold/55 bg-transparent px-4 py-2.5 text-sm font-semibold text-gold hover:bg-gold/10"
-          >
-            Start new request
-          </button>
-          <button
-            type="button"
-            onClick={() => setTool('quick')}
-            className="rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-ink hover:bg-gold-lt"
-          >
-            Quick Dispatch
-          </button>
-        </div>
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight text-cream">
+          Dispatch
+        </h1>
+        <p className="text-sm text-muted">
+          Record a trip, message operators, quote the client, invoice, then
+          track — one trip spine.
+        </p>
       </header>
 
-      <StageStrip
-        counts={stageCounts}
-        openDrawer={openDrawer}
-        onSelect={(id) => {
-          setOpenDrawer(id)
-        }}
-      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => setTool('quick')}
+          className="rounded-2xl border border-gold/50 bg-gold/10 px-5 py-5 text-left transition hover:border-gold hover:bg-gold/15"
+        >
+          <div className="text-lg font-semibold text-gold">Quick Dispatch</div>
+          <p className="mt-1 text-sm text-muted">
+            Known trip — pick operator, price, book now
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTool('newtrip')}
+          className="rounded-2xl border border-border bg-surface px-5 py-5 text-left transition hover:border-gold/40"
+        >
+          <div className="text-lg font-semibold text-cream">Quote a trip</div>
+          <p className="mt-1 text-sm text-muted">
+            Record request → ping operators → hard quote client
+          </p>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => nav('/scratch')}
+          className="rounded-lg border border-border px-3 py-2 text-muted hover:text-cream"
+        >
+          Scratchpad
+        </button>
+        <button
+          type="button"
+          onClick={() => nav('/desk')}
+          className="rounded-lg border border-border px-3 py-2 text-muted hover:text-cream"
+        >
+          Parse &amp; shortlist
+        </button>
+        <button
+          type="button"
+          onClick={() => setTool('chat')}
+          className="rounded-lg border border-border px-3 py-2 text-muted hover:text-cream"
+        >
+          Trip contacts
+        </button>
+      </div>
 
       {deskFlash ? (
         <div
@@ -1419,26 +1350,93 @@ export default function DispatchCenterPage() {
         </div>
       ) : null}
 
-      {DISPATCH_DRAWERS.map((d) => (
-        <Drawer
-          key={d.id}
-          id={d.id}
-          title={d.label}
-          blurb={d.blurb}
-          count={buckets[d.id].length}
-          open={openDrawer === d.id}
-          onToggle={() => toggle(d.id)}
-        >
-          {d.id === 'offers' ||
-          d.id === 'quotes' ||
-          d.id === 'submitted_quotes' ? (
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-gold">
+              Active
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Trips that need a tap — not empty stage theater.
+            </p>
+          </div>
+          <span className="avionic text-sm text-muted">
+            {attention.length} open
+          </span>
+        </div>
+
+        {attention.length === 0 ? (
+          <p className="rounded-xl border border-border/70 bg-surface px-4 py-6 text-sm text-muted">
+            Nothing waiting. Start with Quick Dispatch or Quote a trip.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {attention.slice(0, 40).map(({ stage, label, card }) => (
+              <li key={`${stage}-${card.id}`}>
+                <button
+                  type="button"
+                  className="flex w-full items-start justify-between gap-3 rounded-xl border border-border/70 bg-surface px-3.5 py-3 text-left hover:border-gold/40"
+                  onClick={() => {
+                    setOpenDrawer(stage)
+                    const next = new URLSearchParams(searchParams)
+                    next.set('drawer', stage)
+                    if (card.trip_id || card.kind === 'trip') {
+                      next.set('focus', card.trip_id ?? card.id)
+                    } else {
+                      next.delete('focus')
+                    }
+                    setSearchParams(next, { replace: true })
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-gold">
+                      {label}
+                    </div>
+                    <div className="mt-0.5 truncate text-sm font-semibold text-cream">
+                      {card.title}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-muted">
+                      {card.subtitle}
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-gold">→</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {focusedStage ? (
+        <section className="space-y-2 rounded-xl border border-gold/30 bg-gold/5 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-cream">
+              {DISPATCH_DRAWERS.find((d) => d.id === focusedStage)?.label}
+            </h3>
+            <button
+              type="button"
+              className="text-xs text-muted hover:text-cream"
+              onClick={() => {
+                setOpenDrawer(null)
+                const next = new URLSearchParams(searchParams)
+                next.delete('drawer')
+                next.delete('focus')
+                setSearchParams(next, { replace: true })
+              }}
+            >
+              Close
+            </button>
+          </div>
+          {focusedStage === 'offers' ||
+          focusedStage === 'quotes' ||
+          focusedStage === 'submitted_quotes' ? (
             <OfferTripList
-              cards={buckets[d.id]}
+              cards={buckets[focusedStage]}
               focusTripId={focusTripId}
               mode={
-                d.id === 'quotes'
+                focusedStage === 'quotes'
                   ? 'quotes'
-                  : d.id === 'submitted_quotes'
+                  : focusedStage === 'submitted_quotes'
                     ? 'submitted'
                     : 'offers'
               }
@@ -1450,57 +1448,23 @@ export default function DispatchCenterPage() {
               onDeleteCard={removeWaterfallCard}
               onDeleteOffer={removeOfferRow}
               onApproveCard={
-                d.id === 'quotes' ? approveWaterfallCard : undefined
+                focusedStage === 'quotes' ? approveWaterfallCard : undefined
               }
               onApproveOffer={
-                d.id === 'quotes' ? approveOfferRow : undefined
+                focusedStage === 'quotes' ? approveOfferRow : undefined
               }
-              approvingId={d.id === 'quotes' ? approvingId : null}
+              approvingId={focusedStage === 'quotes' ? approvingId : null}
             />
           ) : (
             <CardList
-              cards={buckets[d.id]}
+              cards={buckets[focusedStage]}
               onDeleteCard={removeWaterfallCard}
-              showBookedActions={d.id === 'approved'}
-              showTrackingActions={d.id === 'tracking'}
+              showBookedActions={focusedStage === 'approved'}
+              showTrackingActions={focusedStage === 'tracking'}
             />
           )}
-        </Drawer>
-      ))}
-
-      <Drawer
-        id="tools"
-        title="Work tools"
-        blurb="Scratchpad, parse, chat, start new request"
-        count={TOOLS.length}
-        open={openDrawer === 'tools'}
-        onToggle={() => toggle('tools')}
-      >
-        <div className="grid gap-2 sm:grid-cols-2">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                // Same destinations as pre-login: scratchpad = /, parse = /desk
-                if (t.id === 'scratchpad') {
-                  nav('/scratch')
-                  return
-                }
-                if (t.id === 'parse') {
-                  nav('/desk')
-                  return
-                }
-                setTool(t.id)
-              }}
-              className="rounded-xl border border-border/70 bg-surface-2 px-3 py-3 text-left hover:border-gold/40"
-            >
-              <div className="text-sm font-semibold text-cream">{t.label}</div>
-              <div className="mt-0.5 text-xs text-muted">{t.hint}</div>
-            </button>
-          ))}
-        </div>
-      </Drawer>
+        </section>
+      ) : null}
     </div>
   )
 }
