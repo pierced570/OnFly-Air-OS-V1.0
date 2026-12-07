@@ -1,5 +1,5 @@
 /**
- * Staff gate — lighter gray surface.
+ * Staff gate — dark glass surface (brand near-black + gold).
  * Scratchpad: type call notes first, then sign in before moving on.
  * Operations Login: roster name + phone → Dispatch dashboard.
  */
@@ -59,6 +59,9 @@ function writeLastName(name: string): void {
   }
 }
 
+const fieldClass =
+  'mt-1.5 w-full rounded-xl border border-white/15 bg-[#141416] px-3 py-3.5 text-base text-[#F4F2EC] outline-none placeholder:text-[#6A6A70] focus:border-gold focus:shadow-[0_0_0_3px_rgba(201,162,39,0.18)]'
+
 export default function StaffLoginPage() {
   const [params] = useSearchParams()
   const nav = useNavigate()
@@ -91,7 +94,6 @@ export default function StaffLoginPage() {
           ? '/dispatch'
           : safeNext
 
-  // Already signed in → destination (skip form).
   useEffect(() => {
     const existing = getSession()
     if (existing) {
@@ -145,21 +147,21 @@ export default function StaffLoginPage() {
 
   return (
     <div
-      className="relative flex min-h-screen flex-col bg-[#5E5E66] text-cream"
+      className="relative flex min-h-screen flex-col bg-[#0C0C0E] text-[#F4F2EC]"
       data-theme="dispatcher"
     >
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 80% 45% at 50% -5%, rgba(201,162,39,0.12), transparent 55%), linear-gradient(180deg, #72727A 0%, #5E5E66 50%, #56565E 100%)',
+            'radial-gradient(ellipse 70% 40% at 50% -8%, rgba(201,162,39,0.16), transparent 55%), linear-gradient(180deg, #141416 0%, #0C0C0E 48%, #08080A 100%)',
         }}
       />
 
       <header className="relative z-10 flex items-center justify-between px-5 py-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8">
         <Link
           to="/"
-          className="text-xs font-semibold text-cream/55 transition hover:text-gold"
+          className="text-xs font-semibold text-[#A8A8AE] transition hover:text-gold"
         >
           ← Client portal
         </Link>
@@ -182,10 +184,10 @@ export default function StaffLoginPage() {
             <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-gold">
               {BRAND_TAGLINE}
             </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-cream">
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#F4F2EC]">
               Staff login
             </h1>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-cream/60">
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#A8A8AE]">
               Scratchpad for live call notes, or Operations for the dispatch
               dashboard.
             </p>
@@ -198,12 +200,12 @@ export default function StaffLoginPage() {
               className={[
                 'rounded-xl border px-3 py-3 text-left transition',
                 mode === 'scratch'
-                  ? 'border-gold bg-gold/15 text-cream'
-                  : 'border-cream/20 bg-cream/[0.06] text-cream/75 hover:border-cream/35 hover:text-cream',
+                  ? 'border-gold bg-gold/15 text-[#F4F2EC]'
+                  : 'border-white/12 bg-white/[0.04] text-[#A8A8AE] hover:border-gold/40 hover:text-[#F4F2EC]',
               ].join(' ')}
             >
               <div className="text-sm font-semibold">Scratchpad</div>
-              <div className="mt-0.5 text-[11px] text-cream/50">
+              <div className="mt-0.5 text-[11px] opacity-70">
                 Type notes first, then sign in
               </div>
             </button>
@@ -213,27 +215,27 @@ export default function StaffLoginPage() {
               className={[
                 'rounded-xl border px-3 py-3 text-left transition',
                 mode === 'operations'
-                  ? 'border-gold bg-gold/15 text-cream'
-                  : 'border-cream/20 bg-cream/[0.06] text-cream/75 hover:border-cream/35 hover:text-cream',
+                  ? 'border-gold bg-gold/15 text-[#F4F2EC]'
+                  : 'border-white/12 bg-white/[0.04] text-[#A8A8AE] hover:border-gold/40 hover:text-[#F4F2EC]',
               ].join(' ')}
             >
               <div className="text-sm font-semibold">Operations Login</div>
-              <div className="mt-0.5 text-[11px] text-cream/50">
+              <div className="mt-0.5 text-[11px] opacity-70">
                 Dispatch dashboard
               </div>
             </button>
           </div>
 
           {mode === 'scratch' ? (
-            <div className="mb-4 space-y-2 rounded-2xl border border-cream/20 bg-cream/[0.08] p-4 sm:p-5">
+            <div className="mb-4 space-y-2 rounded-2xl border border-white/12 bg-[#141416]/90 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="staff-scratch-notes"
-                  className="text-xs font-medium text-cream/60"
+                  className="text-xs font-medium text-[#A8A8AE]"
                 >
                   Call notes — type now, no login yet
                 </label>
-                <span className="text-[10px] text-cream/40">
+                <span className="text-[10px] text-[#6A6A70]">
                   Autosaved
                   {pad.updated_at
                     ? ` · ${new Date(pad.updated_at).toLocaleTimeString()}`
@@ -249,10 +251,10 @@ export default function StaffLoginPage() {
 KCAK → KMDW
 2 skids ASAP
 Contact: ops@…`}
-                className="min-h-[10rem] w-full resize-y rounded-xl border border-cream/20 bg-[#4A4A52] px-3 py-3 font-mono text-sm leading-relaxed text-cream outline-none placeholder:text-cream/35 focus:border-gold sm:min-h-[12rem]"
+                className="min-h-[10rem] w-full resize-y rounded-xl border border-white/15 bg-[#0C0C0E] px-3 py-3 font-mono text-sm leading-relaxed text-[#F4F2EC] outline-none placeholder:text-[#6A6A70] focus:border-gold sm:min-h-[12rem]"
                 spellCheck
               />
-              <p className="text-[11px] text-cream/45">
+              <p className="text-[11px] text-[#6A6A70]">
                 When the call ends, sign in below — notes stay with you on the
                 scratchpad.
               </p>
@@ -261,18 +263,18 @@ Contact: ops@…`}
 
           <form
             onSubmit={(e) => void submit(e)}
-            className="space-y-4 rounded-2xl border border-cream/20 bg-cream/[0.1] p-5 sm:p-6"
+            className="space-y-4 rounded-2xl border border-white/12 bg-[#141416]/95 p-5 shadow-[0_30px_80px_rgba(0,0,0,0.45)] sm:p-6"
           >
-            <p className="text-xs font-medium text-cream/55">
+            <p className="text-xs font-medium text-[#A8A8AE]">
               {mode === 'scratch'
                 ? 'Sign in to keep working from this pad'
                 : 'Roster name and phone → Operations dashboard'}
             </p>
-            <label className="block text-xs font-medium text-cream/60">
+            <label className="block text-xs font-medium text-[#A8A8AE]">
               Name on roster
               <input
                 ref={nameRef}
-                className="mt-1.5 w-full rounded-xl border border-cream/25 bg-[#4A4A52] px-3 py-3.5 text-base text-cream outline-none placeholder:text-cream/35 focus:border-gold"
+                className={fieldClass}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="name"
@@ -280,10 +282,10 @@ Contact: ops@…`}
                 placeholder="First Last"
               />
             </label>
-            <label className="block text-xs font-medium text-cream/60">
+            <label className="block text-xs font-medium text-[#A8A8AE]">
               Phone on roster
               <PhoneInput
-                className="mt-1.5 w-full rounded-xl border border-cream/25 bg-[#4A4A52] px-3 py-3.5 font-mono text-base text-cream outline-none focus:border-gold"
+                className={`${fieldClass} font-mono`}
                 value={phone}
                 onChange={setPhone}
                 required
@@ -298,7 +300,7 @@ Contact: ops@…`}
             ) : null}
 
             {syncHint ? (
-              <p className="text-xs text-cream/45">
+              <p className="text-xs text-[#6A6A70]">
                 Roster sync note: {syncHint}
               </p>
             ) : null}
@@ -308,7 +310,7 @@ Contact: ops@…`}
               disabled={
                 busy || !rosterReady || !name.trim() || phone.length < 10
               }
-              className="w-full min-h-12 rounded-xl bg-gold text-sm font-semibold text-ink transition hover:bg-gold-lt disabled:opacity-45"
+              className="w-full min-h-12 rounded-xl bg-gold text-sm font-semibold text-[#0C0C0E] transition hover:bg-gold-lt disabled:opacity-45"
             >
               {!rosterReady
                 ? 'Loading roster…'
@@ -320,14 +322,14 @@ Contact: ops@…`}
             </button>
           </form>
 
-          <p className="mt-5 text-center text-xs leading-relaxed text-cream/45">
+          <p className="mt-5 text-center text-xs leading-relaxed text-[#6A6A70]">
             Need access? Ask Pierce under Admin → Staff access.
             {mode === 'scratch' ? (
               <>
                 <br />
                 <Link
                   to="/scratch"
-                  className="text-cream/60 underline-offset-2 hover:text-gold hover:underline"
+                  className="text-[#A8A8AE] underline-offset-2 hover:text-gold hover:underline"
                 >
                   Open full scratchpad without signing in →
                 </Link>

@@ -1,7 +1,6 @@
 /**
- * Guest hard-quote chrome — map backdrop.
- * Desktop: left form + right "What dispatch sees".
- * Mobile (sheet): bottom glass sheet over the map (3-step wizard lives in children).
+ * Guest hard-quote chrome — map backdrop + one consolidated dark-glass card.
+ * Freight or private flight (pax). Desktop and mobile sheet share one panel.
  */
 
 import type { ReactNode } from 'react'
@@ -74,10 +73,13 @@ function PhoneFab() {
 export function PortalGuestHardQuoteLayout(props: {
   signedIn: boolean
   loginHref: string
-  /** Mobile bottom-sheet layout (wizard form); hide desktop dispatch rail. */
+  /** Mobile bottom-sheet layout (wizard form). */
   sheet?: boolean
   /** Wizard step 1–3 for mobile progress chrome. */
   wizardStep?: 1 | 2 | 3
+  /** Freight vs private flight — drives headline + mission toggle. */
+  cargoOnly: boolean
+  onCargoOnly: (cargoOnly: boolean) => void
   dispatch: PortalDispatchSeesView
   notes: string
   onNotes: (v: string) => void
@@ -96,6 +98,7 @@ export function PortalGuestHardQuoteLayout(props: {
       : undefined
   const step = props.wizardStep ?? 1
   const sheet = Boolean(props.sheet)
+  const freight = props.cargoOnly
 
   return (
     <div
@@ -108,11 +111,7 @@ export function PortalGuestHardQuoteLayout(props: {
       style={{ minHeight: '100dvh' }}
     >
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 0,
-        }}
+        style={{ position: 'fixed', inset: 0, zIndex: 0 }}
         aria-hidden="true"
       >
         <MapBackdrop
@@ -129,7 +128,7 @@ export function PortalGuestHardQuoteLayout(props: {
             inset: 0,
             background: sheet
               ? 'linear-gradient(180deg, rgba(8,8,10,.25) 0%, rgba(8,8,10,.55) 42%, rgba(8,8,10,.82) 100%)'
-              : 'radial-gradient(ellipse at 30% 40%, rgba(8,8,10,.15), rgba(8,8,10,.72) 55%, rgba(8,8,10,.88))',
+              : 'radial-gradient(ellipse at 50% 40%, rgba(8,8,10,.2), rgba(8,8,10,.78) 55%, rgba(8,8,10,.92))',
             pointerEvents: 'none',
           }}
         />
@@ -179,23 +178,50 @@ export function PortalGuestHardQuoteLayout(props: {
       </header>
 
       <main className="ofa-guest-hq__main">
-        <section className="g-panel g-panel--dense ofa-guest-hq__form">
+        <section className="g-panel g-panel--readable ofa-guest-hq__form">
           {sheet ? <div className="ofa-guest-hq__handle" aria-hidden="true" /> : null}
           {!sheet ? <div className="g-kicker">Hard quote</div> : null}
           {!sheet || step === 1 ? (
             <>
               <h1 className="ofa-guest-hq__title">
-                Let&apos;s get your freight moving
+                {freight
+                  ? "Let's get your freight moving"
+                  : 'Book a private flight'}
               </h1>
               <p className="g-body ofa-guest-hq__sub">
                 {sheet
                   ? 'Quote in 10–15 min · no login'
-                  : 'One page. Our team quotes in 10–15 minutes — no login required.'}
+                  : 'One page. Freight or passengers — hard quote in 10–15 minutes.'}
               </p>
             </>
           ) : null}
+
+          <div
+            className="ofa-guest-hq__mission"
+            role="group"
+            aria-label="What are you booking"
+          >
+            <button
+              type="button"
+              className={freight ? 'is-on' : undefined}
+              onClick={() => props.onCargoOnly(true)}
+            >
+              Freight
+            </button>
+            <button
+              type="button"
+              className={!freight ? 'is-on' : undefined}
+              onClick={() => props.onCargoOnly(false)}
+            >
+              Private flight
+            </button>
+          </div>
+
           {sheet ? (
-            <div className="ofa-guest-hq__progress" aria-label={`Step ${step} of 3`}>
+            <div
+              className="ofa-guest-hq__progress"
+              aria-label={`Step ${step} of 3`}
+            >
               {[1, 2, 3].map((n) => (
                 <i
                   key={n}
@@ -206,93 +232,65 @@ export function PortalGuestHardQuoteLayout(props: {
               <span className="ofa-guest-hq__step-label">Step {step} of 3</span>
             </div>
           ) : null}
-          <div className="ofa-guest-hq__form-body">{props.children}</div>
-        </section>
 
-        {!sheet ? (
-          <aside className="g-panel g-panel--dense ofa-guest-hq__rail">
-            <div className="ofa-guest-hq__rail-head">
-              <div className="g-kicker">What dispatch sees</div>
-              <span
-                className="ofa-guest-hq__ready"
-                style={{
-                  color: props.dispatch.ready
-                    ? 'var(--ofa-green, #3F7D51)'
-                    : 'var(--ofa-mute)',
-                }}
-              >
-                <i
+          <div className="ofa-guest-hq__form-body">{props.children}</div>
+
+          {!sheet ? (
+            <div className="ofa-guest-hq__footer">
+              {band ? (
+                <div className="ofa-guest-hq__band">
+                  <div className="g-kicker" style={{ fontSize: 11 }}>
+                    Rough estimate
+                  </div>
+                  <div className="g-mono ofa-guest-hq__band-price">
+                    {band.price}
+                  </div>
+                  <div className="ofa-guest-hq__band-blurb">{band.blurb}</div>
+                </div>
+              ) : null}
+
+              <label style={{ display: 'block', marginTop: 14 }}>
+                <span className="g-label">Notes</span>
+                <textarea
+                  value={props.notes}
+                  onChange={(e) => props.onNotes(e.target.value)}
+                  rows={3}
+                  placeholder="Special handling, access, contacts on site…"
                   style={{
-                    background: props.dispatch.ready
-                      ? 'var(--ofa-green, #3F7D51)'
-                      : '#6F6F74',
+                    marginTop: 6,
+                    width: '100%',
+                    minHeight: 72,
+                    resize: 'vertical',
+                    padding: 12,
+                    borderRadius: 12,
+                    border: '1px solid rgba(255,255,255,.12)',
+                    background: 'rgba(0,0,0,.45)',
+                    color: 'var(--ofa-ink)',
+                    font: '400 13px/1.4 var(--ofa-font)',
+                    boxSizing: 'border-box',
                   }}
                 />
-                {props.dispatch.ready ? 'Ready to send' : 'Needs info'}
-              </span>
-            </div>
+              </label>
 
-            <dl className="ofa-guest-hq__rows">
-              {props.dispatch.rows.map((row) => (
-                <div key={row.label}>
-                  <dt>{row.label}</dt>
-                  <dd>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-
-            {band ? (
-              <div className="ofa-guest-hq__band">
-                <div className="g-kicker" style={{ fontSize: 11 }}>
-                  Rough estimate
-                </div>
-                <div className="g-mono ofa-guest-hq__band-price">{band.price}</div>
-                <div className="ofa-guest-hq__band-blurb">{band.blurb}</div>
-              </div>
-            ) : (
-              <p className="g-body" style={{ marginTop: 14 }}>
-                Pick origin and destination airports to unlock a rough band.
+              <button
+                type="button"
+                className="g-btn"
+                style={{ width: '100%', marginTop: 14 }}
+                disabled={props.busy || !props.dispatch.ready}
+                onClick={props.onRequestNow}
+              >
+                {props.busy
+                  ? 'Submitting…'
+                  : freight
+                    ? 'Request this delivery NOW'
+                    : 'Request this flight NOW'}
+              </button>
+              <p className="g-body ofa-guest-hq__cta-hint">
+                Our phones ring the moment you send. Hard quote in 10–15 min.
               </p>
-            )}
-
-            <label style={{ display: 'block', marginTop: 14 }}>
-              <span className="g-label">Notes</span>
-              <textarea
-                value={props.notes}
-                onChange={(e) => props.onNotes(e.target.value)}
-                rows={3}
-                placeholder="Special handling, access, contacts on site…"
-                className="g-field"
-                style={{
-                  marginTop: 6,
-                  width: '100%',
-                  minHeight: 72,
-                  resize: 'vertical',
-                  padding: 12,
-                  borderRadius: 12,
-                  border: '1px solid rgba(255,255,255,.12)',
-                  background: 'rgba(255,255,255,.04)',
-                  color: 'var(--ofa-ink)',
-                  font: '400 13px/1.4 var(--ofa-font)',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </label>
-
-            <button
-              type="button"
-              className="g-btn"
-              style={{ width: '100%', marginTop: 14 }}
-              disabled={props.busy || !props.dispatch.ready}
-              onClick={props.onRequestNow}
-            >
-              {props.busy ? 'Submitting…' : 'Request this flight / delivery NOW'}
-            </button>
-            <p className="g-body ofa-guest-hq__cta-hint">
-              Our phones ring the moment you send. Hard quote in 10–15 min.
-            </p>
-          </aside>
-        ) : null}
+            </div>
+          ) : null}
+        </section>
       </main>
 
       <style>{`
@@ -332,17 +330,16 @@ export function PortalGuestHardQuoteLayout(props: {
         .ofa-guest-hq__main {
           position: relative;
           z-index: 2;
-          display: grid;
-          grid-template-columns: minmax(320px, 440px) minmax(300px, 380px);
-          justify-content: space-between;
-          gap: 24px;
+          display: flex;
+          justify-content: center;
           padding: 8px 20px 28px;
-          align-items: start;
         }
         .ofa-guest-hq__form {
+          width: 100%;
+          max-width: 560px;
           max-height: calc(100dvh - 88px);
           overflow: auto;
-          padding: 16px 16px 20px;
+          padding: 18px 18px 22px;
         }
         .ofa-guest-hq__title {
           margin: 8px 0 0;
@@ -354,56 +351,43 @@ export function PortalGuestHardQuoteLayout(props: {
           margin-top: 8px;
           font-size: 13.5px;
         }
+        .ofa-guest-hq__mission {
+          margin-top: 14px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 6px;
+          padding: 4px;
+          border-radius: 12px;
+          background: rgba(255,255,255,.05);
+          border: 1px solid rgba(255,255,255,.1);
+        }
+        .ofa-guest-hq__mission button {
+          border: 0;
+          border-radius: 10px;
+          padding: 10px 12px;
+          font: 500 13px/1 var(--ofa-font);
+          color: var(--ofa-mute);
+          background: transparent;
+          cursor: pointer;
+        }
+        .ofa-guest-hq__mission button.is-on {
+          background: rgba(201,162,39,.2);
+          color: var(--ofa-ink);
+          font-weight: 600;
+        }
         .ofa-guest-hq__form-body {
           margin-top: 16px;
         }
-        .ofa-guest-hq__rail {
-          position: sticky;
-          top: 16px;
-          padding: 16px;
-          max-height: calc(100dvh - 88px);
-          overflow: auto;
-        }
-        .ofa-guest-hq__rail-head {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-        }
-        .ofa-guest-hq__ready {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          font: 500 11.5px/1 var(--ofa-font);
-        }
-        .ofa-guest-hq__ready i {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          display: block;
-        }
-        .ofa-guest-hq__rows {
-          margin: 14px 0 0;
-          display: grid;
-          gap: 10px;
-        }
-        .ofa-guest-hq__rows dt {
-          font: 500 10.5px/1 var(--ofa-font);
-          letter-spacing: .06em;
-          text-transform: uppercase;
-          color: #6F6F74;
-        }
-        .ofa-guest-hq__rows dd {
-          margin: 4px 0 0;
-          font: 400 13px/1.35 var(--ofa-font);
-          color: var(--ofa-ink);
+        .ofa-guest-hq__footer {
+          margin-top: 18px;
+          padding-top: 14px;
+          border-top: 1px solid rgba(255,255,255,.08);
         }
         .ofa-guest-hq__band {
-          margin-top: 16px;
           padding: 14px 14px 12px;
           border-radius: 14px;
           border: 1px solid rgba(201,162,39,.45);
-          background: linear-gradient(165deg, rgba(44,44,50,.9), rgba(12,12,14,.92));
+          background: linear-gradient(165deg, rgba(28,28,32,.95), rgba(10,10,12,.98));
         }
         .ofa-guest-hq__band-price {
           margin-top: 8px;
@@ -459,10 +443,9 @@ export function PortalGuestHardQuoteLayout(props: {
           justify-content: flex-end;
           min-height: calc(100dvh - 64px);
           padding: 0 12px 12px;
-          grid-template-columns: none;
         }
         .ofa-guest-hq--sheet .ofa-guest-hq__form {
-          max-height: min(72dvh, 640px);
+          max-height: min(78dvh, 680px);
           border-radius: 22px 22px 18px 18px;
           padding: 10px 14px 18px;
         }
@@ -475,13 +458,6 @@ export function PortalGuestHardQuoteLayout(props: {
         }
 
         @media (max-width: 960px) {
-          .ofa-guest-hq:not(.ofa-guest-hq--sheet) .ofa-guest-hq__main {
-            grid-template-columns: 1fr;
-          }
-          .ofa-guest-hq:not(.ofa-guest-hq--sheet) .ofa-guest-hq__rail {
-            position: relative;
-            top: 0;
-          }
           .ofa-guest-hq__already,
           .ofa-guest-hq__dispatch {
             display: none;
