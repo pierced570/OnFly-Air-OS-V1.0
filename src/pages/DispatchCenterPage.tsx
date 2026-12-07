@@ -77,53 +77,6 @@ const TOOLS: {
   { id: 'chat', label: 'Trip contacts', hint: 'Click-to-call on trips going out' },
 ]
 
-function StageStrip({
-  counts,
-  openDrawer,
-  onSelect,
-}: {
-  counts: Record<DispatchDrawerId, number>
-  openDrawer: DispatchDrawerId | 'tools' | null
-  onSelect: (id: DispatchDrawerId) => void
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-      {DISPATCH_DRAWERS.map((d) => {
-        const count = counts[d.id]
-        const active = openDrawer === d.id
-        const hot = count > 0
-        return (
-          <button
-            key={d.id}
-            type="button"
-            onClick={() => onSelect(d.id)}
-            className={[
-              'rounded-xl border px-3 py-3 text-left transition-colors',
-              active
-                ? 'border-gold/55 bg-surface-2 ring-1 ring-gold/20'
-                : hot
-                  ? 'border-gold/40 bg-surface hover:border-gold/55'
-                  : 'border-border/70 bg-surface hover:border-border',
-            ].join(' ')}
-          >
-            <div
-              className={[
-                'avionic text-2xl font-semibold leading-none tabular-nums',
-                hot ? 'text-gold' : 'text-muted',
-              ].join(' ')}
-            >
-              {count}
-            </div>
-            <div className="mt-1.5 text-xs leading-snug text-muted">
-              {d.shortLabel}
-            </div>
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 function Chip({
   children,
   tone = 'muted',
@@ -229,70 +182,6 @@ function WaterfallCardHeader({
         </button>
       ) : null}
     </div>
-  )
-}
-
-function Drawer({
-  id,
-  title,
-  blurb,
-  count,
-  open,
-  onToggle,
-  children,
-}: {
-  id: string
-  title: string
-  blurb: string
-  count: number
-  open: boolean
-  onToggle: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <section className="overflow-hidden rounded-xl border border-border/80 bg-surface">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={`drawer-${id}`}
-        onClick={onToggle}
-        className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-surface-2/50"
-      >
-        <span
-          className={[
-            'avionic text-sm text-muted transition-transform',
-            open ? 'rotate-90 text-gold' : '',
-          ].join(' ')}
-          aria-hidden
-        >
-          ▸
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-cream">
-            {title}
-          </span>
-          <span className="mt-0.5 block text-sm text-muted">{blurb}</span>
-        </span>
-        <span
-          className={[
-            'avionic flex h-8 min-w-8 items-center justify-center rounded-full border px-2 text-sm font-semibold tabular-nums',
-            count > 0
-              ? 'border-gold/55 text-gold'
-              : 'border-border/80 text-muted',
-          ].join(' ')}
-        >
-          {count}
-        </span>
-      </button>
-      {open && (
-        <div
-          id={`drawer-${id}`}
-          className="border-t border-border/50 px-3 pb-3 pt-3"
-        >
-          {children}
-        </div>
-      )}
-    </section>
   )
 }
 
@@ -1233,14 +1122,6 @@ export default function DispatchCenterPage() {
     clearScratchPad()
     setPushError(null)
   }
-
-  const stageCounts = useMemo(
-    () =>
-      Object.fromEntries(
-        DISPATCH_DRAWERS.map((d) => [d.id, buckets[d.id].length]),
-      ) as Record<DispatchDrawerId, number>,
-    [buckets],
-  )
 
   if (tool) {
     const Tool = {
