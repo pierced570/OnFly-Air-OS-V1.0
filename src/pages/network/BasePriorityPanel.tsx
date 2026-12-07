@@ -1,5 +1,5 @@
 /**
- * Network → Recommend — group + base priority call lists.
+ * Network → Operators we work with — group + base priority call lists.
  * Dense cards: aircraft first, compact dial lines. Fuzzy matches need confirm.
  */
 
@@ -159,10 +159,12 @@ export function BasePriorityPanel() {
     <div className="mx-auto flex max-w-6xl flex-col gap-4 lg:flex-row">
       <aside className="w-full shrink-0 space-y-3 lg:w-56">
         <div>
-          <h2 className="text-lg font-semibold text-cream">Recommend</h2>
+          <h2 className="text-lg font-semibold text-cream">
+            Operators we work with
+          </h2>
           <p className="mt-1 text-xs text-muted">
-            Priority call lists by group + base. Confirm fuzzy matches before
-            they link to network fleet.
+            Sorted by airport. Top of each list is first to call — confirm
+            fuzzy matches before they link to network fleet.
           </p>
         </div>
 
