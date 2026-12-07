@@ -142,15 +142,15 @@ export function PortalFastQuote(props: {
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
             Rough estimate
           </p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ofa-ink,#F4F2EC)]">
             <span className="avionic">
               {pkg.origin_display} → {pkg.dest_display}
             </span>
-            <span className="avionic ml-2 text-lg text-muted">
+            <span className="avionic ml-2 text-lg text-[var(--ofa-mute,#A8A8AE)]">
               · {pkg.live_nm} NM
             </span>
           </h2>
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-2 text-sm text-[var(--ofa-mute,#A8A8AE)]">
             Ballpark only — not a bookable quote. Call us or send a full booking
             request for a real number (typically 10–15 minutes).
           </p>
@@ -163,11 +163,13 @@ export function PortalFastQuote(props: {
             return (
               <li
                 key={c.class_id}
-                className="portal-glass-strong flex flex-col justify-between rounded-2xl p-4"
+                className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.05] p-4"
               >
                 <div>
-                  <div className="text-sm font-semibold text-ink">{c.label}</div>
-                  <p className="mt-1 text-[11px] text-muted">
+                  <div className="text-sm font-semibold text-[var(--ofa-ink,#F4F2EC)]">
+                    {c.label}
+                  </div>
+                  <p className="mt-1 text-[11px] text-[var(--ofa-mute,#A8A8AE)]">
                     {eta ? `~${eta} to dest` : 'Timing TBD'}
                   </p>
                 </div>
@@ -183,16 +185,18 @@ export function PortalFastQuote(props: {
 
         <SoftEstimateTimeline classes={pkg.classes} />
 
-        <p className="text-xs leading-relaxed text-muted">{pkg.disclaimer}</p>
+        <p className="text-xs leading-relaxed text-[var(--ofa-mute,#A8A8AE)]">
+          {pkg.disclaimer}
+        </p>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => dialBrandOps()}
-            className="portal-glass-ink flex min-h-[4.5rem] flex-col justify-center rounded-2xl px-5 py-4 text-left text-cream transition hover:border-gold/40"
+            className="flex min-h-[4.5rem] flex-col justify-center rounded-2xl border border-white/14 bg-white/[0.06] px-5 py-4 text-left text-[var(--ofa-ink,#F4F2EC)] transition hover:border-gold/40"
           >
             <span className="text-base font-semibold">Call us now</span>
-            <span className="mt-0.5 text-xs text-cream/55">
+            <span className="mt-0.5 text-xs text-[var(--ofa-mute,#A8A8AE)]">
               24-hr ops ·{' '}
               <span className="avionic font-semibold text-gold">
                 {BRAND_PHONE}
@@ -202,12 +206,12 @@ export function PortalFastQuote(props: {
           <button
             type="button"
             onClick={goBook}
-            className="flex min-h-[4.5rem] flex-col justify-center rounded-2xl bg-gold px-5 py-4 text-left text-ink shadow-[0_12px_40px_rgba(201,162,39,0.35)] transition hover:bg-gold-lt"
+            className="flex min-h-[4.5rem] flex-col justify-center rounded-2xl bg-gold px-5 py-4 text-left text-[#0C0C0E] shadow-[0_12px_40px_rgba(201,162,39,0.35)] transition hover:bg-gold-lt"
           >
             <span className="text-base font-semibold">
               Send a full booking request
             </span>
-            <span className="mt-0.5 text-xs text-ink/70">
+            <span className="mt-0.5 text-xs text-[#0C0C0E]/70">
               Traditional form — dims, timing, contacts. Prefills this route.
             </span>
           </button>
@@ -226,7 +230,7 @@ export function PortalFastQuote(props: {
           </button>
           <a
             href={`tel:${BRAND_PHONE_E164}`}
-            className="text-muted hover:text-gold"
+            className="text-[var(--ofa-mute,#A8A8AE)] hover:text-gold"
           >
             Or dial {BRAND_PHONE}
           </a>
@@ -241,40 +245,42 @@ export function PortalFastQuote(props: {
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
           Rough estimate
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ofa-ink,#F4F2EC)] sm:text-3xl">
           One page. Ballpark in seconds.
         </h1>
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-2 text-sm text-[var(--ofa-mute,#A8A8AE)]">
           Airports in, soft pricing out. Then call us or send a full booking
           request for a hard quote.
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-xs font-medium text-muted">
+        <label className="block text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
           From
           <AirportSelect
             label=""
             value={origin}
             onChange={setOrigin}
             required
-            inputClassName="portal-glass-input mt-1 rounded-xl px-3 py-3 text-sm text-ink outline-none"
+            inputClassName="portal-glass-input mt-1 rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
           />
         </label>
-        <label className="block text-xs font-medium text-muted">
+        <label className="block text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
           To
           <AirportSelect
             label=""
             value={dest}
             onChange={setDest}
             required
-            inputClassName="portal-glass-input mt-1 rounded-xl px-3 py-3 text-sm text-ink outline-none"
+            inputClassName="portal-glass-input mt-1 rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
           />
         </label>
       </div>
 
       <div>
-        <div className="text-xs font-medium text-muted">What&apos;s moving?</div>
+        <div className="text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
+          What&apos;s moving?
+        </div>
         <div className="portal-glass mt-2 grid grid-cols-2 gap-1 rounded-xl p-1">
           <button
             type="button"
@@ -282,8 +288,8 @@ export function PortalFastQuote(props: {
             className={[
               'rounded-xl px-3 py-2.5 text-sm font-medium',
               cargoOnly
-                ? 'bg-gold/20 font-semibold text-ink'
-                : 'text-muted hover:text-ink',
+                ? 'bg-gold/20 font-semibold text-[var(--ofa-ink,#F4F2EC)]'
+                : 'text-[var(--ofa-mute,#A8A8AE)] hover:text-[var(--ofa-ink,#F4F2EC)]',
             ].join(' ')}
           >
             Cargo
@@ -294,8 +300,8 @@ export function PortalFastQuote(props: {
             className={[
               'rounded-xl px-3 py-2.5 text-sm font-medium',
               !cargoOnly
-                ? 'bg-gold/20 font-semibold text-ink'
-                : 'text-muted hover:text-ink',
+                ? 'bg-gold/20 font-semibold text-[var(--ofa-ink,#F4F2EC)]'
+                : 'text-[var(--ofa-mute,#A8A8AE)] hover:text-[var(--ofa-ink,#F4F2EC)]',
             ].join(' ')}
           >
             Passengers
@@ -304,13 +310,13 @@ export function PortalFastQuote(props: {
       </div>
 
       {cargoOnly ? (
-        <label className="block max-w-[12rem] text-xs font-medium text-muted">
+        <label className="block max-w-[12rem] text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
           Approx. total weight (lb)
           <NumericDraftInput
             integer
             blankZero
             min={0}
-            className="portal-glass-input avionic mt-1 w-full rounded-xl px-3 py-3 text-sm text-ink outline-none"
+            className="portal-glass-input avionic mt-1 w-full rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
             value={weightLbs}
             onValueChange={setWeightLbs}
             placeholder="Optional"
@@ -318,16 +324,16 @@ export function PortalFastQuote(props: {
         </label>
       ) : null}
 
-      <label className="block text-xs font-medium text-muted">
+      <label className="block text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
         Work email{' '}
-        <span className="font-normal text-muted/80">(optional)</span>
+        <span className="font-normal opacity-80">(optional)</span>
         <input
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
           placeholder="you@company.com"
-          className="portal-glass-input mt-1 w-full rounded-xl px-3 py-3 text-sm text-ink outline-none"
+          className="portal-glass-input mt-1 w-full rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
         />
       </label>
 
@@ -336,12 +342,12 @@ export function PortalFastQuote(props: {
       <button
         type="submit"
         disabled={busy}
-        className="w-full min-h-14 rounded-xl bg-gold px-4 text-sm font-semibold text-ink shadow-[0_12px_40px_rgba(201,162,39,0.35)] hover:bg-gold-lt disabled:opacity-50"
+        className="w-full min-h-14 rounded-xl bg-gold px-4 text-sm font-semibold text-[#0C0C0E] shadow-[0_12px_40px_rgba(201,162,39,0.35)] hover:bg-gold-lt disabled:opacity-50"
       >
         {busy ? 'Estimating…' : 'Get rough estimate'}
       </button>
 
-      <p className="text-center text-xs text-muted">
+      <p className="text-center text-xs text-[var(--ofa-mute,#A8A8AE)]">
         Need the full request now?{' '}
         <Link
           to="/portal/request?mode=book"

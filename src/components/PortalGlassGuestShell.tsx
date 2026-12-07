@@ -26,7 +26,14 @@ export function PortalGlassGuestShell(props: {
       <div className="ofa-login-map" aria-hidden="true">
         <MapBackdrop mode="ambient" planeScale={0.9} />
       </div>
-      <div className="ofa-login-scrim" aria-hidden="true" />
+      <div
+        className="ofa-login-scrim"
+        aria-hidden="true"
+        style={{
+          background:
+            'radial-gradient(ellipse 48% 28% at 50% 36%, rgba(8,8,10,.88), rgba(8,8,10,.35) 62%, rgba(8,8,10,.78)), linear-gradient(180deg, rgba(8,8,10,.55), rgba(8,8,10,.2) 18%, rgba(8,8,10,.25) 72%, rgba(8,8,10,.85))',
+        }}
+      />
 
       <header className="ofa-login-top">
         <Link to="/">
@@ -103,7 +110,10 @@ export function PortalGlassGuestShell(props: {
           </div>
         )}
 
-        <section className="g-panel" style={{ padding: '22px 20px 20px' }}>
+        <section
+          className="g-panel g-panel--readable"
+          style={{ padding: '22px 20px 20px' }}
+        >
           {props.children}
         </section>
       </main>
