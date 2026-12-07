@@ -11,8 +11,8 @@ import {
 } from '@/domain/networkHub'
 import { OperatorInvitePanel } from '@/components/OperatorInvitePanel'
 import { GroundCouriersPanel } from '@/pages/network/GroundCouriersPanel'
+import { OperatorsSimplePanel } from '@/pages/network/OperatorsSimplePanel'
 
-const NetworkPage = lazy(() => import('@/pages/NetworkPage'))
 const RadarPage = lazy(() => import('@/pages/RadarPage'))
 const FbosPage = lazy(() => import('@/pages/FbosPage'))
 
@@ -21,7 +21,7 @@ function TabBody({ tab }: { tab: NetworkHubTabId }) {
     case 'invite':
       return <OperatorInvitePanel />
     case 'operators':
-      return <NetworkPage embedded />
+      return <OperatorsSimplePanel />
     case 'radar':
       return <RadarPage embedded />
     case 'fbos':
@@ -60,7 +60,7 @@ export default function NetworkHubPage() {
             Network
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Operators, radar, FBOs, ground
+            Priority ops, FlightList, radar, FBOs
           </p>
         </div>
         <nav

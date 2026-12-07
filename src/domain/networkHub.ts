@@ -7,7 +7,7 @@ export const NETWORK_HUB_TABS = [
   {
     id: 'operators',
     label: 'Operators',
-    blurb: 'All, bases, state, aircraft type',
+    blurb: 'Priority by airport · find new',
   },
   {
     id: 'radar',
