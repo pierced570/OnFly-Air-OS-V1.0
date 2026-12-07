@@ -112,7 +112,11 @@ export function PortalGlassGuestShell(props: {
 
         <section
           className="g-panel g-panel--readable"
-          style={{ padding: '22px 20px 20px' }}
+          style={{
+            padding: '22px 20px 20px',
+            background:
+              'linear-gradient(165deg, rgba(18,18,22,.97), rgba(6,6,8,.99))',
+          }}
         >
           {props.children}
         </section>

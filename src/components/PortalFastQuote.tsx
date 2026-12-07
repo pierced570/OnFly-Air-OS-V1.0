@@ -245,10 +245,13 @@ export function PortalFastQuote(props: {
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
           Rough estimate
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--ofa-ink,#F4F2EC)] sm:text-3xl">
+        <h1
+          className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl"
+          style={{ color: '#F4F2EC' }}
+        >
           One page. Ballpark in seconds.
         </h1>
-        <p className="mt-2 text-sm text-[var(--ofa-mute,#A8A8AE)]">
+        <p className="mt-2 text-sm" style={{ color: '#A8A8AE' }}>
           Airports in, soft pricing out. Then call us or send a full booking
           request for a hard quote.
         </p>
