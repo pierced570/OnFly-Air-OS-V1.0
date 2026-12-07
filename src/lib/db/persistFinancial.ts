@@ -133,6 +133,8 @@ export async function persistFinancialRecord(
       vendor_bill_url: l.vendor_bill_url,
       vendor_bill_verified: l.vendor_bill_verified,
       notes: l.notes,
+      operator_slot: l.operator_slot ?? null,
+      flies_from_leg: l.flies_from_leg ?? null,
       updated_at: new Date().toISOString(),
     }))
     const { error } = await db().from('financial_vendor_lines').insert(lineRows)

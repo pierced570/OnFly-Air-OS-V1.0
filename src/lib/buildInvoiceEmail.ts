@@ -152,6 +152,7 @@ export function buildInvoiceEmailTemplate(opts: {
       contractUrl: opts.contractUrl ?? charterContractUrlFromEnv(),
       itineraryLines: facts.itineraryLines,
       flightDate: facts.flightDate,
+      tailLines: facts.tailLines,
       detailLines: [
         ...(facts.pickupAddress
           ? [`Pick up the part at ${facts.pickupAddress}`]
@@ -217,6 +218,7 @@ export function buildInvoiceEmailTemplate(opts: {
     contractUrl: opts.contractUrl ?? charterContractUrlFromEnv(),
     itineraryLines: facts.itineraryLines,
     flightDate: facts.flightDate,
+    tailLines: facts.tailLines,
     detailLines: [
       ...(facts.pickupAddress
         ? [`Pick up the part at ${facts.pickupAddress}`]

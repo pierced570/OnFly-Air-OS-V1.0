@@ -97,6 +97,8 @@ export type InvoiceEmailTemplate = {
   flightDate?: string | null
   /** Full note-to-customer / memo lines for the email middle. */
   detailLines?: string[] | null
+  /** Shared-trip client tails (Leg 1 / Leg 2 or ranges). */
+  tailLines?: string[] | null
 }
 
 export function formatInvoiceUsd(amount: number): string {
@@ -146,11 +148,16 @@ export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
   const detailLines = (tpl.detailLines ?? [])
     .map((l) => l.trim())
     .filter((l) => l && !hasInvoicePlaceholderCopy(l))
+  const tailLines = (tpl.tailLines ?? [])
+    .map((l) => l.trim())
+    .filter(Boolean)
   const tripDetailRows = [
     po && po !== '—' ? `PO #: ${invoicePoDisplay(tpl.poNumber)}` : null,
-    tpl.tail?.trim()
-      ? `Tail Number: ${tpl.tail.trim().toUpperCase()}`
-      : null,
+    ...(tailLines.length
+      ? tailLines
+      : tpl.tail?.trim()
+        ? [`Tail Number: ${tpl.tail.trim().toUpperCase()}`]
+        : [null]),
     tpl.laneShort?.trim() ? `Route: ${tpl.laneShort.trim()}` : null,
     flightDate ? `Date: ${flightDate}` : null,
     tpl.aircraftType?.trim() ? `Aircraft: ${tpl.aircraftType.trim()}` : null,

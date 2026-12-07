@@ -230,6 +230,8 @@ export function buildInvoiceCustomerMemo(opts: {
   flightDate?: string | null
   aircraftType?: string | null
   tail?: string | null
+  /** Shared-trip client tails (Leg 1 / Leg 2 or ranges). */
+  tailLines?: string[] | null
   poNumber?: string | null
   payTerms?: string | null
   vendorNumber?: string | null
@@ -244,8 +246,15 @@ export function buildInvoiceCustomerMemo(opts: {
     dropoffAddress: opts.dropoffAddress,
   })
   const itinerary = (opts.itineraryLines ?? []).map((l) => l.trim()).filter(Boolean)
+  const tailLines = (opts.tailLines ?? [])
+    .map((l) => l.trim())
+    .filter(Boolean)
   const lines = [
-    opts.tail?.trim() ? `Tail Number: ${opts.tail.trim().toUpperCase()}` : null,
+    ...(tailLines.length
+      ? tailLines
+      : opts.tail?.trim()
+        ? [`Tail Number: ${opts.tail.trim().toUpperCase()}`]
+        : [null]),
     opts.lane.trim() ? `Route: ${opts.lane.trim()}` : null,
     opts.flightDate?.trim() ? `Date: ${opts.flightDate.trim()}` : null,
     opts.aircraftType?.trim()

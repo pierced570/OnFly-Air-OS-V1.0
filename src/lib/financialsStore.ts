@@ -354,7 +354,28 @@ export function addFinancialVendorLine(
 ): ComputedFinancial | null {
   const row = records.get(id)
   if (!row) return null
-  const lines = [...ensureVendorLines(row), newVendorLine(partial)]
+  let lines = ensureVendorLines(row).map((l) =>
+    l.kind === 'aircraft' && !l.operator_slot
+      ? { ...l, operator_slot: 1 as const }
+      : l,
+  )
+  const kind = partial?.kind ?? 'aircraft'
+  if (kind === 'aircraft') {
+    const aircraftCount = lines.filter((l) => l.kind === 'aircraft').length
+    if (aircraftCount >= 2) return computeFields(row)
+    const slot = (partial?.operator_slot ??
+      (aircraftCount === 0 ? 1 : 2)) as 1 | 2
+    lines = [
+      ...lines,
+      newVendorLine({
+        ...partial,
+        kind: 'aircraft',
+        operator_slot: slot,
+      }),
+    ]
+  } else {
+    lines = [...lines, newVendorLine(partial)]
+  }
   return commitVendorLines(id, lines)
 }
 

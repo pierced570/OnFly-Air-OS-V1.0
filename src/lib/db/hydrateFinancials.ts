@@ -24,6 +24,11 @@ function mapLine(r: Record<string, unknown>): FinancialVendorLine {
       ? kindRaw
       : 'other'
   ) as VendorLineKind
+  const slotRaw = r.operator_slot == null ? null : Number(r.operator_slot)
+  const operator_slot =
+    slotRaw === 1 || slotRaw === 2 ? (slotRaw as 1 | 2) : null
+  const fliesRaw =
+    r.flies_from_leg == null ? null : Math.floor(Number(r.flies_from_leg))
   return {
     id: String(r.id),
     kind,
@@ -37,6 +42,11 @@ function mapLine(r: Record<string, unknown>): FinancialVendorLine {
     vendor_bill_url: strOrNull(r.vendor_bill_url),
     vendor_bill_verified: Boolean(r.vendor_bill_verified),
     notes: strOrNull(r.notes),
+    operator_slot,
+    flies_from_leg:
+      fliesRaw != null && Number.isFinite(fliesRaw) && fliesRaw >= 1
+        ? fliesRaw
+        : null,
   }
 }
 

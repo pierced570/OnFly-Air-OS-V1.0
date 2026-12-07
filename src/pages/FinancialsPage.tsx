@@ -13,6 +13,8 @@ import {
   updateFinancialVendorLine,
 } from '@/lib/financialsStore'
 import {
+  aircraftOperatorLines,
+  canAddAircraftOperator,
   dueDateFor,
   summarize,
   vendorKindLabel,
@@ -1497,6 +1499,185 @@ async function attachVendorBill(
 
 function OpDrawer({ r }: { r: ComputedFinancial }) {
   const vendors = r.vendors
+  const aircraftOps = aircraftOperatorLines(vendors)
+  const otherVendors = vendors.filter((l) => l.kind !== 'aircraft')
+  const legacyLocked = r.is_legacy
+  const canAddOp2 = !legacyLocked && canAddAircraftOperator(vendors)
+
+  function renderVendorLine(
+    line: (typeof vendors)[number],
+    opts: {
+      title: string
+      removable: boolean
+      removeLabel: string
+      showKind?: boolean
+    },
+  ) {
+    const readOnly = legacyLocked
+    return (
+      <div
+        key={line.id}
+        className="rounded-md border border-border/70 bg-ink/60 px-3 py-2.5"
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-gold">
+            {opts.title}
+          </span>
+          {opts.removable && !readOnly ? (
+            <button
+              type="button"
+              className="text-[11px] text-late hover:underline"
+              onClick={() => removeFinancialVendorLine(r.id, line.id)}
+            >
+              {opts.removeLabel}
+            </button>
+          ) : null}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-xs text-muted">
+            Operator
+            <input
+              className={field}
+              disabled={readOnly}
+              key={`vn-${line.id}-${line.vendor_name}`}
+              defaultValue={line.vendor_name}
+              onBlur={(e) =>
+                updateFinancialVendorLine(r.id, line.id, {
+                  vendor_name: e.target.value,
+                })
+              }
+            />
+          </label>
+          {opts.showKind ? (
+            <label className="text-xs text-muted">
+              Kind
+              <select
+                className={field}
+                disabled={readOnly}
+                value={line.kind}
+                onChange={(e) =>
+                  updateFinancialVendorLine(r.id, line.id, {
+                    kind: e.target.value as VendorLineKind,
+                  })
+                }
+              >
+                <option value="aircraft">Aircraft</option>
+                <option value="ground">Ground</option>
+                <option value="fbo">FBO</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+          ) : (
+            <label className="text-xs text-muted">
+              Aircraft type
+              <input
+                className={field}
+                disabled={readOnly}
+                key={`at-${line.id}-${line.aircraft_type}`}
+                defaultValue={line.aircraft_type ?? ''}
+                onBlur={(e) =>
+                  updateFinancialVendorLine(r.id, line.id, {
+                    aircraft_type: e.target.value.trim() || null,
+                  })
+                }
+              />
+            </label>
+          )}
+          <label className="text-xs text-muted">
+            Owed ($)
+            <NumericDraftInput
+              blankZero
+              disabled={readOnly}
+              className={field}
+              value={line.amount}
+              onValueChange={(n) =>
+                updateFinancialVendorLine(r.id, line.id, {
+                  amount: n ?? 0,
+                })
+              }
+            />
+          </label>
+          <label className="text-xs text-muted">
+            Tail
+            <input
+              className={`${field} avionic`}
+              disabled={readOnly}
+              key={`tl-${line.id}-${line.tail_number}`}
+              defaultValue={line.tail_number ?? ''}
+              placeholder="N123AB"
+              onBlur={(e) =>
+                updateFinancialVendorLine(r.id, line.id, {
+                  tail_number: e.target.value.trim().toUpperCase() || null,
+                })
+              }
+            />
+          </label>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-cream">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              disabled={readOnly}
+              checked={line.vendor_paid}
+              onChange={(e) =>
+                updateFinancialVendorLine(r.id, line.id, {
+                  vendor_paid: e.target.checked,
+                })
+              }
+            />
+            Operator paid
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              disabled={readOnly}
+              checked={line.bill_logged_in_qb}
+              onChange={(e) =>
+                updateFinancialVendorLine(r.id, line.id, {
+                  bill_logged_in_qb: e.target.checked,
+                })
+              }
+            />
+            Logged in QB
+          </label>
+          {line.vendor_bill_url ? (
+            <a
+              href={line.vendor_bill_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-gold hover:text-gold-lt"
+            >
+              View bill →
+            </a>
+          ) : (
+            <span className="text-xs text-muted">No bill yet</span>
+          )}
+          {!readOnly ? (
+            <label className="cursor-pointer text-xs font-medium text-gold hover:text-gold-lt">
+              {line.vendor_bill_url ? 'Replace' : 'Upload'}
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp,image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  void attachVendorBill(
+                    r.id,
+                    line.id,
+                    file,
+                    r.operator_po ?? r.po_number ?? null,
+                  )
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-lg border border-gold/30 bg-gold/5 p-3">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -1504,208 +1685,94 @@ function OpDrawer({ r }: { r: ComputedFinancial }) {
           Op Pmts · same PO
         </div>
         <span className="avionic text-xs text-muted">
-          {r.operator_po ?? r.po_number ?? 'No PO yet'} · total owed{' '}
+          {r.operator_po ?? r.po_number ?? 'No PO yet'} · operator owed{' '}
           <span className="text-gold">{usd(r.vendor_amount)}</span>
         </span>
       </div>
       <p className="mb-3 text-[11px] text-muted">
-        Aircraft, ground, and FBO vendors on this mission share one PO. Upload a
-        bill for each.
+        One trip, one client invoice. Up to two aircraft operators — each with
+        its own bill, paid flag, and QB log.
+        {legacyLocked ? ' Legacy import rows stay read-only.' : ''}
       </p>
 
       <div className="space-y-3">
-        {vendors.map((line) => (
-          <div
-            key={line.id}
-            className="rounded-md border border-border/70 bg-ink/60 px-3 py-2.5"
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-gold">
-                {vendorKindLabel(line.kind)}
-              </span>
-              {vendors.length > 1 ? (
-                <button
-                  type="button"
-                  className="text-[11px] text-late hover:underline"
-                  onClick={() => removeFinancialVendorLine(r.id, line.id)}
-                >
-                  Remove
-                </button>
-              ) : null}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="text-xs text-muted">
-                Vendor
-                <input
-                  className={field}
-                  key={`vn-${line.id}-${line.vendor_name}`}
-                  defaultValue={line.vendor_name}
-                  onBlur={(e) =>
-                    updateFinancialVendorLine(r.id, line.id, {
-                      vendor_name: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label className="text-xs text-muted">
-                Kind
-                <select
-                  className={field}
-                  value={line.kind}
-                  onChange={(e) =>
-                    updateFinancialVendorLine(r.id, line.id, {
-                      kind: e.target.value as VendorLineKind,
-                    })
-                  }
-                >
-                  <option value="aircraft">Aircraft</option>
-                  <option value="ground">Ground</option>
-                  <option value="fbo">FBO</option>
-                  <option value="other">Other</option>
-                </select>
-              </label>
-              <label className="text-xs text-muted">
-                Owed ($)
-                <NumericDraftInput
-                  blankZero
-                  className={field}
-                  value={line.amount}
-                  onValueChange={(n) =>
-                    updateFinancialVendorLine(r.id, line.id, {
-                      amount: n ?? 0,
-                    })
-                  }
-                />
-              </label>
-              <label className="text-xs text-muted">
-                Tail / type
-                <input
-                  className={field}
-                  key={`tl-${line.id}-${line.tail_number}-${line.aircraft_type}`}
-                  defaultValue={
-                    [line.tail_number, line.aircraft_type]
-                      .filter(Boolean)
-                      .join(' · ') || ''
-                  }
-                  placeholder="N123AB · Caravan"
-                  onBlur={(e) => {
-                    const raw = e.target.value.trim()
-                    const [tail, ...rest] = raw.split('·').map((s) => s.trim())
-                    updateFinancialVendorLine(r.id, line.id, {
-                      tail_number: tail || null,
-                      aircraft_type: rest.join(' · ') || null,
-                    })
-                  }}
-                />
-              </label>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-cream">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={line.vendor_paid}
-                  onChange={(e) =>
-                    updateFinancialVendorLine(r.id, line.id, {
-                      vendor_paid: e.target.checked,
-                    })
-                  }
-                />
-                Paid
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={line.bill_logged_in_qb}
-                  onChange={(e) =>
-                    updateFinancialVendorLine(r.id, line.id, {
-                      bill_logged_in_qb: e.target.checked,
-                    })
-                  }
-                />
-                Logged in QB
-              </label>
-              {line.vendor_bill_url ? (
-                <a
-                  href={line.vendor_bill_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-gold hover:text-gold-lt"
-                >
-                  View bill →
-                </a>
-              ) : (
-                <span className="text-xs text-muted">No bill yet</span>
-              )}
-              <label className="cursor-pointer text-xs font-medium text-gold hover:text-gold-lt">
-                {line.vendor_bill_url ? 'Replace bill' : 'Upload bill'}
-                <input
-                  type="file"
-                  accept="application/pdf,image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (!file) return
-                    void attachVendorBill(
-                      r.id,
-                      line.id,
-                      file,
-                      r.operator_po ?? r.po_number ?? null,
-                    )
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-        ))}
+        {aircraftOps.map((line, idx) =>
+          renderVendorLine(line, {
+            title:
+              aircraftOps.length > 1
+                ? `Op ${line.operator_slot ?? idx + 1}`
+                : 'Operator',
+            removable: (line.operator_slot ?? idx + 1) === 2,
+            removeLabel: 'Remove operator 2',
+            showKind: false,
+          }),
+        )}
+        {otherVendors.map((line) =>
+          renderVendorLine(line, {
+            title: vendorKindLabel(line.kind),
+            removable: true,
+            removeLabel: 'Remove',
+            showKind: true,
+          }),
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className="rounded-md border border-gold/50 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/10"
-          onClick={() =>
-            addFinancialVendorLine(r.id, {
-              kind: 'aircraft',
-              vendor_name: '',
-              pay_terms: r.pay_terms ?? 'Net 30',
-            })
-          }
-        >
-          + Aircraft vendor
-        </button>
-        <button
-          type="button"
-          className="rounded-md border border-border px-3 py-1.5 text-xs text-cream hover:border-gold/40"
-          onClick={() =>
-            addFinancialVendorLine(r.id, {
-              kind: 'ground',
-              vendor_name: '',
-              pay_terms: r.pay_terms ?? 'Net 30',
-            })
-          }
-        >
-          + Ground vendor
-        </button>
-        <button
-          type="button"
-          className="rounded-md border border-border px-3 py-1.5 text-xs text-cream hover:border-gold/40"
-          onClick={() =>
-            addFinancialVendorLine(r.id, {
-              kind: 'fbo',
-              vendor_name: '',
-              pay_terms: r.pay_terms ?? 'Net 30',
-            })
-          }
-        >
-          + FBO
-        </button>
+        {canAddOp2 ? (
+          <button
+            type="button"
+            className="rounded-md border border-gold/50 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/10"
+            onClick={() =>
+              addFinancialVendorLine(r.id, {
+                kind: 'aircraft',
+                operator_slot: 2,
+                vendor_name: '',
+                pay_terms: r.pay_terms ?? 'Net 30',
+              })
+            }
+          >
+            + Add another operator
+          </button>
+        ) : null}
+        {!legacyLocked ? (
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-border px-3 py-1.5 text-xs text-cream hover:border-gold/40"
+              onClick={() =>
+                addFinancialVendorLine(r.id, {
+                  kind: 'ground',
+                  vendor_name: '',
+                  pay_terms: r.pay_terms ?? 'Net 30',
+                })
+              }
+            >
+              + Ground vendor
+            </button>
+            <button
+              type="button"
+              className="rounded-md border border-border px-3 py-1.5 text-xs text-cream hover:border-gold/40"
+              onClick={() =>
+                addFinancialVendorLine(r.id, {
+                  kind: 'fbo',
+                  vendor_name: '',
+                  pay_terms: r.pay_terms ?? 'Net 30',
+                })
+              }
+            >
+              + FBO
+            </button>
+          </>
+        ) : null}
         <label className="ml-auto text-xs text-muted">
           Funded
           <select
             className={`${field} mt-1 min-w-[8rem]`}
+            disabled={legacyLocked}
             value={r.funded_by ?? 'Jonny 1%'}
-            onChange={(e) => updateFinancialField(r.id, 'funded_by', e.target.value)}
+            onChange={(e) =>
+              updateFinancialField(r.id, 'funded_by', e.target.value)
+            }
           >
             <option>Jonny 1%</option>
             <option>Jonny</option>
@@ -1718,7 +1785,7 @@ function OpDrawer({ r }: { r: ComputedFinancial }) {
         Investor owed now:{' '}
         <span className="avionic text-gold">{usd(r.jonny_money_owed)}</span>
         {' · '}
-        Op complete when every vendor has bill + paid + QB.
+        Shared trip complete when both operators have bill + paid + QB.
       </p>
     </div>
   )
