@@ -102,6 +102,9 @@ const DESK_INPUT =
   'mt-1 w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-gold'
 const PORTAL_INPUT =
   'portal-glass-input mt-1 w-full rounded-xl px-3 py-2.5 text-sm text-ink outline-none'
+/** Dark glass hard-quote (book) — matches ofa-guest-hq panel, not cream portal. */
+const DARK_BOOK_INPUT =
+  'mt-1 w-full rounded-xl border border-white/15 bg-black/45 px-3 py-2.5 text-sm text-[#F4F2EC] outline-none placeholder:text-[#8A8A90] focus:border-gold'
 const labelCls = 'block text-xs font-medium text-muted'
 const deskSegBtn = (on: boolean) =>
   [
@@ -115,8 +118,19 @@ const portalSegBtn = (on: boolean) =>
       ? 'bg-gold text-ink'
       : 'portal-glass-row text-muted hover:text-ink',
   ].join(' ')
+const darkBookSegBtn = (on: boolean) =>
+  [
+    'flex-1 rounded-xl px-3 py-2 text-sm font-medium transition-colors border',
+    on
+      ? 'border-gold bg-gold/15 text-[#F4F2EC]'
+      : 'border-white/12 bg-white/[0.04] text-[#A8A8AE] hover:border-gold/40 hover:text-[#F4F2EC]',
+  ].join(' ')
 const portalChoiceOff = 'portal-glass-row text-ink hover:border-gold/50'
+const darkBookChoiceOff =
+  'border-white/12 bg-white/[0.04] text-[#A8A8AE] hover:border-gold/40 hover:text-[#F4F2EC]'
 const portalCard = 'portal-glass-strong rounded-2xl'
+const darkBookCard =
+  'rounded-2xl border border-white/12 bg-black/40 shadow-none'
 
 function updateLeg(
   legs: TripLegDraft[],
@@ -203,8 +217,24 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1)
   const showStep = (s: 1 | 2 | 3) => !wizard || wizardStep === s
   const isPortal = variant === 'portal'
-  const inputCls = isPortal ? PORTAL_INPUT : DESK_INPUT
-  const segBtn = isPortal ? portalSegBtn : deskSegBtn
+  /** Guest hard-quote book mode sits on dark glass — never cream cards. */
+  const darkBook = isPortal && portalEntryMode === 'book'
+  const inputCls = darkBook
+    ? DARK_BOOK_INPUT
+    : isPortal
+      ? PORTAL_INPUT
+      : DESK_INPUT
+  const segBtn = darkBook
+    ? darkBookSegBtn
+    : isPortal
+      ? portalSegBtn
+      : deskSegBtn
+  const choiceOff = darkBook ? darkBookChoiceOff : portalChoiceOff
+  const cardCls = darkBook ? darkBookCard : portalCard
+  const calloutCls = darkBook
+    ? 'hq-callout mt-2 rounded-md px-3 py-2 text-xs'
+    : 'mt-2 rounded-md border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-[var(--text)]'
+  const inkCls = darkBook ? 'text-[#F4F2EC]' : 'text-ink'
 
   useEffect(() => {
     onDraftChange?.(draft)
@@ -477,7 +507,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
       {variant === 'portal' && showStep(1) ? (
         <section className="space-y-3">
           {wizard ? (
-            <h2 className="text-base font-semibold text-ink">
+            <h2 className={`text-base font-semibold ${inkCls}`}>
               Who should we talk to?
             </h2>
           ) : null}
@@ -530,17 +560,19 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                   setDraft((d) => ({ ...d, urgent_phone: e164 }))
                 }
                 placeholder="(555) 555-5555"
-                className="min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 font-mono text-sm text-[var(--text)] outline-none"
+                className={`min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 font-mono text-sm outline-none ${darkBook ? 'text-[#F4F2EC]' : 'text-[var(--text)]'}`}
                 rowClassName={
-                  isPortal
-                    ? 'portal-glass-input mt-1 flex min-w-0 overflow-hidden rounded-xl focus-within:border-gold'
-                    : 'mt-1 flex min-w-0 overflow-hidden rounded-md border border-border bg-surface-2 focus-within:border-gold'
+                  darkBook
+                    ? 'mt-1 flex min-w-0 overflow-hidden rounded-xl border border-white/15 bg-black/45 focus-within:border-gold'
+                    : isPortal
+                      ? 'portal-glass-input mt-1 flex min-w-0 overflow-hidden rounded-xl focus-within:border-gold'
+                      : 'mt-1 flex min-w-0 overflow-hidden rounded-md border border-border bg-surface-2 focus-within:border-gold'
                 }
-                selectClassName="shrink-0 border-0 border-r border-border bg-transparent px-2 py-2.5 text-sm text-[var(--text)] outline-none"
+                selectClassName={`shrink-0 border-0 border-r border-border bg-transparent px-2 py-2.5 text-sm outline-none ${darkBook ? 'text-[#F4F2EC]' : 'text-[var(--text)]'}`}
                 autoComplete="tel"
               />
             </label>
-            <div className="rounded-lg border border-gold/35 bg-gold/10 px-3 py-2 text-xs text-ink/80 sm:mt-5">
+            <div className={`${darkBook ? 'hq-callout' : 'border border-gold/35 bg-gold/10 text-ink/80'} rounded-lg px-3 py-2 text-xs sm:mt-5`}>
               Status updates go to your email. We use the phone only for
               time-critical reach-backs.
             </div>
@@ -649,7 +681,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
       {showStep(1) ? (
       <section>
         {wizard ? (
-          <h2 className="mb-2 text-base font-semibold text-ink">
+          <h2 className={`mb-2 text-base font-semibold ${inkCls}`}>
             What kind of move is it?
           </h2>
         ) : (
@@ -684,9 +716,9 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               className={[
                 'rounded-xl border px-3 py-3 text-left transition-colors',
                 draft.service_mode === id
-                  ? 'border-gold bg-gold/15 text-ink'
+                  ? `border-gold bg-gold/15 ${inkCls}`
                   : isPortal
-                    ? portalChoiceOff
+                    ? choiceOff
                     : 'border-border bg-white text-ink hover:border-gold/50',
               ].join(' ')}
             >
@@ -698,20 +730,20 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
           ))}
         </div>
         {!wizard && draft.service_mode === 'a2a' ? (
-          <p className="mt-2 rounded-md border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-[var(--text)]">
+          <p className={calloutCls}>
             Airport-to-airport: pick by ICAO or city/state. FBO selection
             happens in step two with dispatch.
           </p>
         ) : null}
         {!wizard && draft.service_mode === 'd2d' ? (
-          <p className="mt-2 rounded-md border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-[var(--text)]">
+          <p className={calloutCls}>
             Door-to-door: pickup address → optional departure airport → optional
             destination airport → delivery address. Airports are preferred only —
             dispatch can assign nearer fields from the addresses.
           </p>
         ) : null}
         {draft.service_mode === 'mixed' && !wizard && (
-          <p className="mt-2 rounded-md border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-[var(--text)]">
+          <p className={calloutCls}>
             Combination: provide ICAOs for the air segment plus pickup and
             delivery addresses for ground legs so we can assign airports and
             routing.
@@ -725,7 +757,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
       <>
       {wizard ? (
         <section>
-          <h2 className="mb-2 text-base font-semibold text-ink">
+          <h2 className={`mb-2 text-base font-semibold ${inkCls}`}>
             How long until it&apos;s ready?
           </h2>
           <div className="flex flex-wrap items-center gap-3">
@@ -734,8 +766,8 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               className={[
                 'rounded-full border px-5 py-2.5 text-sm font-semibold',
                 draft.timing === 'asap'
-                  ? 'border-gold bg-gold/15 text-ink'
-                  : portalChoiceOff,
+                  ? `border-gold bg-gold/15 ${inkCls}`
+                  : choiceOff,
               ].join(' ')}
               onClick={() => setDraft((d) => ({ ...d, timing: 'asap' }))}
             >
@@ -746,8 +778,8 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               className={[
                 'rounded-full border px-5 py-2.5 text-sm font-semibold',
                 draft.timing === 'scheduled'
-                  ? 'border-gold bg-gold/15 text-ink'
-                  : portalChoiceOff,
+                  ? `border-gold bg-gold/15 ${inkCls}`
+                  : choiceOff,
               ].join(' ')}
               onClick={() => setDraft((d) => ({ ...d, timing: 'scheduled' }))}
             >
@@ -786,7 +818,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                 </button>
               </div>
             ) : wizard ? (
-              <h2 className="text-base font-semibold text-ink">
+              <h2 className={`text-base font-semibold ${inkCls}`}>
                 Outbound route
               </h2>
             ) : null}
@@ -826,20 +858,20 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               key={leg.id}
               className={[
                 'relative rounded-xl border p-4',
-                wizard
-                  ? portalCard
+                darkBook || wizard
+                  ? cardCls
                   : 'border-border bg-surface-2',
               ].join(' ')}
             >
               <div className="mb-3 flex items-center justify-between">
                 <div
                   className={
-                    wizard
+                    darkBook || wizard
                       ? 'text-[11px] font-semibold uppercase tracking-[0.14em] text-gold'
                       : 'text-sm font-semibold text-[var(--text)]'
                   }
                 >
-                  {wizard ? `LEG ${idx + 1}` : `Leg ${idx + 1}`}
+                  {darkBook || wizard ? `LEG ${idx + 1}` : `Leg ${idx + 1}`}
                 </div>
                 {draft.legs.length > 1 && (
                   <button
@@ -861,8 +893,15 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               </div>
               {needsAddresses && draft.service_mode === 'd2d' ? (
                 <div className="mb-3 space-y-3">
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-border bg-cream/40 px-3 py-2 text-[10px] uppercase tracking-wider text-muted">
-                    <span className="text-[var(--text)]">Pickup</span>
+                  <div
+                    className={[
+                      'flex flex-wrap items-center gap-1.5 rounded-md border border-dashed border-border px-3 py-2 text-[10px] uppercase tracking-wider text-muted',
+                      darkBook ? 'bg-white/[0.04]' : 'bg-cream/40',
+                    ].join(' ')}
+                  >
+                    <span className={darkBook ? 'text-[#F4F2EC]' : 'text-[var(--text)]'}>
+                      Pickup
+                    </span>
                     <span className="text-gold" aria-hidden>
                       →
                     </span>
@@ -874,7 +913,9 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                     <span className="text-gold" aria-hidden>
                       →
                     </span>
-                    <span className="text-[var(--text)]">Delivery</span>
+                    <span className={darkBook ? 'text-[#F4F2EC]' : 'text-[var(--text)]'}>
+                      Delivery
+                    </span>
                   </div>
                   <label className={labelCls}>
                     Pickup address
@@ -902,7 +943,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                   <div
                     className={
                       isPortal
-                        ? 'portal-glass rounded-xl p-3'
+                        ? (darkBook ? 'rounded-xl border border-white/12 bg-black/35 p-3' : 'portal-glass rounded-xl p-3')
                         : 'rounded-lg border border-border bg-ink/5 p-3'
                     }
                   >
@@ -912,7 +953,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                       value={leg.origin_icao}
                       inputClassName={
                         isPortal
-                          ? 'portal-glass-input text-ink'
+                          ? (darkBook ? DARK_BOOK_INPUT.replace('mt-1 w-full ', '') : 'portal-glass-input text-ink')
                           : 'bg-surface-2 text-[var(--text)]'
                       }
                       onChange={(icao) =>
@@ -931,7 +972,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                   <div
                     className={
                       isPortal
-                        ? 'portal-glass rounded-xl p-3'
+                        ? (darkBook ? 'rounded-xl border border-white/12 bg-black/35 p-3' : 'portal-glass rounded-xl p-3')
                         : 'rounded-lg border border-border bg-ink/5 p-3'
                     }
                   >
@@ -941,7 +982,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                       value={leg.dest_icao}
                       inputClassName={
                         isPortal
-                          ? 'portal-glass-input text-ink'
+                          ? (darkBook ? DARK_BOOK_INPUT.replace('mt-1 w-full ', '') : 'portal-glass-input text-ink')
                           : 'bg-surface-2 text-[var(--text)]'
                       }
                       onChange={(icao) =>
@@ -1039,7 +1080,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                       required
                       inputClassName={
                         isPortal
-                          ? 'portal-glass-input text-ink'
+                          ? (darkBook ? DARK_BOOK_INPUT.replace('mt-1 w-full ', '') : 'portal-glass-input text-ink')
                           : 'bg-surface-2 text-[var(--text)]'
                       }
                       onChange={(icao) =>
@@ -1057,7 +1098,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                       required
                       inputClassName={
                         isPortal
-                          ? 'portal-glass-input text-ink'
+                          ? (darkBook ? DARK_BOOK_INPUT.replace('mt-1 w-full ', '') : 'portal-glass-input text-ink')
                           : 'bg-surface-2 text-[var(--text)]'
                       }
                       onChange={(icao) =>
@@ -1117,7 +1158,12 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
         </div>
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <label className="flex h-11 items-center gap-3 text-sm leading-none text-[var(--text)]">
+          <label
+            className={[
+              'flex h-11 items-center gap-3 text-sm leading-none',
+              darkBook ? 'text-[#F4F2EC]' : 'text-[var(--text)]',
+            ].join(' ')}
+          >
             <span className="leading-none">Roundtrip</span>
             <button
               type="button"
@@ -1136,12 +1182,17 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               }
               className={[
                 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-0 p-0 transition-colors',
-                draft.direction === 'round_trip' ? 'bg-gold' : 'bg-border',
+                draft.direction === 'round_trip'
+                  ? 'bg-gold'
+                  : darkBook
+                    ? 'bg-white/20'
+                    : 'bg-border',
               ].join(' ')}
             >
               <span
                 className={[
-                  'pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface-2 shadow transition-transform',
+                  'pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full shadow transition-transform',
+                  darkBook ? 'bg-[#F4F2EC]' : 'bg-surface-2',
                   draft.direction === 'round_trip'
                     ? 'translate-x-5'
                     : 'translate-x-0',
@@ -1197,12 +1248,20 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               return (
                 <div
                   key={leg.id}
-                  className="rounded-lg border border-border/80 border-dashed bg-ink/30 p-4"
+                  className={
+                    darkBook
+                      ? 'rounded-xl border border-dashed border-white/20 bg-black/30 p-4'
+                      : 'rounded-lg border border-border/80 border-dashed bg-ink/30 p-4'
+                  }
                 >
-                  <div className="mb-3 text-sm font-semibold text-[var(--text)]">
+                  <div
+                    className={`mb-3 text-sm font-semibold ${darkBook ? 'text-[#F4F2EC]' : 'text-[var(--text)]'}`}
+                  >
                     Return leg {idx + 1}
                   </div>
-                  <div className="mb-3 flex flex-wrap items-center gap-2 avionic text-sm text-cream">
+                  <div
+                    className={`mb-3 flex flex-wrap items-center gap-2 avionic text-sm ${darkBook ? 'text-[#F4F2EC]' : 'text-cream'}`}
+                  >
                     <span>{o}</span>
                     <span className="text-gold" aria-hidden>
                       →
@@ -1282,7 +1341,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               <div className="text-xs font-medium uppercase tracking-wider text-muted">
                 Special flags
               </div>
-              <div className="mt-2 flex flex-col gap-3 text-sm text-[var(--text)]">
+              <div className={`mt-2 flex flex-col gap-3 text-sm ${inkCls}`}>
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -1356,9 +1415,9 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                     className={[
                       'mt-3 flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm',
                       draft.cargo_only
-                        ? 'border-gold bg-gold/15 text-ink'
+                        ? `border-gold bg-gold/15 ${inkCls}`
                         : isPortal
-                          ? portalChoiceOff
+                          ? choiceOff
                           : 'border-border bg-white text-[var(--text)]',
                     ].join(' ')}
                   >
@@ -1410,7 +1469,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
             <div className="text-xs font-medium uppercase tracking-wider text-muted">
               Special flags
             </div>
-            <div className="mt-2 flex flex-wrap gap-4 text-sm text-[var(--text)]">
+            <div className={`mt-2 flex flex-wrap gap-4 text-sm ${inkCls}`}>
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -1594,7 +1653,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
           <div
             className={
               isPortal
-                ? 'space-y-3 rounded-2xl portal-glass-strong p-4'
+                ? `space-y-3 rounded-2xl p-4 ${cardCls}`
                 : 'space-y-3 rounded-lg border border-border bg-surface-2 p-4'
             }
           >
@@ -1618,7 +1677,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                 draft.pax_details_deferred
                   ? 'border-gold bg-gold/10 text-ink'
                   : isPortal
-                    ? portalChoiceOff
+                    ? choiceOff
                     : 'border-border bg-white text-[var(--text)]',
               ].join(' ')}
             >
@@ -1715,7 +1774,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
           <div
             className={
               isPortal
-                ? 'space-y-3 rounded-2xl portal-glass-strong p-4'
+                ? `space-y-3 rounded-2xl p-4 ${cardCls}`
                 : 'space-y-3 rounded-lg border border-border bg-surface-2 p-4'
             }
           >
@@ -1723,7 +1782,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
               <h2
                 className={
                   wizard
-                    ? 'text-base font-semibold text-ink'
+                    ? `text-base font-semibold ${inkCls}`
                     : 'text-xs font-medium uppercase tracking-wider text-muted'
                 }
               >
@@ -1739,7 +1798,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                 isStandardToolingPieces(draft.cargo_notes)
                   ? 'border-gold bg-gold/10 text-ink'
                   : isPortal
-                    ? portalChoiceOff
+                    ? choiceOff
                     : 'border-border bg-white text-[var(--text)]',
               ].join(' ')}
             >
@@ -1858,7 +1917,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                 <h2
                   className={
                     wizard
-                      ? 'text-base font-semibold text-ink'
+                      ? `text-base font-semibold ${inkCls}`
                       : 'text-xs font-medium uppercase tracking-wider text-muted'
                   }
                 >
@@ -1868,7 +1927,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                   className={[
                     'mt-2 grid gap-1 p-1 sm:grid-cols-3',
                     wizard
-                      ? 'portal-glass rounded-xl'
+                      ? (darkBook ? 'rounded-xl border border-white/12 bg-black/35' : 'portal-glass rounded-xl')
                       : 'gap-2 rounded-lg border border-border bg-surface-2',
                   ].join(' ')}
                 >
@@ -1923,7 +1982,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                 <div
                   className={
                     wizard
-                      ? 'space-y-3 portal-glass-strong rounded-2xl p-4'
+                      ? `space-y-3 rounded-2xl p-4 ${cardCls}`
                       : 'space-y-3'
                   }
                 >
@@ -1965,12 +2024,12 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                   />
                   {wizard ? (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-lg border border-gold/25 bg-gold/10 px-3 py-2.5 text-xs text-ink/80">
+                      <div className={calloutCls}>
                         Enter L × W × H per piece. Use{' '}
                         <span className="font-semibold">+ Add cargo</span> when
                         sizes differ.
                       </div>
-                      <div className="rounded-lg border border-gold/25 bg-gold/10 px-3 py-2.5 text-xs text-ink/80">
+                      <div className={calloutCls}>
                         Weight (Lb ea) is required. Pieces 100–200 lb → forklift
                         recommended; over 200 lb → forklift required for
                         dispatch.

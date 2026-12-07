@@ -49,6 +49,93 @@
   box-shadow:none;
 }
 
+/*
+ * Guest hard-quote form still uses cream portal-glass-* utilities —
+ * force one dark-glass system inside .ofa-guest-hq.
+ */
+.ofa-guest-hq{
+  --surface:#141414;
+  --surface-2:#1c1c1f;
+  --ink:#F4F2EC;
+  --cream:#F4F2EC;
+  --text:#F4F2EC;
+  --muted:#A8A8AE;
+  --border:rgba(255,255,255,.14);
+  --color-surface:#141414;
+  --color-surface-2:#1c1c1f;
+  --color-ink:#F4F2EC;
+  --color-cream:#F4F2EC;
+  color:#F4F2EC;
+}
+.ofa-guest-hq .portal-glass-strong,
+.ofa-guest-hq .portal-glass,
+.ofa-guest-hq .portal-glass-row{
+  background:rgba(0,0,0,.38) !important;
+  border:1px solid rgba(255,255,255,.14) !important;
+  box-shadow:none !important;
+  color:#F4F2EC !important;
+  backdrop-filter:blur(10px) !important;
+  -webkit-backdrop-filter:blur(10px) !important;
+}
+.ofa-guest-hq .portal-glass-row:hover{
+  background:rgba(255,255,255,.07) !important;
+  border-color:rgba(201,162,39,.4) !important;
+}
+.ofa-guest-hq .portal-glass-input,
+.ofa-guest-hq input.portal-glass-input{
+  background:rgba(0,0,0,.45) !important;
+  border:1px solid rgba(255,255,255,.16) !important;
+  color:#F4F2EC !important;
+  -webkit-text-fill-color:#F4F2EC !important;
+  caret-color:#F4F2EC !important;
+}
+.ofa-guest-hq .portal-glass-input::placeholder{
+  color:#8A8A90 !important;
+  -webkit-text-fill-color:#8A8A90 !important;
+}
+.ofa-guest-hq .text-ink,
+.ofa-guest-hq .text-ink\/80,
+.ofa-guest-hq .text-ink\/70{color:#F4F2EC !important}
+.ofa-guest-hq .text-muted{color:#A8A8AE !important}
+.ofa-guest-hq .bg-cream\/40,
+.ofa-guest-hq .bg-white,
+.ofa-guest-hq .bg-surface-2,
+.ofa-guest-hq .bg-ink\/5,
+.ofa-guest-hq .bg-ink\/30{
+  background:rgba(0,0,0,.38) !important;
+}
+.ofa-guest-hq .border-border,
+.ofa-guest-hq .border-border\/80{
+  border-color:rgba(255,255,255,.14) !important;
+}
+.ofa-guest-hq .bg-gold\/10,
+.ofa-guest-hq .bg-gold\/15{
+  background:rgba(201,162,39,.12) !important;
+}
+.ofa-guest-hq button.border-gold.bg-gold\/15{
+  color:#F4F2EC !important;
+  background:rgba(201,162,39,.14) !important;
+}
+.ofa-guest-hq button.portal-glass-row{
+  background:rgba(255,255,255,.05) !important;
+  border:1px solid rgba(255,255,255,.14) !important;
+  color:#A8A8AE !important;
+}
+/* Unselected choice tiles — same dark outline language as inputs */
+.ofa-guest-hq button.rounded-xl.border:not(.border-gold){
+  background:rgba(255,255,255,.04) !important;
+  border-color:rgba(255,255,255,.14) !important;
+  color:#A8A8AE !important;
+}
+.ofa-guest-hq .hq-callout{
+  color:#C9C4B8 !important;
+  border:1px solid rgba(201,162,39,.35) !important;
+  background:rgba(201,162,39,.1) !important;
+}
+.ofa-guest-hq .hq-callout *{
+  color:inherit !important;
+}
+
 /* Primary glass button: gold-tinted frosted pill + dark arrow dot */
 .g-btn{position:relative;display:flex;align-items:center;justify-content:center;height:52px;padding:0 52px;border-radius:14px;background:linear-gradient(90deg,rgba(227,179,65,.26),rgba(255,255,255,.09) 58%,rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.15),0 10px 26px rgba(0,0,0,.25);font:500 14.5px/1 var(--ofa-font);color:var(--ofa-ink);letter-spacing:-.005em;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-sizing:border-box;white-space:nowrap;transition:background .2s}
 .g-btn:hover{background:linear-gradient(90deg,rgba(227,179,65,.38),rgba(255,255,255,.12) 58%,rgba(255,255,255,.05))}
