@@ -238,9 +238,9 @@ export function PortalLanding(props?: {
               company
             ) : (
               <>
-                Your freight, in the air
+                Your Flights and Freight
                 <br />
-                and on the screen.
+                in the air and on the screen
               </>
             )}
           </h1>
