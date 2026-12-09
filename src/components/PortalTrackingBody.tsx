@@ -16,7 +16,9 @@ import { BRAND_PHONE, BRAND_PHONE_E164 } from '@/domain/brand'
 import {
   portalAircraftMapBlocked,
   portalAircraftMapVisible,
+  clientAircraftStatus,
   clientOpsStageLabel,
+  formatClientTrackUpdated,
   type OpsForecastRow,
   type PortalTrackingView,
 } from '@/domain/portalTracking'
@@ -35,18 +37,11 @@ function stageStatusLabel(status: OpsForecastRow['status']): string {
 }
 
 function aircraftWhereLabel(view: PortalTrackingView): string {
-  const a = view.aircraft
-  if (view.phase === 'delivered' || view.state === 'delivered') return 'Delivered'
-  if (a.laddBlocked && a.source === 'none') return 'Live track restricted'
-  const active = view.opsForecastRows.find((r) => r.status === 'active')
-  if (active) return clientOpsStageLabel(active)
-  if (a.source === 'adsb' && a.phase === 'airborne') {
-    return 'In the air · live track'
-  }
-  if (a.phase === 'airborne') return 'In the air'
-  if (a.phase === 'positioning') return 'Enroute to pickup'
-  if (view.state === 'booked') return 'Booked · standing by'
-  return 'Standing by'
+  return clientAircraftStatus({
+    state: view.state,
+    tail: view.aircraft.tail !== '—' ? view.aircraft.tail : view.tail,
+    aircraft: view.aircraft,
+  }).label
 }
 
 function cargoPaxLine(view: PortalTrackingView): string {
@@ -123,16 +118,13 @@ export function PortalTrackingBody({
     window.alert('Tracking link copied')
   }
 
+  const trackStatus = clientAircraftStatus({
+    state: view.state,
+    tail: a.tail !== '—' ? a.tail : view.tail,
+    aircraft: a,
+  })
+  const updatedLabel = formatClientTrackUpdated(trackStatus.updatedAt)
   const liveLock = adsbIsLiveLock(a.seenAt)
-  const seenAgo = (() => {
-    if (a.source !== 'adsb' || !a.seenAt || !liveLock) return null
-    const sec = Math.max(
-      0,
-      Math.round((Date.now() - Date.parse(a.seenAt)) / 1000),
-    )
-    if (sec < 60) return `UPDATED ${sec} SEC AGO`
-    return `UPDATED ${Math.round(sec / 60)} MIN AGO`
-  })()
 
   const opsRows: OpsForecastRow[] = view.opsForecastRows
   const currentStage =
@@ -197,23 +189,7 @@ export function PortalTrackingBody({
     { id: 'chat', label: 'Chat' },
   ]
 
-  const statusBadge =
-    mapBlocked
-      ? 'BLOCKED'
-      : view.phase === 'delivered' || view.state === 'delivered'
-        ? 'DELIVERED'
-        : currentStage?.key === 'enroute_pickup'
-          ? 'ENROUTE PICKUP'
-          : currentStage?.key === 'at_pickup'
-            ? 'AT PICKUP'
-            : currentStage?.key === 'enroute_dest'
-              ? 'ENROUTE'
-              : currentStage?.key === 'landed_dest'
-                ? currentStage.label === 'Delivered'
-                  ? 'DELIVERED'
-                  : 'LANDED'
-                : seenAgo ||
-                  (view.state === 'in_progress' ? 'LIVE' : 'STANDING BY')
+  const statusBadge = trackStatus.label.toUpperCase()
 
   return (
     <PortalShell wide="dashboard" appNav={signedIn} frost>
@@ -255,12 +231,17 @@ export function PortalTrackingBody({
           {mapBlocked ? (
             <div className="relative flex h-64 items-center justify-center bg-[#141414] px-6 text-center sm:h-80">
               <div className="relative max-w-md space-y-2">
-                <p className="avionic text-sm font-semibold tracking-wide text-gold">
+                <p className="text-sm font-semibold tracking-wide text-gold">
+                  {trackStatus.label}
+                </p>
+                <p className="avionic text-sm font-semibold tracking-wide text-cream">
                   {tail !== 'Pending' ? tail : 'Aircraft'}
                 </p>
                 <p className="text-sm leading-relaxed text-cream/85">
-                  Live ADS-B for this registration is restricted. Stage updates
-                  still appear when ETAs are on the trip.
+                  {trackStatus.reason}
+                </p>
+                <p className="text-[11px] uppercase tracking-wider text-cream/50">
+                  {updatedLabel}
                 </p>
               </div>
             </div>
@@ -270,16 +251,16 @@ export function PortalTrackingBody({
               className="h-64 w-full bg-[#141414] sm:h-80"
             />
           ) : (
-            <div className="flex h-56 items-center justify-center bg-ink/80 px-4 text-center text-sm text-cream/55 sm:h-72">
-              {view.phase === 'delivered' || view.state === 'delivered'
-                ? 'Delivered — tracking complete.'
-                : view.state === 'in_progress'
-                  ? tail === 'Pending'
-                    ? 'Trip is live — assign a real tail on dispatch for live track.'
-                    : 'Waiting for a live lock on this tail.'
-                  : view.state === 'booked'
-                    ? 'Aircraft position appears when the trip goes live.'
-                    : 'Route map appears once the trip is live.'}
+            <div className="flex h-56 flex-col items-center justify-center gap-2 bg-ink/80 px-4 text-center text-sm text-cream/70 sm:h-72">
+              <p className="font-semibold text-gold">{trackStatus.label}</p>
+              <p>
+                {trackStatus.word === 'delivered'
+                  ? 'Delivered — tracking complete.'
+                  : trackStatus.reason}
+              </p>
+              <p className="text-[11px] uppercase tracking-wider text-cream/45">
+                {updatedLabel}
+              </p>
             </div>
           )}
           <div className="grid gap-1 border-t border-white/10 bg-ink/55 px-4 py-3 font-mono text-[11px] text-gold sm:grid-cols-3 sm:text-xs">
@@ -287,7 +268,12 @@ export function PortalTrackingBody({
               {tail}
               {view.aircraftType ? ` · ${view.aircraftType.toUpperCase()}` : ''}
             </div>
-            <div className="sm:text-center">{aircraftWhereLabel(view)}</div>
+            <div className="sm:text-center">
+              {trackStatus.label}
+              <span className="mt-0.5 block text-[10px] uppercase tracking-wider text-cream/50">
+                {updatedLabel}
+              </span>
+            </div>
             <div className="avionic sm:text-right">
               {originLabel} → {destLabel}
             </div>
@@ -303,8 +289,19 @@ export function PortalTrackingBody({
           </h1>
           <p className="avionic mt-1 text-sm text-ink/55">{view.lane}</p>
           <p className="mt-3 text-sm">
-            <span className="font-semibold text-ink">{currentStageName}</span>
+            <span className="font-semibold text-ink">{trackStatus.label}</span>
+            {currentStageName !== trackStatus.label ? (
+              <span className="text-ink/55"> · {currentStageName}</span>
+            ) : null}
           </p>
+          <p className="mt-1 text-[11px] uppercase tracking-wider text-ink/45">
+            {updatedLabel}
+          </p>
+          {trackStatus.reason ? (
+            <p className="mt-2 text-sm leading-relaxed text-ink/70">
+              {trackStatus.reason}
+            </p>
+          ) : null}
 
           <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
             <FactTile label="Tail" value={tail} mono />

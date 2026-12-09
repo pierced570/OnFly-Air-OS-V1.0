@@ -132,6 +132,137 @@ export type OpsForecastRow = {
   kind: 'arrival' | 'departure' | 'duration' | 'ground'
 }
 
+/** Words the client sees for the airplane — not dispatcher stage names. */
+export type ClientAircraftWord = 'scheduled' | 'airborne' | 'on_ramp' | 'delivered'
+
+export type ClientAircraftStatus = {
+  word: ClientAircraftWord
+  /** Scheduled, Airborne, On the ramp, Delivered */
+  label: string
+  /** ISO time of the last FlightAware fix, when we have one. */
+  updatedAt: string | null
+  /** Why the live picture is missing or limited. Null when the word stands alone. */
+  reason: string | null
+}
+
+const CLIENT_AIRCRAFT_LABEL: Record<ClientAircraftWord, string> = {
+  scheduled: 'Scheduled',
+  airborne: 'Airborne',
+  on_ramp: 'On the ramp',
+  delivered: 'Delivered',
+}
+
+function tailAssigned(tail: string | null | undefined): boolean {
+  const t = (tail ?? '').trim().toUpperCase()
+  return t.length > 0 && t !== '—' && t !== 'TBD' && t !== 'PENDING'
+}
+
+/**
+ * Client airplane line: scheduled, airborne, or on the ramp,
+ * plus the last fix time and a plain reason when the feed is blocked.
+ */
+export function clientAircraftStatus(input: {
+  state: string
+  tail: string | null
+  aircraft: Pick<
+    TrackingAircraftPosition,
+    'phase' | 'source' | 'seenAt' | 'laddBlocked' | 'lat' | 'lon'
+  >
+}): ClientAircraftStatus {
+  const updatedAt = input.aircraft.seenAt
+  const state = input.state
+  if (
+    state === 'delivered' ||
+    state === 'invoiced' ||
+    state === 'closed'
+  ) {
+    return {
+      word: 'delivered',
+      label: CLIENT_AIRCRAFT_LABEL.delivered,
+      updatedAt,
+      reason: null,
+    }
+  }
+
+  const named = tailAssigned(input.tail)
+  const blocked =
+    input.aircraft.laddBlocked === true &&
+    input.aircraft.lat == null &&
+    input.aircraft.lon == null
+  const live = input.aircraft.source === 'adsb' && Boolean(updatedAt)
+
+  if (!named) {
+    return {
+      word: 'scheduled',
+      label: CLIENT_AIRCRAFT_LABEL.scheduled,
+      updatedAt: null,
+      reason:
+        'No tail assigned yet. This stays on the schedule until dispatch names the aircraft.',
+    }
+  }
+
+  if (blocked) {
+    return {
+      word: 'scheduled',
+      label: CLIENT_AIRCRAFT_LABEL.scheduled,
+      updatedAt,
+      reason:
+        'FlightAware blocks public tracking for this registration. The schedule and stage updates still show.',
+    }
+  }
+
+  if (input.aircraft.phase === 'airborne') {
+    return {
+      word: 'airborne',
+      label: CLIENT_AIRCRAFT_LABEL.airborne,
+      updatedAt,
+      reason: live
+        ? null
+        : 'Showing the schedule track until FlightAware locks onto this tail.',
+    }
+  }
+
+  if (input.aircraft.phase === 'on_ground') {
+    return {
+      word: 'on_ramp',
+      label: CLIENT_AIRCRAFT_LABEL.on_ramp,
+      updatedAt,
+      reason: live
+        ? null
+        : 'On the ground on the schedule. Waiting for a FlightAware lock on this tail.',
+    }
+  }
+
+  return {
+    word: 'scheduled',
+    label: CLIENT_AIRCRAFT_LABEL.scheduled,
+    updatedAt,
+    reason: live
+      ? null
+      : 'Waiting for a FlightAware lock on this tail.',
+  }
+}
+
+/** "Updated 4 min ago" / "Updated 14:22 Z" / "No position yet". */
+export function formatClientTrackUpdated(
+  updatedAt: string | null,
+  nowMs: number = Date.now(),
+): string {
+  if (!updatedAt) return 'No position yet'
+  const t = Date.parse(updatedAt)
+  if (!Number.isFinite(t)) return 'No position yet'
+  const min = Math.max(0, Math.round((nowMs - t) / 60_000))
+  if (min < 1) return 'Updated just now'
+  if (min < 60) return `Updated ${min} min ago`
+  if (min < 6 * 60) {
+    const h = Math.floor(min / 60)
+    const m = min % 60
+    return m ? `Updated ${h}h ${m}m ago` : `Updated ${h}h ago`
+  }
+  const z = new Date(t).toISOString().slice(11, 16)
+  return `Updated ${z} Z`
+}
+
 /** Client portal stage names — progress only, never clocks. */
 export function clientOpsStageLabel(
   row: OpsForecastRow | { key: PortalOpsStageKey },
@@ -243,6 +374,14 @@ export function classifyPortalShipmentPhase(input: {
     return 'in_flight'
   }
   return 'other'
+}
+
+/** Card / list word matching the tracking page. */
+export function clientShipmentWord(phase: PortalShipmentPhase): string {
+  if (phase === 'in_flight') return 'Airborne'
+  if (phase === 'on_truck') return 'On the ramp'
+  if (phase === 'delivered') return 'Delivered'
+  return 'Scheduled'
 }
 
 export function summarizePortalShipments(
