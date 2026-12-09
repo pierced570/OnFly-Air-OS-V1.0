@@ -78,12 +78,12 @@ function statusForShipment(s: PortalDashboardShipment): {
   label: string
   tone: 'live' | 'pending' | 'done' | 'warn'
 } {
-  if (s.phase === 'in_flight') return { label: 'In air', tone: 'live' }
-  if (s.phase === 'on_truck') return { label: 'On ground', tone: 'warn' }
-  if (s.phase === 'delivered') return { label: 'Done', tone: 'done' }
+  if (s.phase === 'in_flight') return { label: 'Airborne', tone: 'live' }
+  if (s.phase === 'on_truck') return { label: 'On the ramp', tone: 'warn' }
+  if (s.phase === 'delivered') return { label: 'Delivered', tone: 'done' }
   if (s.phase === 'booked' || s.state === 'booked')
-    return { label: 'Booked', tone: 'pending' }
-  return { label: 'Open', tone: 'pending' }
+    return { label: 'Scheduled', tone: 'pending' }
+  return { label: 'Scheduled', tone: 'pending' }
 }
 
 const toneClass: Record<string, string> = {

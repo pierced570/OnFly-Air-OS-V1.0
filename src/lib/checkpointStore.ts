@@ -1,6 +1,8 @@
 /**
- * Checkpoint schedule for dispatched trips — client-side ticker until edge cron.
- * On fire → Board exception + trip_event (no auto SMS — desk works the queue).
+ * Checkpoint schedule for dispatched trips.
+ * Due slips fire in Postgres (`fire_due_checkpoints`, every minute) so a
+ * closed laptop still lands them on the Board. The local ticker is only
+ * the demo path when Supabase is not configured.
  */
 
 import {
@@ -178,11 +180,13 @@ export function scheduleCheckpointsForTrip(tripId: string): ScheduledCheckpoint[
     })
   })
 
-  void persistCheckpoints(tripId, rows)
-
   bump()
-  // Fire anything already due (ASAP / past T-minus) — edge cron mirrors this
-  void tickCheckpoints()
+  void (async () => {
+    await persistCheckpoints(tripId, rows)
+    const { canPersist } = await import('@/lib/db/client')
+    if (canPersist()) await fireDueCheckpointsOnServer()
+    else await tickCheckpoints()
+  })()
   return rows
 }
 
@@ -327,14 +331,95 @@ export function ensureCheckpointsForActiveTrips(): void {
   }
 }
 
-/** Start 30s ticker (dispatcher shell). Safe to call once. */
+/** Pull server-fired check-ins onto the Board. */
+export async function refreshServerCheckpoints(): Promise<number> {
+  const { canPersist, db, safeQuery } = await import('@/lib/db/client')
+  if (!canPersist()) return 0
+  const rows = await safeQuery('checkpoint tasks', () =>
+    db()
+      .from('needs_info_tasks')
+      .select('id,entity_id,note,created_at')
+      .eq('entity', 'trip')
+      .like('field', 'checkpoint:%')
+      .is('resolved_at', null)
+      .limit(100),
+  )
+  if (!rows || !Array.isArray(rows)) return 0
+  const ids = [...new Set(rows.map((r) => String(r.entity_id ?? '')))].filter(
+    Boolean,
+  )
+  const refById = new Map<string, number>()
+  if (ids.length) {
+    const trips = await safeQuery('checkpoint trip refs', () =>
+      db().from('trips').select('id,ref').in('id', ids),
+    )
+    if (Array.isArray(trips)) {
+      for (const t of trips) {
+        const ref = Number((t as { ref?: unknown }).ref)
+        if (Number.isFinite(ref)) refById.set(String((t as { id: string }).id), ref)
+      }
+    }
+  }
+  const { replaceCheckpointExceptions } = await import('@/lib/exceptionStore')
+  replaceCheckpointExceptions(
+    rows.map((r) => {
+      const tripId = String(r.entity_id ?? '')
+      const note = String(r.note ?? 'Check-in due')
+      const late = /overdue/i.test(note)
+      return {
+        id: `ckpt:${String(r.id)}`,
+        trip_id: tripId,
+        trip_ref: refById.get(tripId) ?? null,
+        title: late ? 'Overdue check-in' : 'Check-in due',
+        detail: note,
+        severity: late ? ('late' as const) : ('attn' as const),
+        created_at: String(r.created_at ?? new Date().toISOString()),
+      }
+    }),
+  )
+  return rows.length
+}
+
+/** Mark a server check-in handled so the next Board load stays quiet. */
+export async function resolveServerCheckpoint(taskId: string): Promise<void> {
+  const { canPersist, db, safeQuery } = await import('@/lib/db/client')
+  if (!canPersist() || !taskId) return
+  const now = new Date().toISOString()
+  await safeQuery('resolve checkpoint task', () =>
+    db().from('needs_info_tasks').update({ resolved_at: now }).eq('id', taskId),
+  )
+  await safeQuery('ack checkpoint row', () =>
+    db()
+      .from('checkpoints')
+      .update({ status: 'acked' })
+      .eq('exception_id', taskId),
+  )
+}
+
+/** Ask Postgres to fire anything already due, then refresh the Board. */
+export async function fireDueCheckpointsOnServer(): Promise<void> {
+  const { canPersist, db, safeQuery } = await import('@/lib/db/client')
+  if (!canPersist()) return
+  await safeQuery('fire_due_checkpoints', () => db().rpc('fire_due_checkpoints'))
+  await refreshServerCheckpoints()
+}
+
+/** Desk poll. With a database, this only reads server slips. */
 export function startCheckpointTicker(): () => void {
   ensureCheckpointsForActiveTrips()
-  void tickCheckpoints()
+  const beat = async () => {
+    const { canPersist } = await import('@/lib/db/client')
+    if (canPersist()) {
+      await fireDueCheckpointsOnServer()
+      return
+    }
+    await tickCheckpoints()
+  }
+  void beat()
   if (ticker) return () => {}
   ticker = setInterval(() => {
-    void tickCheckpoints()
-  }, 30_000)
+    void beat()
+  }, 60_000)
   return () => {
     if (ticker) {
       clearInterval(ticker)
