@@ -324,12 +324,21 @@ export default function FinancialsPage() {
         </p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Total revenue" value={usd(stats.revenue, 0)} tone="onplan" />
+        <Kpi label="Collected" value={usd(stats.collected, 0)} tone="onplan" />
+        <Kpi label="Open invoices" value={usd(stats.outstanding, 0)} tone="late" />
+        <Kpi
+          label="Margin"
+          value={`${usd(stats.margin, 0)} · ${stats.marginPct.toFixed(1)}%`}
+          tone="gold"
+        />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Operator cost" value={usd(stats.cost, 0)} />
-        <Kpi label="Net margin" value={usd(stats.margin, 0)} tone="gold" />
-        <Kpi label="Unpaid" value={String(stats.unpaid)} tone="late" />
-        <Kpi label="Records" value={String(stats.trips)} />
+        <Kpi label="OFA profit" value={usd(stats.ofa, 0)} tone="gold" />
+        <Kpi label="Bills missing" value={String(stats.billsMissing)} tone="late" />
+        <Kpi label="Open rows" value={String(stats.unpaid)} />
       </div>
 
       {qb.stats && (
