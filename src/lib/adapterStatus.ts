@@ -84,8 +84,8 @@ export function listAdapterDoorStatus(): AdapterDoorStatus[] {
       label: 'ADS-B (FlightAware)',
       state: isRealAdsbEnabled() && isSupabaseConfigured ? 'live' : 'blocked',
       detail: isRealAdsbEnabled() && isSupabaseConfigured
-        ? 'Seed + alert watchlist via AeroAPI · FLIGHTAWARE_AEROAPI_KEY on edge'
-        : 'Set FLIGHTAWARE_AEROAPI_KEY + VITE_ADSB_ADAPTER=real; seed from Radar',
+        ? 'AeroAPI queries bill on the FlightAware account that owns FLIGHTAWARE_AEROAPI_KEY (edge secret). This ledger does not meter that spend. Seed from Radar; live tails poll adsb-positions.'
+        : 'Set FLIGHTAWARE_AEROAPI_KEY on adsb-positions + VITE_ADSB_ADAPTER=real. FlightAware invoices that key; OFA Financials does not.',
     },
     {
       id: 'comms',

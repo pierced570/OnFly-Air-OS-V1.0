@@ -93,7 +93,7 @@ describe('defaultInvoiceEmailSelection', () => {
     __resetClientsForTests()
   })
 
-  it('does not pre-select invoice contacts — desk picks To/CC', () => {
+  it('prefills To from always-invoice contacts and leaves sometimes off', () => {
     const client = addClient({
       name: 'AP Co',
       email: 'ops@client.com',
@@ -109,7 +109,7 @@ describe('defaultInvoiceEmailSelection', () => {
       ],
     })
     const sel = defaultInvoiceEmailSelection(client.id)
-    expect(sel.to).toEqual([])
+    expect(sel.to).toEqual(['ap@client.com'])
     expect(sel.cc).toEqual([])
     expect(sel.bcc).toEqual(['info@onflyair.com'])
   })
@@ -120,7 +120,7 @@ describe('defaultTrackerEmailSelection', () => {
     __resetClientsForTests()
   })
 
-  it('does not pre-select trackers or base emails', () => {
+  it('prefills To from tracker contacts and bases on the route', () => {
     const client = addClient({
       name: 'PSA',
       email: 'ops@psa.test',
@@ -145,7 +145,14 @@ describe('defaultTrackerEmailSelection', () => {
     const sel = defaultTrackerEmailSelection(client.id, {
       legIcaos: ['KCLT', 'KMDW'],
     })
-    expect(sel.to).toEqual([])
+    expect(sel.to).toEqual(
+      expect.arrayContaining([
+        'always@psa.test',
+        'clt.sup@psa.test',
+        'clt.stores@psa.test',
+      ]),
+    )
+    expect(sel.to).not.toContain('ops@psa.test')
     expect(sel.cc).toEqual([])
     expect(sel.bcc).toEqual([])
   })

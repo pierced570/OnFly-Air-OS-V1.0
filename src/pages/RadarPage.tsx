@@ -465,8 +465,8 @@ export default function RadarPage({
             {trackSummary.alertOn} tracking
             {` · ${trackSummary.seeded} with last-known`}
             {adsbLive
-              ? ' · FlightAware lookup + movement alerts'
-              : ' · ADS-B pending (mock lookup uses base)'}
+              ? ' · FlightAware AeroAPI (billed on that account, not in Financials)'
+              : ' · FlightAware key not live — mock positions from base'}
           </p>
           {actionNote && (
             <p className="mt-2 text-xs text-gold/90">{actionNote}</p>

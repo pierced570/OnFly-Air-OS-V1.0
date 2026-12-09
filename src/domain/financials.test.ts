@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { computeFields, payTermsDays, type FinancialRecord } from './financials'
+import {
+  computeFields,
+  payTermsDays,
+  summarize,
+  type FinancialRecord,
+} from './financials'
 
 function base(partial: Partial<FinancialRecord> = {}): FinancialRecord {
   return {
@@ -217,5 +222,33 @@ describe('computeFields', () => {
 describe('payTermsDays', () => {
   it('parses Net 30', () => {
     expect(payTermsDays('Net 30')).toBe(30)
+  })
+})
+
+describe('summarize', () => {
+  it('splits collected vs open invoices and flags missing vendor bills', () => {
+    const paid = computeFields(
+      base({
+        id: 'paid',
+        was_it_paid: true,
+        vendor_bill_url: 'https://files/bill.pdf',
+        vendor_lines: [],
+      }),
+    )
+    const open = computeFields(
+      base({
+        id: 'open',
+        was_it_paid: false,
+        client_invoiced_amount: 5000,
+        vendor_amount: 4000,
+        vendor_bill_url: null,
+      }),
+    )
+    const stats = summarize([paid, open])
+    expect(stats.revenue).toBe(18100)
+    expect(stats.collected).toBe(13100)
+    expect(stats.outstanding).toBe(5000)
+    expect(stats.billsMissing).toBe(1)
+    expect(stats.marginPct).toBeGreaterThan(0)
   })
 })
