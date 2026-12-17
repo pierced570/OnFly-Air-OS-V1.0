@@ -27,6 +27,8 @@ export type QuickDispatchLegInput = {
   origin_icao: string
   dest_icao: string
   date?: string
+  /** HH:mm local at the origin. Scheduled trips use this instead of repo duration. */
+  pickup_time?: string
   repo_time: string
   live_leg_time: string
   /** Optional turn override (minutes string, same loose format). */
@@ -108,6 +110,19 @@ function estimateLiveMin(from: Place, to: Place): number {
   return Math.max(30, Math.round((nm / cruise) * 60) + taxi)
 }
 
+/** Origin-local pickup clock → UTC. Null when date or HH:mm is missing. */
+export function pickupInstantUtc(leg: QuickDispatchLegInput): string | null {
+  const date = leg.date?.trim()
+  const time = leg.pickup_time?.trim() ?? ''
+  if (!date || !/^\d{2}:\d{2}$/.test(time)) return null
+  const origin = placeFromIcao(leg.origin_icao)
+  try {
+    return localInputToUtc(`${date}T${time}`, origin.tz || 'UTC')
+  } catch {
+    return null
+  }
+}
+
 function readyAtUtc(
   legs: QuickDispatchLegInput[],
   timing: 'asap' | 'scheduled',
@@ -115,6 +130,8 @@ function readyAtUtc(
 ): string {
   if (timing === 'scheduled') {
     const first = legs[0]
+    const picked = first ? pickupInstantUtc(first) : null
+    if (picked) return picked
     const date = first?.date?.trim()
     if (date) {
       const origin = placeFromIcao(first?.origin_icao ?? '')
@@ -180,14 +197,22 @@ export function buildQuickDispatchChain(
     const repoQ = quotedOrAssumed(leg.repo_time)
     const liveQ = quotedOrAssumed(leg.live_leg_time)
     const turnQ = quotedOrAssumed(leg.turn_time)
+    // Scheduled desk enters a pickup clock, not a repo duration.
+    const scheduled = timing === 'scheduled'
 
-    // Skip a full reposition when the previous landing left us at this origin.
+    if (scheduled && i > 0) {
+      const picked = pickupInstantUtc(leg)
+      if (picked && Date.parse(picked) > Date.parse(cursor)) cursor = picked
+    }
+
+    // Skip a full reposition when the previous landing left us at this origin,
+    // or when the desk scheduled a pickup time instead of a repo.
     const alreadyHere =
       i > 0 &&
       (legs[i - 1]?.dest_icao ?? '').trim().toUpperCase() ===
         (leg.origin_icao ?? '').trim().toUpperCase()
 
-    if (!alreadyHere) {
+    if (!alreadyHere && !scheduled) {
       const repo = repoQ.min ?? defaultRepo
       const posEnd = addMin(cursor, repo)
       chain.push({

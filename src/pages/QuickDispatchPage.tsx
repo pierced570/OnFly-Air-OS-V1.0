@@ -61,6 +61,8 @@ type Leg = {
   dest_icao: string
   date: string
   pax: number
+  /** HH:mm. Scheduled trips — replaces repo duration. */
+  pickup_time: string
   repo_time: string
   live_leg_time: string
 }
@@ -72,6 +74,7 @@ function newLeg(): Leg {
     dest_icao: '',
     date: '',
     pax: 0,
+    pickup_time: '',
     repo_time: '',
     live_leg_time: '',
   }
@@ -387,7 +390,8 @@ export default function QuickDispatchPage({
           dest_icao: l.dest_icao.trim().toUpperCase(),
           date: l.date,
           pax: cargoOnly ? 0 : l.pax,
-          repo_time: l.repo_time.trim(),
+          pickup_time: timing === 'scheduled' ? l.pickup_time.trim() : '',
+          repo_time: timing === 'scheduled' ? '' : l.repo_time.trim(),
           live_leg_time: l.live_leg_time.trim(),
         })),
       })
@@ -734,21 +738,41 @@ export default function QuickDispatchPage({
               )}
             </div>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <HrsMinsInput
-                label="Repo time"
-                labelClassName={label}
-                inputClassName={input}
-                totalMinutes={parseLooseDurationMinutes(leg.repo_time) ?? 0}
-                onChange={(min) =>
-                  setLegs((xs) =>
-                    xs.map((l) =>
-                      l.id === leg.id
-                        ? { ...l, repo_time: formatLooseDurationMinutes(min) }
-                        : l,
-                    ),
-                  )
-                }
-              />
+              {timing === 'scheduled' ? (
+                <label className={label}>
+                  Pickup time
+                  <input
+                    type="time"
+                    className={input}
+                    value={leg.pickup_time}
+                    onChange={(e) =>
+                      setLegs((xs) =>
+                        xs.map((l) =>
+                          l.id === leg.id
+                            ? { ...l, pickup_time: e.target.value }
+                            : l,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              ) : (
+                <HrsMinsInput
+                  label="Repo time"
+                  labelClassName={label}
+                  inputClassName={input}
+                  totalMinutes={parseLooseDurationMinutes(leg.repo_time) ?? 0}
+                  onChange={(min) =>
+                    setLegs((xs) =>
+                      xs.map((l) =>
+                        l.id === leg.id
+                          ? { ...l, repo_time: formatLooseDurationMinutes(min) }
+                          : l,
+                      ),
+                    )
+                  }
+                />
+              )}
               <HrsMinsInput
                 label="Live leg time"
                 labelClassName={label}
