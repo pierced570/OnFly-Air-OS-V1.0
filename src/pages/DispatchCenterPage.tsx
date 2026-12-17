@@ -1103,6 +1103,39 @@ export default function DispatchCenterPage() {
     [requests, trips, clients],
   )
 
+  const attention = useMemo(() => {
+    const order: DispatchDrawerId[] = [
+      'requests',
+      'offers',
+      'submitted_quotes',
+      'quotes',
+      'approved',
+      'tracking',
+    ]
+    return order.flatMap((id) =>
+      buckets[id].map((card) => ({
+        stage: id,
+        label:
+          DISPATCH_DRAWERS.find((d) => d.id === id)?.shortLabel ?? id,
+        card,
+      })),
+    )
+  }, [buckets])
+
+  const focusedStage = useMemo(() => {
+    if (drawerParam && DRAWER_IDS.has(drawerParam)) {
+      return drawerParam as DispatchDrawerId
+    }
+    if (focusTripId) {
+      for (const d of DISPATCH_DRAWERS) {
+        if (buckets[d.id].some((c) => c.trip_id === focusTripId || c.id === focusTripId)) {
+          return d.id
+        }
+      }
+    }
+    return null
+  }, [drawerParam, focusTripId, buckets])
+
   const scratchPreview = scratch.body.trim()
 
 
@@ -1154,42 +1187,9 @@ export default function DispatchCenterPage() {
             {tool === 'quick' ? <QuickDispatchPage embedded /> : <Tool />}
           </Suspense>
         </div>
-      </div>
-    )
+    </div>
+  )
   }
-
-  const attention = useMemo(() => {
-    const order: DispatchDrawerId[] = [
-      'requests',
-      'offers',
-      'submitted_quotes',
-      'quotes',
-      'approved',
-      'tracking',
-    ]
-    return order.flatMap((id) =>
-      buckets[id].map((card) => ({
-        stage: id,
-        label:
-          DISPATCH_DRAWERS.find((d) => d.id === id)?.shortLabel ?? id,
-        card,
-      })),
-    )
-  }, [buckets])
-
-  const focusedStage = useMemo(() => {
-    if (drawerParam && DRAWER_IDS.has(drawerParam)) {
-      return drawerParam as DispatchDrawerId
-    }
-    if (focusTripId) {
-      for (const d of DISPATCH_DRAWERS) {
-        if (buckets[d.id].some((c) => c.trip_id === focusTripId || c.id === focusTripId)) {
-          return d.id
-        }
-      }
-    }
-    return null
-  }, [drawerParam, focusTripId, buckets])
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
