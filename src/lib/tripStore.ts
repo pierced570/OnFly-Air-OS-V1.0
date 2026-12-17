@@ -356,6 +356,8 @@ export type QuickDispatchMeta = {
     dest_icao: string
     date: string
     pax: number
+    /** HH:mm local at origin. Used when timing is scheduled. */
+    pickup_time?: string
     repo_time: string
     live_leg_time: string
   }>

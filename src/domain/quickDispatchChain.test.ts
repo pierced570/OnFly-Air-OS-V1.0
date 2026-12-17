@@ -102,6 +102,30 @@ describe('buildQuickDispatchChain', () => {
     expect(chain[0]!.source).toBe('assumed')
   })
 
+  it('starts a scheduled trip at the pickup clock and skips repo', () => {
+    const chain = buildQuickDispatchChain(
+      [
+        {
+          origin_icao: 'KCAK',
+          dest_icao: 'KMDW',
+          date: '2026-07-26',
+          pickup_time: '14:00',
+          repo_time: '2h',
+          live_leg_time: '1h',
+        },
+      ],
+      { timing: 'scheduled', now: new Date('2026-07-26T12:00:00.000Z') },
+    )
+    expect(chain.map((l) => l.type)).toEqual([
+      'ground_stop',
+      'air_leg',
+      'offload',
+    ])
+    // KCAK is America/New_York (EDT, UTC-4) in July.
+    expect(chain[0]!.est_start).toBe('2026-07-26T18:00:00.000Z')
+    expect(chain[1]!.est_start).toBe('2026-07-26T18:40:00.000Z')
+  })
+
   it('handles multi-leg with intermediate turns (no re-position when already there)', () => {
     const chain = buildQuickDispatchChain(
       [
