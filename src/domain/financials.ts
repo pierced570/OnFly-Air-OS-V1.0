@@ -351,14 +351,35 @@ export function summarize(records: ComputedFinancial[]) {
   const unpaid = records.filter(
     (r) => !r.was_it_paid || !r.vendor_paid || r.jonny_money_owed > 0,
   ).length
+  const collected = round2(
+    records
+      .filter((r) => r.was_it_paid)
+      .reduce((s, r) => s + (r.client_invoiced_amount || 0), 0),
+  )
+  const outstanding = round2(revenue - collected)
+  const marginPct = revenue > 0 ? round2((margin / revenue) * 100) : 0
+  const billsMissing = records.filter((r) => missingVendorBill(r)).length
   return {
     trips: records.length,
     revenue,
     cost,
     margin,
+    marginPct,
+    collected,
+    outstanding,
+    billsMissing,
     ofa,
     jonnyInvested,
     jonnyReturned,
     unpaid,
   }
+}
+
+/** A vendor cost with no receipt / bill URL still needs a file on the row. */
+function missingVendorBill(r: ComputedFinancial): boolean {
+  const active = (r.vendors ?? []).filter(
+    (l) => l.amount > 0 || l.vendor_name.trim(),
+  )
+  if (active.length) return active.some((l) => !l.vendor_bill_url)
+  return (r.vendor_amount || 0) > 0 && !r.vendor_bill_url
 }

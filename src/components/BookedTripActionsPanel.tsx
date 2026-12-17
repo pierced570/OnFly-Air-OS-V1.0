@@ -42,6 +42,7 @@ import {
   recordVendorNumber,
   subscribeClients,
   listClients,
+  type ClientContact,
 } from '@/lib/clientStore'
 import { clientLastPoHint } from '@/lib/resolveClientLastPo'
 
@@ -59,7 +60,9 @@ export function BookedTripActionsPanel({ tripId }: Props) {
   const [etaSel, setEtaSel] = useState<ClientEmailSelection>(
     emptyClientEmailSelection,
   )
-  const [busy, setBusy] = useState<'invoice' | 'eta' | 'start' | null>(null)
+  const [busy, setBusy] = useState<'invoice' | 'eta' | 'both' | 'start' | null>(
+    null,
+  )
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const draftType =
@@ -168,8 +171,9 @@ export function BookedTripActionsPanel({ tripId }: Props) {
             Invoice &amp; ETA sheet
           </div>
           <p className="mt-0.5 text-xs text-muted">
-            Dispatcher approval required — review recipients, then send. Nothing
-            emails the client until you hit send below.
+            Two lanes. Itinerary and the tracking portal go to ops. The invoice
+            goes to AP. The same person can be on both. Review, then send —
+            nothing leaves until you hit a send button.
           </p>
         </div>
         <div className="font-mono text-xs text-cream/85">
@@ -181,6 +185,27 @@ export function BookedTripActionsPanel({ tripId }: Props) {
       {err ? <p className="text-xs text-late">{err}</p> : null}
       {msg ? <p className="text-xs text-onplan">{msg}</p> : null}
 
+      {client ? (
+        <ClientDirectory
+          contacts={client.contacts}
+          phones={[
+            client.profile.front_desk_phone
+              ? `Desk ${client.profile.front_desk_phone}`
+              : '',
+            client.profile.ops_callback_phone
+              ? `Ops ${client.profile.ops_callback_phone}`
+              : '',
+            client.profile.emergency?.phone
+              ? `Emergency ${client.profile.emergency.phone}`
+              : '',
+          ].filter(Boolean)}
+        />
+      ) : (
+        <p className="text-xs text-muted">
+          No client on this trip — type invoice and itinerary addresses below.
+        </p>
+      )}
+
       <div className="space-y-2 rounded-md border border-border/50 bg-ink/40 p-2.5">
         <div className="text-sm font-medium text-cream">1. Send invoice</div>
         <p className="text-[11px] text-muted">
@@ -188,8 +213,8 @@ export function BookedTripActionsPanel({ tripId }: Props) {
           {trip.hard_quote?.total != null
             ? ` ($${Math.round(trip.hard_quote.total).toLocaleString('en-US')})`
             : ''}
-          . Add To/CC/BCC from their contact list before send — nothing is
-          pre-selected.
+          . To starts with AP on file. Tap anyone else for CC, or type more
+          addresses.
         </p>
 
         <InvoicePoVendorFields
@@ -279,7 +304,8 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         <div className="text-sm font-medium text-cream">2. Send ETA sheet</div>
         <p className="text-[11px] text-muted">
           Timing + tracking link from the approved trip — no payment details.
-          Add contacts from their list before send — nothing is pre-selected.
+          To starts with tracker contacts and bases on this route. CC anyone
+          else from the company list.
         </p>
         {sheet ? (
           <div className="min-w-0 break-words font-mono text-[11px] text-cream/80 space-y-0.5">
@@ -372,6 +398,54 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         </div>
       </div>
 
+      <button
+        type="button"
+        disabled={
+          busy !== null ||
+          invoiceSel.to.length === 0 ||
+          etaSel.to.length === 0 ||
+          !confirmedType.trim() ||
+          !poDraft.trim() ||
+          !sheet
+        }
+        className="min-h-11 w-full rounded-md border border-gold bg-gold/15 px-3 py-2 text-sm font-semibold text-gold hover:bg-gold/25 disabled:opacity-40"
+        onClick={() => {
+          saveBillingIds()
+          if (!poDraft.trim()) {
+            setErr('Enter PO # before sending')
+            return
+          }
+          setBusy('both')
+          setErr(null)
+          setMsg(null)
+          void (async () => {
+            const inv = await sendTripInvoiceEmail(trip.id, {
+              to: invoiceSel.to,
+              cc: invoiceSel.cc,
+              bcc: invoiceSel.bcc,
+              aircraftType: confirmedType.trim(),
+            })
+            if (trip.client_id) {
+              recordPoUsed(trip.client_id, inv.poNumber, {
+                tripRef: thisTripRef,
+              })
+            }
+            const eta = await sendBookedEtaSheetToTrackers({
+              trip,
+              recipients: etaSel.to,
+              cc: etaSel.cc,
+            })
+            setMsg(
+              `Invoice PO ${inv.poNumber} → ${invoiceSel.to.length} · itinerary → ${eta.sentTo.length}`,
+            )
+          })()
+            .catch((e) => setErr(e instanceof Error ? e.message : String(e)))
+            .finally(() => setBusy(null))
+        }}
+      >
+        {busy === 'both' ? 'Sending both…' : 'Send invoice and itinerary'}
+      </button>
+
       {trip.state === 'booked' ? (
         <div className="space-y-2 rounded-md border border-gold/40 bg-gold/5 p-2.5">
           <div className="text-sm font-medium text-cream">
@@ -407,6 +481,62 @@ export function BookedTripActionsPanel({ tripId }: Props) {
           </button>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+const ROLE_LABEL: Record<ClientContact['role'], string> = {
+  requester: 'Requester',
+  ap: 'AP',
+  supply_chain: 'Ops / track',
+}
+
+function ClientDirectory({
+  contacts,
+  phones,
+}: {
+  contacts: ClientContact[]
+  phones: string[]
+}) {
+  return (
+    <div className="rounded-md border border-border/60 bg-ink/25 p-2.5">
+      <div className="text-[11px] font-medium uppercase tracking-wider text-muted">
+        Company contacts on file
+      </div>
+      {phones.length ? (
+        <p className="mt-1 font-mono text-[11px] text-cream/80">
+          {phones.join(' · ')}
+        </p>
+      ) : null}
+      {contacts.length ? (
+        <ul className="mt-2 space-y-1">
+          {contacts.map((c) => (
+            <li
+              key={c.id}
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]"
+            >
+              <span className="font-medium text-cream">
+                {c.name?.trim() || c.email || 'Contact'}
+              </span>
+              <span className="text-gold">{ROLE_LABEL[c.role]}</span>
+              {c.title?.trim() ? (
+                <span className="text-muted">{c.title.trim()}</span>
+              ) : null}
+              {c.email ? (
+                <span className="font-mono text-cream/80">{c.email}</span>
+              ) : null}
+              {c.cell?.trim() ? (
+                <span className="font-mono text-cream/70">{c.cell.trim()}</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-[11px] text-muted">
+          No people saved yet — add them on the client, or type addresses in
+          each lane.
+        </p>
+      )}
     </div>
   )
 }

@@ -8,7 +8,9 @@ import { listBaseGeneratedEmails } from '@/domain/clientBaseEmails'
 import { ONFLY_INFO_BCC } from '@/domain/onflyEmails'
 import {
   getClient,
+  listAlwaysInvoiceEmails,
   listClients,
+  listEtaTrackingEmails,
   listRequestAlertEmails,
   subscribeClients,
   type ClientContact,
@@ -80,24 +82,34 @@ export function defaultClientEmailSelection(
 }
 
 /**
- * Invoice send defaults — do NOT pre-select client contacts.
- * Desk picks To/CC from pills; always BCC info@.
+ * Invoice lane — To is AP / always-invoice contacts already on file.
+ * Desk can clear or CC anyone else. Always BCC info@.
  */
 export function defaultInvoiceEmailSelection(
-  _clientId?: string | null,
+  clientId?: string | null,
 ): ClientEmailSelection {
-  return { to: [], cc: [], bcc: [ONFLY_INFO_BCC] }
+  if (!clientId) return { to: [], cc: [], bcc: [ONFLY_INFO_BCC] }
+  return {
+    to: uniq(listAlwaysInvoiceEmails(clientId)),
+    cc: [],
+    bcc: [ONFLY_INFO_BCC],
+  }
 }
 
 /**
- * ETA / tracking sheet defaults — do NOT pre-select trackers or base emails.
- * Desk taps contacts / bases to add recipients.
+ * Itinerary / tracking lane — To is tracker contacts plus bases on this route.
+ * AP-only addresses stay off this list unless they also track.
  */
 export function defaultTrackerEmailSelection(
-  _clientId?: string | null,
-  _opts?: { legIcaos?: string[] },
+  clientId?: string | null,
+  opts?: { legIcaos?: string[] },
 ): ClientEmailSelection {
-  return emptyClientEmailSelection()
+  if (!clientId) return emptyClientEmailSelection()
+  return {
+    to: uniq(listEtaTrackingEmails(clientId, { legIcaos: opts?.legIcaos })),
+    cc: [],
+    bcc: [],
+  }
 }
 
 function bucketOf(email: string, sel: ClientEmailSelection): EmailBucket {
@@ -133,9 +145,20 @@ function cycleBucket(cur: EmailBucket): EmailBucket {
   return 'off'
 }
 
-function contactLabel(c: ClientContact): string {
+function contactLabel(c: {
+  name?: string
+  email: string
+  cell?: string
+  title?: string
+}): string {
   const name = c.name?.trim()
-  return name ? `${name} · ${c.email}` : c.email
+  const phone = c.cell?.trim()
+  const who = name || c.email
+  const titled = c.title?.trim() ? `${who} · ${c.title.trim()}` : who
+  const bits = [titled]
+  if (phone) bits.push(phone)
+  if (name) bits.push(c.email)
+  return bits.join(' · ')
 }
 
 /** Pure filter — quote chips skip base supervisor/stores DLs. */
@@ -225,6 +248,8 @@ function useClientEmailContacts(
           name: c.name,
           email: c.email,
           role: c.role,
+          cell: c.cell,
+          title: c.title,
         })),
       ...extras,
     ]
@@ -332,7 +357,13 @@ function ContactPills({
   onChange,
   dense = false,
 }: {
-  contacts: Array<{ id: string; name: string; email: string }>
+  contacts: Array<{
+    id: string
+    name: string
+    email: string
+    cell?: string
+    title?: string
+  }>
   value: ClientEmailSelection
   onChange: (next: ClientEmailSelection) => void
   /** Smaller chips for the hard-quote composer. */
