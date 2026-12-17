@@ -70,6 +70,50 @@ export function acknowledgeException(id: string): void {
   if (!row) return
   row.acknowledged = true
   bump()
+  if (id.startsWith('ckpt:')) {
+    const taskId = id.slice('ckpt:'.length)
+    void import('@/lib/checkpointStore').then((m) =>
+      m.resolveServerCheckpoint(taskId),
+    )
+  }
+}
+
+/**
+ * Replace open server-fired check-in cards. Local exceptions stay.
+ * Acknowledged cards are not resurrected.
+ */
+export function replaceCheckpointExceptions(
+  rows: Array<Omit<ExceptionCard, 'acknowledged' | 'href'> & { href?: string | null }>,
+): void {
+  const incoming = new Set(rows.map((r) => r.id))
+  let changed = false
+  for (const [id, card] of cards) {
+    if (!id.startsWith('ckpt:')) continue
+    if (card.acknowledged) continue
+    if (!incoming.has(id)) {
+      cards.delete(id)
+      changed = true
+    }
+  }
+  for (const row of rows) {
+    const prev = cards.get(row.id)
+    if (prev?.acknowledged) continue
+    const next: ExceptionCard = {
+      ...row,
+      href: row.href ?? null,
+      acknowledged: false,
+    }
+    const same =
+      prev &&
+      prev.title === next.title &&
+      prev.detail === next.detail &&
+      prev.severity === next.severity &&
+      prev.trip_id === next.trip_id
+    if (same) continue
+    cards.set(row.id, next)
+    changed = true
+  }
+  if (changed) bump()
 }
 
 /** Optional: derive ASAP watch cards from active trips (not auto-wired to Board). */

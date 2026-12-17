@@ -9,7 +9,9 @@ import { PortalAircraftMap } from '@/components/PortalAircraftMap'
 import { useAdsbForTail, adsbPollEnabledForState } from '@/hooks/useAdsbForTail'
 import {
   buildPortalTrackingView,
+  clientAircraftStatus,
   clientOpsStageLabel,
+  formatClientTrackUpdated,
   portalAircraftMapBlocked,
   portalAircraftMapVisible,
   tripToTrackingInput,
@@ -89,6 +91,12 @@ export function PortalShipmentMapPane(props: {
   const mapBlocked = portalAircraftMapBlocked(a)
   const showMap = !mapBlocked && portalAircraftMapVisible(a)
   const liveLock = adsbIsLiveLock(a.seenAt)
+  const trackStatus = clientAircraftStatus({
+    state: view.state,
+    tail: (a.tail !== '—' ? a.tail : view.tail) || trip.quick?.tail || null,
+    aircraft: a,
+  })
+  const updatedLabel = formatClientTrackUpdated(trackStatus.updatedAt)
   const active = view.opsForecastRows.find((r) => r.status === 'active')
   const stageName =
     view.phase === 'delivered'
@@ -196,21 +204,16 @@ export function PortalShipmentMapPane(props: {
                     ? `Schedule track · ${tail}`
                     : 'Track'}
           </span>
-          <span className="text-cream/55">
-            {view.phase === 'delivered'
-              ? 'DELIVERED'
-              : trip.state === 'in_progress'
-                ? 'ENROUTE'
-                : trip.state === 'booked'
-                  ? 'BOOKED'
-                  : 'STANDING BY'}
-          </span>
+          <span className="text-cream/55">{trackStatus.label.toUpperCase()}</span>
         </div>
 
         {mapBlocked ? (
-          <div className="flex h-48 items-center justify-center px-6 text-center text-sm text-cream/80 sm:h-56">
-            Live ADS-B for this registration is restricted. Stage updates still
-            appear when ETAs are on the trip.
+          <div className="flex h-48 flex-col items-center justify-center gap-1 px-6 text-center text-sm text-cream/80 sm:h-56">
+            <p className="font-semibold text-gold">{trackStatus.label}</p>
+            <p>{trackStatus.reason}</p>
+            <p className="text-[11px] uppercase tracking-wider text-cream/45">
+              {updatedLabel}
+            </p>
           </div>
         ) : showMap ? (
           <PortalAircraftMap
@@ -218,16 +221,16 @@ export function PortalShipmentMapPane(props: {
             className="h-48 w-full border-y border-cream/10 bg-[#141414] sm:h-56"
           />
         ) : (
-          <div className="flex h-48 items-center justify-center px-4 text-center text-sm text-cream/50 sm:h-56">
-            {view.phase === 'delivered'
-              ? 'Delivered — tracking complete.'
-              : trip.state === 'in_progress'
-                ? tail === 'Pending'
-                  ? 'Trip is live — assign a real tail on dispatch for FlightAware track.'
-                  : 'Waiting for a live FlightAware lock on this tail.'
-                : trip.state === 'booked'
-                  ? 'Aircraft position appears when the trip goes live.'
-                  : 'Select a live shipment to see FlightAware position.'}
+          <div className="flex h-48 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-cream/70 sm:h-56">
+            <p className="font-semibold text-gold">{trackStatus.label}</p>
+            <p>
+              {trackStatus.word === 'delivered'
+                ? 'Delivered — tracking complete.'
+                : trackStatus.reason}
+            </p>
+            <p className="text-[11px] uppercase tracking-wider text-cream/45">
+              {updatedLabel}
+            </p>
           </div>
         )}
       </div>

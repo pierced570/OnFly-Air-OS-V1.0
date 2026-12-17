@@ -1,8 +1,7 @@
 /**
- * Minute cron: fire due T-minus checkpoints → needs_info_tasks + SMS queue.
- *
- * Schedule in Dashboard → Edge Functions → Schedules:
- * every minute → checkpoint-tick
+ * Minute cron fallback: ask Postgres to fire due checkpoints.
+ * Prefer the pg_cron job in 0043_checkpoint_server_tick.sql — it does not
+ * need this function or an open desk tab.
  *
  * Deploy: supabase functions deploy checkpoint-tick
  */
@@ -27,94 +26,12 @@ Deno.serve(async (req) => {
   }
 
   const sb = createClient(url, service)
-  const now = new Date().toISOString()
-
-  const { data: due, error } = await sb
-    .from('checkpoints')
-    .select('*')
-    .eq('status', 'scheduled')
-    .lte('fire_at', now)
-    .limit(50)
-
+  const { data, error } = await sb.rpc('fire_due_checkpoints')
   if (error) {
     console.error('[checkpoint-tick]', error)
     return json({ error: error.message }, 500)
   }
-
-  let fired = 0
-  for (const cp of due ?? []) {
-    const { data: trip } = await sb
-      .from('trips')
-      .select('id,ref,state')
-      .eq('id', cp.trip_id)
-      .maybeSingle()
-
-    if (
-      !trip ||
-      ['delivered', 'closed', 'cancelled', 'invoiced', 'lost'].includes(
-        String(trip.state),
-      )
-    ) {
-      await sb
-        .from('checkpoints')
-        .update({ status: 'cancelled' })
-        .eq('id', cp.id)
-      continue
-    }
-
-    const title = cp.title || `${cp.kind} check-in`
-    const detail = cp.detail || `Due checkpoint for T-${trip.ref}`
-
-    const { data: task } = await sb
-      .from('needs_info_tasks')
-      .insert({
-        entity: 'trip',
-        entity_id: trip.id,
-        field: `checkpoint:${cp.kind}`,
-        note: `${title} — ${detail}`,
-      })
-      .select('id')
-      .maybeSingle()
-
-    const { data: shift } = await sb
-      .from('shifts')
-      .select('phone')
-      .eq('active', true)
-      .order('starts_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (shift?.phone) {
-      await sb.from('comms_messages').insert({
-        channel: 'sms',
-        direction: 'out',
-        to_ref: shift.phone,
-        body: `OnFly check-in: T-${trip.ref} · ${title}`,
-        trip_id: trip.id,
-        delivery_status: 'queued',
-      })
-    }
-
-    await sb
-      .from('checkpoints')
-      .update({
-        status: 'fired',
-        fired_at: now,
-        exception_id: task?.id ?? null,
-      })
-      .eq('id', cp.id)
-
-    await sb.from('trip_events').insert({
-      trip_id: trip.id,
-      actor: 'system',
-      kind: 'checkpoint_fired',
-      payload: { checkpoint_id: cp.id, kind: cp.kind, key: cp.key },
-    })
-
-    fired++
-  }
-
-  return json({ ok: true, fired, checked: (due ?? []).length })
+  return json(data ?? { ok: true })
 })
 
 function json(body: unknown, status = 200) {

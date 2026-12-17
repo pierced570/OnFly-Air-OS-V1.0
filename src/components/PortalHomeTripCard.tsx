@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   buildPortalTrackingView,
   clientOpsStageLabel,
+  clientShipmentWord,
   tripToTrackingInput,
   type PortalShipmentPhase,
 } from '@/domain/portalTracking'
@@ -22,11 +23,7 @@ export type PortalHomeTripCardProps = {
 }
 
 function phaseLabel(phase: PortalShipmentPhase): string {
-  if (phase === 'in_flight') return 'In flight'
-  if (phase === 'on_truck') return 'On delivery truck'
-  if (phase === 'delivered') return 'Delivered'
-  if (phase === 'booked') return 'Booked'
-  return 'In progress'
+  return clientShipmentWord(phase)
 }
 
 function patternLabel(pattern: string | null | undefined): string {

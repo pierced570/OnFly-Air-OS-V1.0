@@ -6,6 +6,7 @@
 import {
   buildPortalTrackingView,
   clientOpsStageLabel,
+  clientShipmentWord,
   tripToTrackingInput,
   type PortalShipmentPhase,
 } from '@/domain/portalTracking'
@@ -23,11 +24,7 @@ export type PortalShipmentListItemProps = {
 }
 
 function phaseLabel(phase: PortalShipmentPhase): string {
-  if (phase === 'in_flight') return 'In flight'
-  if (phase === 'on_truck') return 'On truck'
-  if (phase === 'delivered') return 'Delivered'
-  if (phase === 'booked') return 'Booked'
-  return 'In progress'
+  return clientShipmentWord(phase)
 }
 
 function phaseBadgeClass(phase: PortalShipmentPhase): string {

@@ -329,6 +329,10 @@ export async function hydrateOperatingData(): Promise<{
     replaceIntakeFromDb(mapped)
   }
 
+  await import('@/lib/checkpointStore').then((m) =>
+    m.fireDueCheckpointsOnServer(),
+  )
+
   return { ok: true, clients, fbos, tasks, leads, trips }
 }
 
