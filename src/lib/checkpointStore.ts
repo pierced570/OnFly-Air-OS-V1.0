@@ -398,9 +398,19 @@ export async function resolveServerCheckpoint(taskId: string): Promise<void> {
 
 /** Ask Postgres to fire anything already due, then refresh the Board. */
 export async function fireDueCheckpointsOnServer(): Promise<void> {
-  const { canPersist, db, safeQuery } = await import('@/lib/db/client')
+  const { canPersist, db } = await import('@/lib/db/client')
   if (!canPersist()) return
-  await safeQuery('fire_due_checkpoints', () => db().rpc('fire_due_checkpoints'))
+  try {
+    const { error } = await db().rpc('fire_due_checkpoints')
+    if (error) {
+      console.warn('[db] fire_due_checkpoints:', error.message)
+      // Schema lag: keep due check-ins moving on this desk.
+      await tickCheckpoints()
+    }
+  } catch (e) {
+    console.warn('[db] fire_due_checkpoints:', e)
+    await tickCheckpoints()
+  }
   await refreshServerCheckpoints()
 }
 

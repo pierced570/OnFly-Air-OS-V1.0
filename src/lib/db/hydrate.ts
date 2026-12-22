@@ -56,14 +56,21 @@ export async function hydrateOperatingData(): Promise<{
     hydrateRadarTracks(),
   ])
 
-  const clientRows = await safeQuery('clients', () =>
-    db()
-      .from('clients')
-      .select(
-        'id,name,billing_terms,qb_customer_id,notes,invoice_email,last_po,po_prefix,legacy_key,profile,client_contacts(id,name,role,email,cell,notify_prefs,kind,title,eta_icaos),client_rules(*)',
-      )
-      .order('name'),
+  const clientSelect =
+    'id,name,billing_terms,qb_customer_id,notes,invoice_email,last_po,po_prefix,legacy_key,profile,client_contacts(id,name,role,email,cell,notify_prefs,kind,title,eta_icaos),client_rules(*)'
+  // Prod can lag 0035 (kind / title / eta_icaos). A 400 on those columns
+  // used to drop the whole directory, so Approved lost every recipient.
+  const clientSelectLegacy =
+    'id,name,billing_terms,qb_customer_id,notes,invoice_email,last_po,po_prefix,legacy_key,profile,client_contacts(id,name,role,email,cell,notify_prefs),client_rules(*)'
+  let clientRows: Array<Record<string, unknown>> | null = await safeQuery(
+    'clients',
+    () => db().from('clients').select(clientSelect).order('name'),
   )
+  if (!clientRows) {
+    clientRows = await safeQuery('clients.legacy_contacts', () =>
+      db().from('clients').select(clientSelectLegacy).order('name'),
+    )
+  }
 
   let clients = 0
   if (clientRows && Array.isArray(clientRows) && clientRows.length) {
