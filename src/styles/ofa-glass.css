@@ -373,6 +373,16 @@
 .ofa-portal-quote-card{
   position:absolute;right:12px;bottom:12px;width:400px;z-index:6;overflow:hidden;
 }
+/* Map labels must not show through the soft quote or the nearby-airport list. */
+.ofa-portal-desk .ofa-portal-quote-card.g-panel--dense,
+.ofa-portal-desk .ofa-soft-nearby.g-panel--dense{
+  background:linear-gradient(165deg,rgba(18,18,22,.96),rgba(6,6,8,.98));
+  backdrop-filter:blur(22px) saturate(140%);
+  -webkit-backdrop-filter:blur(22px) saturate(140%);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 30px 80px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.08);
+}
+.ofa-portal-desk .ofa-soft-nearby.g-panel--dense{z-index:7}
 .ofa-rail-btn{
   width:54px;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:5px;border-radius:10px;cursor:pointer;color:#8E8E93;background:transparent;
@@ -574,6 +584,7 @@
   font-family:var(--ofa-mono);letter-spacing:.03em;text-transform:none;
 }
 .m-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.m-airports{display:grid;grid-template-columns:1fr;gap:4px}
 .m-2 small{display:block;font-size:11px;color:var(--ofa-green-2);margin-top:6px;line-height:1.35}
 .m-onfile{
   display:flex;align-items:flex-start;justify-content:space-between;gap:12px;

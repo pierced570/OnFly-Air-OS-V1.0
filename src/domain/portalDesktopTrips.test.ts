@@ -49,6 +49,8 @@ describe('portalDesktopTrips', () => {
   it('resolves ICAO / IATA / city for request fields', () => {
     expect(resolveAirportText('KSAN')?.icao).toBe('KSAN')
     expect(resolveAirportText('SAN')?.icao).toBe('KSAN')
+    expect(resolveAirportText('KPHX')?.icao).toBe('KPHX')
+    expect(resolveAirportText('KPH')).toBeNull()
     expect(resolveAirportText('San Diego')?.icao).toBe('KSAN')
     expect(resolveAirportText('KSAN')?.name).toMatch(/San Diego/i)
     expect(formatPortalAirportResolved(resolveAirportText('KSAN'))).toMatch(

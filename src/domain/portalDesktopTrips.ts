@@ -219,6 +219,8 @@ export function resolveAirportText(text: string): PortalDesktopAirport | null {
   if (/^[A-Za-z]{3,4}$/.test(t)) {
     const withK = lookupAirport(`K${t.toUpperCase()}`)
     if (withK) return fromAirportInfo(withK)
+    // A partial code is still being typed. Do not snap KPH to a nearby field.
+    return null
   }
   const q = t.toLowerCase()
   const hits = searchAirports(t, 12)
