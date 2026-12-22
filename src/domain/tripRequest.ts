@@ -199,7 +199,12 @@ export function draftIncludesPax(draft: TripRequestDraft): boolean {
 /** Trip includes any freight-carrying itinerary leg (or cargo_only / notes on simple trips). */
 export function draftIncludesCargo(draft: TripRequestDraft): boolean {
   if (!draftNeedsPerLegPayload(draft)) {
-    return draft.cargo_only || Boolean(draft.cargo_notes.trim())
+    if (draft.cargo_only || Boolean(draft.cargo_notes.trim())) return true
+    // Pax trips can still carry freight: a weight, or an explicit both payload.
+    const weight =
+      draft.cargo_weight_lbs !== '' && Number(draft.cargo_weight_lbs) > 0
+    if (weight) return true
+    return draft.legs.some((leg) => leg.payload === 'both')
   }
   return itineraryLegs(draft).some(legHasCargo)
 }
@@ -432,10 +437,7 @@ export function emptyTripRequestDraft(): TripRequestDraft {
 export function draftNeedsCargoWeight(draft: TripRequestDraft): boolean {
   const folded = foldPerLegPayloadIntoDraft(draft)
   if (folded.cargo_dims_status === 'not_yet') return false
-  if (draftNeedsPerLegPayload(draft)) {
-    return draftIncludesCargo(draft)
-  }
-  return folded.cargo_only || Boolean(folded.cargo_notes.trim())
+  return draftIncludesCargo(draft)
 }
 
 /**
@@ -562,8 +564,12 @@ export function summaryFromDraft(draft: TripRequestDraft): string {
       return `L${i + 1} ${legLaneLabel(l)} ${kind}`
     })
     bits.push(legBits.join(', '))
+  } else if (folded.cargo_only) {
+    bits.push('cargo')
+  } else if (draftIncludesCargo(draft)) {
+    bits.push(`${folded.pax.length || 0} pax + cargo`)
   } else {
-    bits.push(folded.cargo_only ? 'cargo' : `${folded.pax.length || 0} pax`)
+    bits.push(`${folded.pax.length || 0} pax`)
   }
   if (!folded.cargo_only && folded.pax_details_deferred) bits.push('pax TBD')
   bits.push(folded.service_mode)

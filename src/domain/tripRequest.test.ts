@@ -204,6 +204,40 @@ describe('tripRequest', () => {
     expect(validateTripRequest(d).length).toBe(0)
   })
 
+  it('one-way pax plus cargo is payload both', () => {
+    const d = emptyTripRequestDraft()
+    d.email = 'a@b.co'
+    d.legs[0]!.origin_icao = 'KCAK'
+    d.legs[0]!.dest_icao = 'KMDW'
+    d.cargo_only = false
+    d.pax_details_deferred = true
+    d.pax = [
+      { name: '', weight_lbs: '', dob: '' },
+      { name: '', weight_lbs: '', dob: '' },
+      { name: '', weight_lbs: '', dob: '' },
+    ]
+    d.legs[0]!.payload = 'both'
+    d.legs[0]!.pax = d.pax
+    d.cargo_dims_status = 'not_yet'
+    d.cargo_weight_lbs = 180
+    expect(draftPayloadKind(d)).toBe('both')
+    expect(summaryFromDraft(d)).toContain('3 pax + cargo')
+    expect(
+      validateTripRequest(d, { requirePaxDetails: false }).length,
+    ).toBe(0)
+  })
+
+  it('one-way passengers without cargo stay pax', () => {
+    const d = emptyTripRequestDraft()
+    d.cargo_only = false
+    d.pax = [{ name: '', weight_lbs: '', dob: '' }]
+    d.legs[0]!.payload = 'pax'
+    d.cargo_dims_status = 'not_yet'
+    expect(draftPayloadKind(d)).toBe('pax')
+    expect(summaryFromDraft(d)).toContain('1 pax')
+    expect(summaryFromDraft(d)).not.toContain('cargo')
+  })
+
   it('multi-leg can mix pax and cargo per leg', () => {
     const d = emptyTripRequestDraft()
     d.email = 'a@b.co'
