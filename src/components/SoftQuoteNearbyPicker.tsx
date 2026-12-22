@@ -39,7 +39,7 @@ export function SoftQuoteNearbyPicker(props: {
               bottom: props.bottom ?? 18,
               width: 320,
               maxWidth: 'calc(100% - 36px)',
-              zIndex: 6,
+              zIndex: 7,
               padding: '12px 14px 14px',
             }
       }

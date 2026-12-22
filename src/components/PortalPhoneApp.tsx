@@ -42,6 +42,7 @@ import {
   type SoftQuoteNearbyOption,
 } from '@/domain/portalDesktopTrips'
 import { SoftQuoteNearbyPicker } from '@/components/SoftQuoteNearbyPicker'
+import { selectWholeAirportField } from '@/components/portalAirportField'
 import { lookupAirport } from '@/domain/airports'
 import {
   softQuoteFor,
@@ -1404,12 +1405,14 @@ export function PortalPhoneApp(props: {
                       Edit
                     </button>
                   </div>
-                  <div className="m-2">
+                  <div className="m-airports">
                     <div>
                       <label htmlFor="m-from">From</label>
                       <div className="g-field g-field--icao">
                         <input
                           id="m-from"
+                          onFocus={selectWholeAirportField}
+                          onMouseUp={selectWholeAirportField}
                           value={fromText}
                           onChange={(e) => {
                             const v = e.target.value
@@ -1417,7 +1420,7 @@ export function PortalPhoneApp(props: {
                             const tok = v.trim().split(/[\s—–\-·(,]/)[0] ?? ''
                             const exact = lookupAirport(tok)
                             setFromText(
-                              ap && (exact || /^[A-Za-z]{3,4}$/.test(tok))
+                              ap && exact
                                 ? formatPortalAirportField(ap)
                                 : v,
                             )
@@ -1443,6 +1446,8 @@ export function PortalPhoneApp(props: {
                       <div className="g-field g-field--icao">
                         <input
                           id="m-to"
+                          onFocus={selectWholeAirportField}
+                          onMouseUp={selectWholeAirportField}
                           value={toText}
                           onChange={(e) => {
                             const v = e.target.value
@@ -1450,7 +1455,7 @@ export function PortalPhoneApp(props: {
                             const tok = v.trim().split(/[\s—–\-·(,]/)[0] ?? ''
                             const exact = lookupAirport(tok)
                             setToText(
-                              ap && (exact || /^[A-Za-z]{3,4}$/.test(tok))
+                              ap && exact
                                 ? formatPortalAirportField(ap)
                                 : v,
                             )
@@ -1630,12 +1635,14 @@ export function PortalPhoneApp(props: {
                   onBook={(cls) => quoteToDesk(cls)}
                   onAskDesk={() => quoteToDesk(null)}
                   editors={
-                    <div className="m-2">
+                    <div className="m-airports">
                       <div>
                         <label htmlFor="m-qa">Origin</label>
                         <div className="g-field g-field--icao">
                           <input
                             id="m-qa"
+                            onFocus={selectWholeAirportField}
+                            onMouseUp={selectWholeAirportField}
                             value={qaText}
                             onChange={(e) => {
                               const v = e.target.value
@@ -1654,7 +1661,7 @@ export function PortalPhoneApp(props: {
                                   label: formatPortalAirportField(ap),
                                 })
                                 setQaText(
-                                  exact || /^[A-Za-z]{3,4}$/.test(tok)
+                                  exact
                                     ? formatPortalAirportField(ap)
                                     : v,
                                 )
@@ -1674,6 +1681,8 @@ export function PortalPhoneApp(props: {
                         <div className="g-field g-field--icao">
                           <input
                             id="m-qb"
+                            onFocus={selectWholeAirportField}
+                            onMouseUp={selectWholeAirportField}
                             value={qbText}
                             onChange={(e) => {
                               const v = e.target.value
@@ -1692,7 +1701,7 @@ export function PortalPhoneApp(props: {
                                   label: formatPortalAirportField(ap),
                                 })
                                 setQbText(
-                                  exact || /^[A-Za-z]{3,4}$/.test(tok)
+                                  exact
                                     ? formatPortalAirportField(ap)
                                     : v,
                                 )
@@ -1723,12 +1732,14 @@ export function PortalPhoneApp(props: {
                   {(snap === 'half' ||
                     snap === 'detail' ||
                     snap === 'full') && (
-                    <div className="m-2" style={{ marginBottom: 8 }}>
+                    <div className="m-airports" style={{ marginBottom: 8 }}>
                       <div>
                         <label htmlFor="m-qa">Origin</label>
                         <div className="g-field g-field--icao">
                           <input
                             id="m-qa"
+                            onFocus={selectWholeAirportField}
+                            onMouseUp={selectWholeAirportField}
                             value={qaText}
                             onChange={(e) => {
                               const v = e.target.value
@@ -1747,7 +1758,7 @@ export function PortalPhoneApp(props: {
                                   label: formatPortalAirportField(ap),
                                 })
                                 setQaText(
-                                  exact || /^[A-Za-z]{3,4}$/.test(tok)
+                                  exact
                                     ? formatPortalAirportField(ap)
                                     : v,
                                 )
@@ -1767,6 +1778,8 @@ export function PortalPhoneApp(props: {
                         <div className="g-field g-field--icao">
                           <input
                             id="m-qb"
+                            onFocus={selectWholeAirportField}
+                            onMouseUp={selectWholeAirportField}
                             value={qbText}
                             onChange={(e) => {
                               const v = e.target.value
@@ -1785,7 +1798,7 @@ export function PortalPhoneApp(props: {
                                   label: formatPortalAirportField(ap),
                                 })
                                 setQbText(
-                                  exact || /^[A-Za-z]{3,4}$/.test(tok)
+                                  exact
                                     ? formatPortalAirportField(ap)
                                     : v,
                                 )

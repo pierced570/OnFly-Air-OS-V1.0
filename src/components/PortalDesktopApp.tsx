@@ -45,6 +45,7 @@ import {
   type SoftQuoteNearbyOption,
 } from '@/domain/portalDesktopTrips'
 import { SoftQuoteNearbyPicker } from '@/components/SoftQuoteNearbyPicker'
+import { selectWholeAirportField } from '@/components/portalAirportField'
 import { lookupAirport } from '@/domain/airports'
 import {
   PORTAL_SOFT_QUOTE_FINE_PRINT,
@@ -277,6 +278,8 @@ export function PortalDesktopApp(props: {
     slot: 'origin' | 'destination'
     options: SoftQuoteNearbyOption[]
   } | null>(null)
+  const [quoteCardEl, setQuoteCardEl] = useState<HTMLDivElement | null>(null)
+  const [quoteCardH, setQuoteCardH] = useState(0)
   const [qaText, setQaText] = useState('')
   const [qbText, setQbText] = useState('')
   const [fromText, setFromText] = useState('')
@@ -410,6 +413,19 @@ export function PortalDesktopApp(props: {
 
     return [...byId.values()]
   }, [props.shipments, props.pending, sentTrip])
+
+  useEffect(() => {
+    if (!quoteCardEl) {
+      setQuoteCardH(0)
+      return
+    }
+    const update = () =>
+      setQuoteCardH(Math.ceil(quoteCardEl.getBoundingClientRect().height))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(quoteCardEl)
+    return () => observer.disconnect()
+  }, [quoteCardEl])
 
   const counts = useMemo(() => {
     const c = { live: 0, pending: 0, history: 0 }
@@ -993,9 +1009,7 @@ export function PortalDesktopApp(props: {
               const tok = v.trim().split(/[\s—–\-·(,]/)[0] ?? ''
               const exact = lookupAirport(tok)
               setFromText(
-                ap && (exact || /^[A-Za-z]{3,4}$/.test(tok))
-                  ? formatPortalAirportField(ap)
-                  : v,
+                ap && exact ? formatPortalAirportField(ap) : v,
               )
             }}
             onTo={(v) => {
@@ -1003,9 +1017,7 @@ export function PortalDesktopApp(props: {
               const tok = v.trim().split(/[\s—–\-·(,]/)[0] ?? ''
               const exact = lookupAirport(tok)
               setToText(
-                ap && (exact || /^[A-Za-z]{3,4}$/.test(tok))
-                  ? formatPortalAirportField(ap)
-                  : v,
+                ap && exact ? formatPortalAirportField(ap) : v,
               )
             }}
             onMoving={setMoving}
@@ -1040,11 +1052,7 @@ export function PortalDesktopApp(props: {
                   label: formatPortalAirportField(ap),
                 })
                 // Exact ICAO/IATA → fill city + airport name into the field.
-                setQaText(
-                  exact || /^[A-Za-z]{3,4}$/.test(exactTok)
-                    ? formatPortalAirportField(ap)
-                    : v,
-                )
+                setQaText(exact ? formatPortalAirportField(ap) : v)
               } else {
                 setQa(null)
                 setQaText(v)
@@ -1063,11 +1071,7 @@ export function PortalDesktopApp(props: {
                   lon: ap.lon,
                   label: formatPortalAirportField(ap),
                 })
-                setQbText(
-                  exact || /^[A-Za-z]{3,4}$/.test(exactTok)
-                    ? formatPortalAirportField(ap)
-                    : v,
-                )
+                setQbText(exact ? formatPortalAirportField(ap) : v)
               } else {
                 setQb(null)
                 setQbText(v)
@@ -1163,6 +1167,7 @@ export function PortalDesktopApp(props: {
           route={`${softQuotePointLabel(qa!)} → ${softQuotePointLabel(qb!)}`}
           onClose={clearQuote}
           onHard={quoteToDesk}
+          cardRef={setQuoteCardEl}
         />
       ) : null}
 
@@ -1198,7 +1203,9 @@ export function PortalDesktopApp(props: {
           }
           onSelect={onNearbyAirport}
           onDismiss={() => setNearbyPick(null)}
-          bottom={soft && panel !== 'quote' ? 230 : 18}
+          bottom={
+            soft && panel !== 'quote' ? Math.max(42, quoteCardH + 24) : 18
+          }
         />
       ) : null}
     </div>
@@ -1528,7 +1535,7 @@ function RequestPanel(props: {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gridTemplateColumns: '1fr',
             gap: 8,
             marginTop: 12,
           }}
@@ -1541,6 +1548,8 @@ function RequestPanel(props: {
               className="ofa-portal-input ofa-portal-input--mono"
               value={props.fromText}
               onChange={(e) => props.onFrom(e.target.value)}
+              onFocus={selectWholeAirportField}
+              onMouseUp={selectWholeAirportField}
               placeholder="ICAO or city"
               autoComplete="off"
             />
@@ -1563,6 +1572,8 @@ function RequestPanel(props: {
               className="ofa-portal-input ofa-portal-input--mono"
               value={props.toText}
               onChange={(e) => props.onTo(e.target.value)}
+              onFocus={selectWholeAirportField}
+              onMouseUp={selectWholeAirportField}
               placeholder="ICAO or city"
               autoComplete="off"
             />
@@ -1690,6 +1701,7 @@ function RequestPanel(props: {
         ) : null}
       </div>
       <div
+        className="ofa-portal-foot"
         style={{
           padding: '10px 16px 14px',
           borderTop: '1px solid rgba(255,255,255,.07)',
@@ -1709,9 +1721,11 @@ function RequestPanel(props: {
           style={{
             display: 'flex',
             justifyContent: 'space-between',
-            alignItems: 'center',
+            alignItems: 'flex-start',
+            gap: 8,
+            flexWrap: 'wrap',
             fontSize: 11.5,
-            color: '#7A7A80',
+            color: '#C8C4BA',
             marginTop: 10,
           }}
         >
@@ -1719,7 +1733,7 @@ function RequestPanel(props: {
           <Link
             to="/portal/request?mode=book"
             className="ofa-link"
-            style={{ fontSize: 12, textDecoration: 'none' }}
+            style={{ fontSize: 12, textDecoration: 'none', whiteSpace: 'nowrap' }}
           >
             Full booking form →
           </Link>
@@ -1778,7 +1792,7 @@ function QuotePanel(props: {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gridTemplateColumns: '1fr',
             gap: 8,
           }}
         >
@@ -1790,6 +1804,8 @@ function QuotePanel(props: {
               className="ofa-portal-input ofa-portal-input--mono"
               value={props.qaText}
               onChange={(e) => props.onQa(e.target.value)}
+              onFocus={selectWholeAirportField}
+              onMouseUp={selectWholeAirportField}
               placeholder="ICAO, city, or map"
               autoComplete="off"
             />
@@ -1812,6 +1828,8 @@ function QuotePanel(props: {
               className="ofa-portal-input ofa-portal-input--mono"
               value={props.qbText}
               onChange={(e) => props.onQb(e.target.value)}
+              onFocus={selectWholeAirportField}
+              onMouseUp={selectWholeAirportField}
               placeholder="ICAO, city, or map"
               autoComplete="off"
             />
@@ -1898,7 +1916,7 @@ function QuotePanel(props: {
                   </div>
                   <div
                     className="g-mono"
-                    style={{ fontSize: 10.5, color: '#9A9A9A', marginTop: 3 }}
+                    style={{ fontSize: 10.5, color: '#C8C4BA', marginTop: 3 }}
                   >
                     {c.block}
                   </div>
@@ -1908,7 +1926,7 @@ function QuotePanel(props: {
             <div
               style={{
                 fontSize: 10.5,
-                color: '#6F6F74',
+                color: '#C8C4BA',
                 marginTop: 10,
                 lineHeight: 1.5,
               }}
@@ -1934,6 +1952,7 @@ function QuotePanel(props: {
       </div>
       {props.soft ? (
         <div
+          className="ofa-portal-foot"
           style={{
             padding: '10px 16px 14px',
             borderTop: '1px solid rgba(255,255,255,.07)',
@@ -2529,9 +2548,13 @@ function SoftQuoteCard(props: {
   route: string
   onClose: () => void
   onHard: () => void
+  cardRef?: (node: HTMLDivElement | null) => void
 }) {
   return (
-    <div className="ofa-portal-quote-card g-panel g-panel--dense g-rise">
+    <div
+      ref={props.cardRef}
+      className="ofa-portal-quote-card g-panel g-panel--dense g-rise"
+    >
       <div
         style={{
           height: 2,
@@ -2562,7 +2585,7 @@ function SoftQuoteCard(props: {
             >
               {props.route}
             </span>
-            <span className="g-mono" style={{ fontSize: 11, color: '#9A9A9A' }}>
+            <span className="g-mono" style={{ fontSize: 11, color: '#C8C4BA' }}>
               {props.soft.nmLabel} nm
             </span>
           </div>
