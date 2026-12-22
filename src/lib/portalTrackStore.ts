@@ -1,5 +1,6 @@
 /**
- * Portal track magic links — session Map + durable Supabase portal_track_tokens.
+ * Portal track magic links — session Map + localStorage (mock/demo) +
+ * durable Supabase portal_track_tokens.
  */
 
 import { canPersist, db, safeQuery } from '@/lib/db/client'
@@ -11,7 +12,44 @@ export type PortalTrackRow = {
   createdAt: string
 }
 
+const STORAGE_KEY = 'onfly.portal.trackTokens.v1'
 const byToken = new Map<string, PortalTrackRow>()
+
+function readStored(): PortalTrackRow[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const rows = JSON.parse(raw) as PortalTrackRow[]
+    if (!Array.isArray(rows)) return []
+    return rows.filter(
+      (r) => r && typeof r.token === 'string' && typeof r.tripId === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeStored(): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...byToken.values()]))
+  } catch {
+    /* private mode */
+  }
+}
+
+function remember(row: PortalTrackRow): void {
+  byToken.set(row.token, row)
+  writeStored()
+}
+
+function hydrateFromStorage(): void {
+  if (byToken.size) return
+  for (const row of readStored()) byToken.set(row.token, row)
+}
+
+hydrateFromStorage()
 
 export function createPortalTrackToken(opts: {
   tripId: string
@@ -25,7 +63,7 @@ export function createPortalTrackToken(opts: {
     email,
     createdAt: new Date().toISOString(),
   }
-  byToken.set(token, row)
+  remember(row)
   void import('@/lib/db/persistTrip').then((m) =>
     m.persistPortalTrackToken({
       token,
@@ -37,14 +75,16 @@ export function createPortalTrackToken(opts: {
 }
 
 export function getPortalTrackTripId(token: string): string | null {
+  hydrateFromStorage()
   return byToken.get(token)?.tripId ?? null
 }
 
 export function getPortalTrackRow(token: string): PortalTrackRow | null {
+  hydrateFromStorage()
   return byToken.get(token) ?? null
 }
 
-/** Resolve token from session or Supabase (survives refresh). */
+/** Resolve token from session, local demo storage, or Supabase (survives refresh). */
 export async function resolvePortalTrackTripId(
   token: string,
 ): Promise<string | null> {
@@ -61,7 +101,7 @@ export async function resolvePortalTrackTripId(
   )
   if (row && typeof row === 'object' && 'trip_id' in row) {
     const tripId = String(row.trip_id)
-    byToken.set(token, {
+    remember({
       token,
       tripId,
       email: '',
@@ -76,7 +116,7 @@ export async function resolvePortalTrackTripId(
   )
   if (Array.isArray(viaRpc) && viaRpc[0]?.id) {
     const tripId = String(viaRpc[0].id)
-    byToken.set(token, {
+    remember({
       token,
       tripId,
       email: '',

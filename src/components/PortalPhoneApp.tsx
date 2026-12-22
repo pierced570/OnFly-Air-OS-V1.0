@@ -71,6 +71,7 @@ import {
   buildPortalTrackingView,
   tripToTrackingInput,
 } from '@/domain/portalTracking'
+import type { AdsbPosition } from '@/adapters/adsb'
 import type {
   PortalDesktopPanel,
   PortalDesktopPendingIn,
@@ -299,6 +300,12 @@ export function PortalPhoneApp(props: {
   pending: PortalDesktopPendingIn[]
   onSignOut: () => void
   onSwitchCompany: () => void
+  /** Magic-link / share URL opens this trip already selected. */
+  initialTripId?: string | null
+  liveAdsb?: AdsbPosition | null
+  liveAdsbTripId?: string | null
+  sessionActionLabel?: string
+  companyLabel?: string | null
 }) {
   const clocks = usePortalClocks()
   const keyboardInset = useKeyboardInset()
@@ -406,7 +413,12 @@ export function PortalPhoneApp(props: {
     for (const s of props.shipments) {
       const trip = getTrip(s.id)
       const view = trip
-        ? buildPortalTrackingView(tripToTrackingInput(trip))
+        ? buildPortalTrackingView(tripToTrackingInput(trip), {
+            adsb:
+              props.liveAdsbTripId && s.id === props.liveAdsbTripId
+                ? props.liveAdsb ?? null
+                : null,
+          })
         : null
       const facts = view?.flightFacts
       const aircraftPos = view?.aircraft
@@ -483,7 +495,24 @@ export function PortalPhoneApp(props: {
     }
     if (sentTrip && !byId.has(sentTrip.id)) byId.set(sentTrip.id, sentTrip)
     return [...byId.values()]
-  }, [props.shipments, props.pending, sentTrip])
+  }, [
+    props.shipments,
+    props.pending,
+    sentTrip,
+    props.liveAdsb,
+    props.liveAdsbTripId,
+  ])
+
+  const appliedInitialTrip = useRef(false)
+  useEffect(() => {
+    const id = props.initialTripId?.trim()
+    if (!id || appliedInitialTrip.current) return
+    const trip = trips.find((t) => t.id === id)
+    if (!trip) return
+    appliedInitialTrip.current = true
+    setTab(portalDesktopBucket(trip.status))
+    openDetail(id)
+  }, [props.initialTripId, trips])
 
   const counts = useMemo(() => {
     const c = { live: 0, pending: 0, history: 0 }
@@ -913,7 +942,8 @@ export function PortalPhoneApp(props: {
   }, [framePoints, viewport.w, viewport.h, sheetTop])
 
   const viewBox = useAnimatedViewBox(targetVb, reducedMotion || dragging)
-  const companyName = props.client?.name?.trim() || 'Your company'
+  const companyName =
+    props.client?.name?.trim() || props.companyLabel?.trim() || 'Your company'
   const companyShort = companyName.split(/\s+/).slice(0, 2).join(' ')
   const sheetPadBottom = Math.max(
     104,
@@ -1978,7 +2008,7 @@ export function PortalPhoneApp(props: {
                   style={{ width: '100%', marginBottom: 12 }}
                   onClick={props.onSignOut}
                 >
-                  Sign out
+                  {props.sessionActionLabel?.trim() || 'Sign out'}
                 </button>
                 <PortalInstallBanner density="a2hs" variant="glass" />
               </div>

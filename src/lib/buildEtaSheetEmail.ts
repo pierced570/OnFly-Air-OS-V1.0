@@ -16,6 +16,7 @@ import {
 } from '@/domain/offerQuoteTiming'
 import { QD_LOADING_TAXI_MIN } from '@/domain/quickDispatchChain'
 import { formatClientLocal } from '@/domain/timeFmt'
+import { lookupAirport } from '@/domain/airports'
 import { invoiceEmailLogoUrl } from '@/lib/invoiceEmailLogo'
 import type { EtaSheetContext } from '@/lib/etaSheet'
 import type { TripStoreRow } from '@/lib/tripStore'
@@ -218,8 +219,14 @@ function milestonesFromTrip(
         const tz =
           trip.eta_chain[0]?.to.tz ||
           trip.eta_chain[0]?.from.tz ||
+          lookupAirport(l.where_going)?.tz ||
           'America/New_York'
         projected = formatClientLocal(projectedRaw, tz).display
+      } else if (projectedRaw && /zone TBD/i.test(projectedRaw)) {
+        projected =
+          projectedRaw.replace(/\s*\/\s*\(zone TBD\)/i, '').trim() ||
+          l.arrive_time_zulu ||
+          null
       }
       return {
         label,

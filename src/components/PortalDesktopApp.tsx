@@ -6,6 +6,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -69,6 +70,7 @@ import {
   tripToTrackingInput,
   type PortalShipmentPhase,
 } from '@/domain/portalTracking'
+import type { AdsbPosition } from '@/adapters/adsb'
 
 export type PortalDesktopShipmentIn = {
   id: string
@@ -267,6 +269,12 @@ export function PortalDesktopApp(props: {
   pending: PortalDesktopPendingIn[]
   onSignOut: () => void
   onSwitchCompany: () => void
+  /** Magic-link / share URL opens this trip already selected. */
+  initialTripId?: string | null
+  liveAdsb?: AdsbPosition | null
+  liveAdsbTripId?: string | null
+  sessionActionLabel?: string
+  companyLabel?: string | null
 }) {
   const clocks = usePortalClocks()
   const [panel, setPanel] = useState<PortalDesktopPanel>('trips')
@@ -330,7 +338,12 @@ export function PortalDesktopApp(props: {
     for (const s of props.shipments) {
       const trip = getTrip(s.id)
       const view = trip
-        ? buildPortalTrackingView(tripToTrackingInput(trip))
+        ? buildPortalTrackingView(tripToTrackingInput(trip), {
+            adsb:
+              props.liveAdsbTripId && s.id === props.liveAdsbTripId
+                ? props.liveAdsb ?? null
+                : null,
+          })
         : null
       const facts = view?.flightFacts
       const aircraftPos = view?.aircraft
@@ -412,7 +425,25 @@ export function PortalDesktopApp(props: {
     if (sentTrip && !byId.has(sentTrip.id)) byId.set(sentTrip.id, sentTrip)
 
     return [...byId.values()]
-  }, [props.shipments, props.pending, sentTrip])
+  }, [
+    props.shipments,
+    props.pending,
+    sentTrip,
+    props.liveAdsb,
+    props.liveAdsbTripId,
+  ])
+
+  const appliedInitialTrip = useRef(false)
+  useEffect(() => {
+    const id = props.initialTripId?.trim()
+    if (!id || appliedInitialTrip.current) return
+    const trip = trips.find((t) => t.id === id)
+    if (!trip) return
+    appliedInitialTrip.current = true
+    setPanel('trips')
+    setTab(portalDesktopBucket(trip.status))
+    setSel(id)
+  }, [props.initialTripId, trips])
 
   useEffect(() => {
     if (!quoteCardEl) {
@@ -788,7 +819,8 @@ export function PortalDesktopApp(props: {
       }
     : undefined
 
-  const companyName = props.client?.name?.trim() || 'Your company'
+  const companyName =
+    props.client?.name?.trim() || props.companyLabel?.trim() || 'Your company'
 
   return (
     <div className="ofa-portal-desk ofa-glass" data-theme="client">
@@ -910,7 +942,7 @@ export function PortalDesktopApp(props: {
                 font: 'inherit',
               }}
             >
-              Sign out
+              {props.sessionActionLabel?.trim() || 'Sign out'}
             </button>
           </div>
         </div>
