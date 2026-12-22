@@ -1,5 +1,5 @@
 /**
- * Single-page rough estimate — origin, dest, cargo/pax, optional weight + email.
+ * Single-page rough estimate — origin, dest, cargo / pax / both, pax count, optional weight + email.
  * Then soft bands + CTA to call or open the traditional booking form.
  */
 
@@ -15,6 +15,7 @@ import {
 import {
   emptyTripRequestDraft,
   newLeg,
+  type PaxRow,
   type TripRequestDraft,
 } from '@/domain/tripRequest'
 import {
@@ -31,6 +32,23 @@ import {
   saveRequestSoftPackage,
 } from '@/lib/portalRequestConnect'
 import { submitTripRequest } from '@/lib/requestStore'
+
+type MovingKind = 'cargo' | 'pax' | 'both'
+
+const MOVING_OPTIONS: Array<{ id: MovingKind; label: string }> = [
+  { id: 'cargo', label: 'Cargo' },
+  { id: 'pax', label: 'Passengers' },
+  { id: 'both', label: 'Pax + cargo' },
+]
+
+function blankPax(count: number): PaxRow[] {
+  const n = Math.max(1, Math.min(20, Math.round(count)))
+  return Array.from({ length: n }, () => ({
+    name: '',
+    weight_lbs: '' as const,
+    dob: '',
+  }))
+}
 
 export const FAST_QUOTE_DRAFT_KEY = 'onfly.portal.fastQuote.draft.v1'
 
@@ -67,7 +85,8 @@ export function PortalFastQuote(props: {
   const navigate = useNavigate()
   const [origin, setOrigin] = useState('')
   const [dest, setDest] = useState('')
-  const [cargoOnly, setCargoOnly] = useState(true)
+  const [moving, setMoving] = useState<MovingKind>('cargo')
+  const [paxCount, setPaxCount] = useState<number | null>(1)
   const [weightLbs, setWeightLbs] = useState<number | null>(null)
   const [email, setEmail] = useState(() => (props.email ?? '').trim())
   const [busy, setBusy] = useState(false)
@@ -88,6 +107,15 @@ export function PortalFastQuote(props: {
       setError('Origin and destination need to be different.')
       return
     }
+    const carriesPax = moving !== 'cargo'
+    const carriesCargo = moving !== 'pax'
+    const heads = paxCount == null ? 0 : Math.round(paxCount)
+    if (carriesPax && (heads < 1 || heads > 20)) {
+      setError('Enter how many passengers, from 1 to 20.')
+      return
+    }
+    const pax = carriesPax ? blankPax(heads) : []
+    const cargoWeight = carriesCargo ? (weightLbs ?? '') : ''
 
     const draft: TripRequestDraft = {
       ...emptyTripRequestDraft(),
@@ -95,22 +123,22 @@ export function PortalFastQuote(props: {
       timing: 'asap',
       direction: 'one_way',
       service_mode: 'a2a',
-      cargo_only: cargoOnly,
+      cargo_only: moving === 'cargo',
       cargo_dims_status: 'not_yet',
-      cargo_weight_lbs: weightLbs ?? '',
+      cargo_weight_lbs: cargoWeight,
       cargo_notes: '',
       legs: [
         newLeg({
           origin_icao: o,
           dest_icao: d,
-          payload: cargoOnly ? 'cargo' : 'pax',
+          payload: moving,
           cargo_dims_status: 'not_yet',
-          cargo_weight_lbs: weightLbs ?? '',
-          pax: cargoOnly ? [] : [{ name: '', weight_lbs: '', dob: '' }],
+          cargo_weight_lbs: cargoWeight,
+          pax,
         }),
       ],
-      pax: cargoOnly ? [] : [{ name: '', weight_lbs: '', dob: '' }],
-      pax_details_deferred: !cargoOnly,
+      pax,
+      pax_details_deferred: carriesPax,
     }
 
     setBusy(true)
@@ -284,48 +312,59 @@ export function PortalFastQuote(props: {
         <div className="text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
           What&apos;s moving?
         </div>
-        <div className="portal-glass mt-2 grid grid-cols-2 gap-1 rounded-xl p-1">
-          <button
-            type="button"
-            onClick={() => setCargoOnly(true)}
-            className={[
-              'rounded-xl px-3 py-2.5 text-sm font-medium',
-              cargoOnly
-                ? 'bg-gold/20 font-semibold text-[var(--ofa-ink,#F4F2EC)]'
-                : 'text-[var(--ofa-mute,#A8A8AE)] hover:text-[var(--ofa-ink,#F4F2EC)]',
-            ].join(' ')}
-          >
-            Cargo
-          </button>
-          <button
-            type="button"
-            onClick={() => setCargoOnly(false)}
-            className={[
-              'rounded-xl px-3 py-2.5 text-sm font-medium',
-              !cargoOnly
-                ? 'bg-gold/20 font-semibold text-[var(--ofa-ink,#F4F2EC)]'
-                : 'text-[var(--ofa-mute,#A8A8AE)] hover:text-[var(--ofa-ink,#F4F2EC)]',
-            ].join(' ')}
-          >
-            Passengers
-          </button>
+        <div className="portal-glass mt-2 grid grid-cols-3 gap-1 rounded-xl p-1">
+          {MOVING_OPTIONS.map((opt) => {
+            const on = moving === opt.id
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setMoving(opt.id)}
+                className={[
+                  'rounded-xl px-2 py-2.5 text-sm font-medium sm:px-3',
+                  on
+                    ? 'bg-gold/20 font-semibold text-[var(--ofa-ink,#F4F2EC)]'
+                    : 'text-[var(--ofa-mute,#A8A8AE)] hover:text-[var(--ofa-ink,#F4F2EC)]',
+                ].join(' ')}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
         </div>
       </div>
 
-      {cargoOnly ? (
-        <label className="block max-w-[12rem] text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
-          Approx. total weight (lb)
-          <NumericDraftInput
-            integer
-            blankZero
-            min={0}
-            className="portal-glass-input avionic mt-1 w-full rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
-            value={weightLbs}
-            onValueChange={setWeightLbs}
-            placeholder="Optional"
-          />
-        </label>
-      ) : null}
+      <div className="flex flex-wrap gap-4">
+        {moving !== 'cargo' ? (
+          <label className="block w-[12rem] text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
+            Pax count
+            <NumericDraftInput
+              integer
+              min={1}
+              max={20}
+              className="portal-glass-input avionic mt-1 w-full rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
+              value={paxCount}
+              onValueChange={setPaxCount}
+              placeholder="1"
+            />
+          </label>
+        ) : null}
+
+        {moving !== 'pax' ? (
+          <label className="block w-[12rem] text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
+            Approx. total weight (lb)
+            <NumericDraftInput
+              integer
+              blankZero
+              min={0}
+              className="portal-glass-input avionic mt-1 w-full rounded-xl px-3 py-3 text-sm text-[var(--ofa-ink,#F4F2EC)] outline-none"
+              value={weightLbs}
+              onValueChange={setWeightLbs}
+              placeholder="Optional"
+            />
+          </label>
+        ) : null}
+      </div>
 
       <label className="block text-xs font-medium text-[var(--ofa-mute,#A8A8AE)]">
         Work email{' '}
