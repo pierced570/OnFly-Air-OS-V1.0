@@ -12,6 +12,7 @@ import {
 } from '@/domain/etaChain'
 import { formatClientLocal, formatZuluLocal } from '@/domain/timeFmt'
 import { parseLooseDurationMinutes } from '@/domain/quickDispatchChain'
+import { lookupAirport } from '@/domain/airports'
 import type { QuickDispatchMeta, TripStoreRow } from '@/lib/tripStore'
 
 export type EtaSheetLine = {
@@ -122,7 +123,10 @@ export function computeEtaSheetLinesFromQuick(
       pickup_time_zulu: zuluOnly(cursor),
       depart_time_zulu: zuluOnly(depart),
       arrive_time_zulu: zuluOnly(arrive),
-      est_display: `${zuluOnly(arrive)} / (zone TBD)`,
+      est_display: formatClientLocal(
+        arrive,
+        lookupAirport(leg.dest_icao || '')?.tz || 'UTC',
+      ).display,
       actual_display: null,
       source: 'assumed',
       slack_min: null,

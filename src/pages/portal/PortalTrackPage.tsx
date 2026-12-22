@@ -1,15 +1,19 @@
 /**
  * Live client tracking — magic-link token IS access for that trip.
- * Signed-in session unlocks company-wide shipments; it is not required to
- * open a desk/email tracking link or request another trip.
- * Cream client theme. Never shows cost, margin, or operator identity.
+ * Opens the same glass client portal as a signed-in session, with the
+ * tracked trip already selected. Guests see only that trip.
+ * Never shows cost, margin, or operator identity.
  */
 
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { PortalTrackingBody } from '@/components/PortalTrackingBody'
+import {
+  PortalDesktopApp,
+  usePortalDesktopMedia,
+  type PortalDesktopPendingIn,
+} from '@/components/PortalDesktopApp'
+import { PortalPhoneApp } from '@/components/PortalPhoneApp'
 import { PortalOneClickLogin } from '@/components/PortalOneClickLogin'
-import { PortalShell } from '@/components/PortalShell'
 import {
   getTrip,
   listTripsStable,
@@ -20,7 +24,11 @@ import {
   readPortalGuestTrack,
   rememberPortalGuestTrack,
 } from '@/lib/portalGuestTrack'
-import { getPortalAuthSession } from '@/lib/portalAuth'
+import {
+  endPortalSession,
+  getPortalAuthSession,
+  listPortalTripsForSession,
+} from '@/lib/portalAuth'
 import { usePortalSession } from '@/hooks/usePortalSession'
 import { useAdsbForTail, adsbPollEnabledForState } from '@/hooks/useAdsbForTail'
 import {
@@ -28,13 +36,27 @@ import {
   resolvePortalTrackTripId,
 } from '@/lib/portalTrackStore'
 import { canPersist } from '@/lib/db/client'
-import type { AdsbPosition } from '@/adapters/adsb'
-import {
-  buildPortalTrackingView,
-  tripToTrackingInput,
-  type PortalTrackingView,
-} from '@/domain/portalTracking'
+import { tripToTrackingInput } from '@/domain/portalTracking'
 import { ensurePortalTripTrackingReady } from '@/lib/portalTripHydrate'
+import {
+  portalShipmentFromCard,
+  portalShipmentFromTrip,
+  type PortalClientShipmentRow,
+} from '@/lib/portalClientShipments'
+import {
+  getClient,
+  listClients,
+  sameClientId,
+  subscribeClients,
+} from '@/lib/clientStore'
+import {
+  clearPortalClient,
+  getPortalClient,
+  setPortalClientId,
+} from '@/lib/clientOnboardStore'
+import { listRequests, subscribeRequests } from '@/lib/requestStore'
+import { buildPortalOpenRequestCards } from '@/domain/portalClientApp'
+import type { PortalTripCard } from '@/domain/portalAuth'
 
 const REFRESH_MS = 30_000
 
@@ -47,30 +69,294 @@ function useClock(ms = REFRESH_MS): string {
   return now
 }
 
-function viewFromTrip(
-  trip: TripStoreRow,
-  adsb: AdsbPosition | null,
-  nowIso: string,
-): PortalTrackingView {
-  return buildPortalTrackingView(tripToTrackingInput(trip), { adsb, nowIso })
+function PortalTrackStatus({
+  title,
+  body,
+}: {
+  title: string
+  body: string
+}) {
+  return (
+    <div
+      className="ofa-glass"
+      style={{
+        minHeight: '100vh',
+        background: '#08080A',
+        color: '#F4F2EC',
+        display: 'grid',
+        placeItems: 'center',
+        padding: 24,
+        fontFamily:
+          'Inter, SF Pro Display, -apple-system, Helvetica Neue, Arial, sans-serif',
+      }}
+    >
+      <div
+        style={{
+          width: 'min(440px, 100%)',
+          background: 'rgba(20,20,22,.92)',
+          border: '1px solid rgba(255,255,255,.12)',
+          borderRadius: 18,
+          padding: '22px 22px 20px',
+        }}
+      >
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 600,
+            letterSpacing: '0.16em',
+            textTransform: 'uppercase',
+            color: '#C9A227',
+          }}
+        >
+          OnFly Air
+        </div>
+        <h1 style={{ margin: '10px 0 0', fontSize: 24, fontWeight: 600 }}>
+          {title}
+        </h1>
+        <p
+          style={{
+            margin: '10px 0 0',
+            fontSize: 14,
+            color: '#8E8E93',
+            lineHeight: 1.5,
+          }}
+        >
+          {body}
+        </p>
+        <div
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 18 }}
+        >
+          <Link
+            to="/portal/request?mode=book"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: '#C9A227',
+              color: '#0C0C0E',
+              textDecoration: 'none',
+              fontSize: 13,
+              fontWeight: 700,
+              padding: '10px 14px',
+              borderRadius: 10,
+            }}
+          >
+            Request a trip
+          </Link>
+          <Link
+            to="/portal"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              color: '#E3B341',
+              textDecoration: 'none',
+              fontSize: 13,
+              fontWeight: 600,
+              padding: '10px 8px',
+            }}
+          >
+            Portal home
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function PortalLoading() {
   return (
-    <PortalShell appNav>
-      <p className="text-sm text-muted">Loading live tracking…</p>
-    </PortalShell>
+    <PortalTrackStatus
+      title="Loading live tracking"
+      body="Opening your OnFly portal for this trip."
+    />
   )
 }
 
-/** Magic-link tracker `/portal/track/:token` — token unlocks this trip's live body. */
+function useCompanyPortalData(
+  enabled: boolean,
+  clientId: string | null,
+  email: string | null,
+) {
+  const localTrips = useSyncExternalStore(
+    subscribeTrips,
+    listTripsStable,
+    listTripsStable,
+  )
+  const requests = useSyncExternalStore(
+    subscribeRequests,
+    listRequests,
+    listRequests,
+  )
+  const [remoteTrips, setRemoteTrips] = useState<PortalTripCard[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      if (!enabled || !clientId) {
+        if (!cancelled) setRemoteTrips([])
+        return
+      }
+      setPortalClientId(clientId)
+      const rows = await listPortalTripsForSession()
+      if (!cancelled) setRemoteTrips(rows)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, clientId, email])
+
+  const shipments = useMemo(() => {
+    if (!enabled || !clientId) return [] as PortalClientShipmentRow[]
+    const byId = new Map<string, PortalClientShipmentRow>()
+    for (const card of remoteTrips) {
+      byId.set(card.id, portalShipmentFromCard(card, `/portal/trips/${card.id}`))
+    }
+    for (const trip of localTrips) {
+      const sameCompany = sameClientId(trip.client_id, clientId)
+      const onTrip =
+        Boolean(email) &&
+        trip.participants.some(
+          (p) =>
+            p.email?.trim().toLowerCase() === email!.toLowerCase() &&
+            ['client', 'client_ap', 'client_supply'].includes(p.role),
+        )
+      if (!sameCompany && !onTrip) continue
+      if (['closed', 'lost', 'cancelled'].includes(trip.state)) continue
+      if (byId.has(trip.id)) continue
+      byId.set(trip.id, portalShipmentFromTrip(trip, `/portal/trips/${trip.id}`))
+    }
+    return [...byId.values()].sort((a, b) => b.ref - a.ref)
+  }, [enabled, clientId, email, remoteTrips, localTrips])
+
+  const pending = useMemo(() => {
+    if (!enabled || !clientId) return [] as PortalDesktopPendingIn[]
+    const mine = requests.filter((r) => {
+      if (r.source !== 'portal') return false
+      if (r.client_id === clientId) return true
+      if (email && r.email?.trim().toLowerCase() === email.toLowerCase()) {
+        return true
+      }
+      return false
+    })
+    return buildPortalOpenRequestCards(mine).map((r) => ({
+      id: r.id,
+      ref: r.ref,
+      lane: r.lane,
+      statusLabel: r.statusLabel,
+      summary: r.summary,
+      href: r.href,
+      at: r.created_at ?? null,
+      hardQuote: r.hardQuote,
+    }))
+  }, [enabled, clientId, email, requests])
+
+  return { shipments, pending }
+}
+
+function PortalClientTrackShell({
+  trip,
+  trackHref,
+  tokenEmail,
+}: {
+  trip: TripStoreRow
+  trackHref: string
+  tokenEmail?: string | null
+}) {
+  const navigate = useNavigate()
+  const isDesktop = usePortalDesktopMedia()
+  const nowIso = useClock()
+  const { session, signedIn, setSession } = usePortalSession()
+  useSyncExternalStore(subscribeClients, listClients, listClients)
+  const companyView =
+    Boolean(signedIn && session?.clientId) &&
+    (sameClientId(trip.client_id, session?.clientId) || !trip.client_id)
+  const company = useCompanyPortalData(
+    companyView,
+    session?.clientId ?? null,
+    session?.email ?? null,
+  )
+
+  const input = tripToTrackingInput(trip)
+  const adsb = useAdsbForTail(input.tail, {
+    enabled: adsbPollEnabledForState(trip.state),
+    originIcao: input.eta_chain.find((l) => l.type === 'air_leg')?.from.icao,
+    destIcao: input.eta_chain.find((l) => l.type === 'air_leg')?.to.icao,
+  })
+
+  useEffect(() => {
+    if (!trip.id || !adsb) return
+    if (adsb.takeoffIsActual !== true && adsb.landingIsActual !== true) return
+    void import('@/lib/applyAdsbActuals').then((m) => {
+      m.applyAdsbActualsToTrip(trip.id, adsb, { nowIso })
+    })
+  }, [
+    trip.id,
+    adsb?.tail,
+    adsb?.lastTakeoffAt,
+    adsb?.lastLandingAt,
+    adsb?.takeoffIsActual,
+    adsb?.landingIsActual,
+    nowIso,
+  ])
+
+  const shipments = useMemo(() => {
+    const tracked = portalShipmentFromTrip(trip, trackHref)
+    if (!companyView) return [tracked]
+    const byId = new Map(company.shipments.map((s) => [s.id, s]))
+    byId.set(tracked.id, tracked)
+    return [...byId.values()].sort((a, b) => b.ref - a.ref)
+  }, [trip, trackHref, companyView, company.shipments])
+
+  const client = companyView
+    ? getPortalClient() ??
+      (session?.clientId ? getClient(session.clientId) : undefined)
+    : trip.client_id
+      ? getClient(trip.client_id)
+      : undefined
+
+  const email =
+    (companyView ? session?.email : null) ||
+    tokenEmail?.trim() ||
+    session?.email ||
+    'Tracking link'
+
+  function leavePortal() {
+    if (companyView) {
+      void endPortalSession().then(() => {
+        setSession(null)
+        clearPortalClient()
+        navigate('/portal')
+      })
+      return
+    }
+    navigate('/portal')
+  }
+
+  const shared = {
+    email,
+    client,
+    shipments,
+    pending: companyView ? company.pending : [],
+    onSignOut: leavePortal,
+    onSwitchCompany: leavePortal,
+    initialTripId: trip.id,
+    liveAdsb: adsb,
+    liveAdsbTripId: trip.id,
+    sessionActionLabel: companyView ? 'Sign out' : 'Portal home',
+    companyLabel: trip.client_name ?? null,
+  }
+
+  if (isDesktop) return <PortalDesktopApp {...shared} />
+  return <PortalPhoneApp {...shared} />
+}
+
+/** Magic-link tracker `/portal/track/:token` — same client portal, trip selected. */
 export default function PortalTrackPage() {
   useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
   const nowIso = useClock()
   const { token } = useParams()
   const { signedIn, loading: authLoading } = usePortalSession()
   const [tripId, setTripId] = useState<string | null>(() =>
-    token ? getPortalTrackRow(token)?.tripId ?? null : null,
+    token ? (getPortalTrackRow(token)?.tripId ?? null) : null,
   )
   const [resolving, setResolving] = useState(Boolean(token && !tripId))
   const [remoteTrip, setRemoteTrip] = useState<TripStoreRow | null>(null)
@@ -120,97 +406,36 @@ export default function PortalTrackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId, remoteTrip, nowIso, etaReadyTick])
 
-  const input = trip ? tripToTrackingInput(trip) : null
-  const adsb = useAdsbForTail(input?.tail, {
-    enabled: adsbPollEnabledForState(trip?.state),
-    originIcao: input?.eta_chain.find((l) => l.type === 'air_leg')?.from.icao,
-    destIcao: input?.eta_chain.find((l) => l.type === 'air_leg')?.to.icao,
-  })
-
-  useEffect(() => {
-    if (!trip?.id || !adsb) return
-    if (adsb.takeoffIsActual !== true && adsb.landingIsActual !== true) return
-    void import('@/lib/applyAdsbActuals').then((m) => {
-      m.applyAdsbActualsToTrip(trip.id, adsb, { nowIso })
-    })
-  }, [
-    trip?.id,
-    adsb?.tail,
-    adsb?.lastTakeoffAt,
-    adsb?.lastLandingAt,
-    adsb?.takeoffIsActual,
-    adsb?.landingIsActual,
-    nowIso,
-  ])
-
-  const view = useMemo(() => {
-    if (!trip) return null
-    const live = getTrip(trip.id) ?? trip
-    return viewFromTrip(live, adsb, nowIso)
-  }, [trip, adsb, nowIso, etaReadyTick])
-
   if (resolving || authLoading) return <PortalLoading />
 
   if (!tripId || (!trip && !remoteTrip)) {
     return (
-      <PortalShell appNav>
-        <h1 className="text-2xl font-semibold">Tracking link expired</h1>
-        <p className="mt-2 text-sm text-muted">
-          This link isn&apos;t recognized. Ask dispatch for a fresh link, or
-          request a new trip below — no account needed.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            to="/portal/request?mode=book"
-            className="inline-flex rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-ink shadow-[0_10px_28px_rgba(201,162,39,0.28)]"
-          >
-            Request a trip
-          </Link>
-          <Link
-            to="/portal"
-            className="portal-glass-row inline-flex rounded-xl px-4 py-2 text-sm font-semibold text-ink"
-          >
-            Portal home
-          </Link>
-        </div>
-      </PortalShell>
+      <PortalTrackStatus
+        title="Tracking link expired"
+        body="This link isn't recognized. Ask dispatch for a fresh link, or request a new trip — no account needed."
+      />
     )
   }
 
-  if (!view) {
+  if (!trip) {
     return (
-      <PortalShell appNav>
-        <h1 className="text-xl font-semibold">Trip not found</h1>
-        <p className="mt-2 text-sm text-muted">
-          This tracking link couldn&apos;t load the trip. Request another move
-          or ask the desk for a fresh link.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            to="/portal/request?mode=book"
-            className="inline-flex rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-ink shadow-[0_10px_28px_rgba(201,162,39,0.28)]"
-          >
-            Request a trip
-          </Link>
-          <Link to="/portal" className="inline-flex px-4 py-2 text-sm text-gold">
-            ← Portal home
-          </Link>
-        </div>
-      </PortalShell>
+      <PortalTrackStatus
+        title="Trip not found"
+        body="This tracking link couldn't load the trip. Request another move or ask the desk for a fresh link."
+      />
     )
   }
 
   return (
-    <PortalTrackingBody
-      view={view}
-      backHref="/portal"
-      tripId={trip?.id ?? tripId}
-      trackToken={token}
+    <PortalClientTrackShell
+      trip={trip}
+      trackHref={`/portal/track/${token}`}
+      tokenEmail={token ? getPortalTrackRow(token)?.email : null}
     />
   )
 }
 
-/** Session tracker `/portal/trips/:id` — same live view for signed-in clients. */
+/** Session tracker `/portal/trips/:id` — same client portal for signed-in clients. */
 export function PortalTripTrackPage() {
   useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
   const nowIso = useClock()
@@ -244,17 +469,8 @@ export function PortalTripTrackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, remoteTrip, nowIso, etaReadyTick])
 
-  const input = trip ? tripToTrackingInput(trip) : null
-  const adsb = useAdsbForTail(input?.tail, {
-    enabled: Boolean(signedIn) && adsbPollEnabledForState(trip?.state),
-    originIcao: input?.eta_chain.find((l) => l.type === 'air_leg')?.from.icao,
-    destIcao: input?.eta_chain.find((l) => l.type === 'air_leg')?.to.icao,
-  })
-  const view = trip ? viewFromTrip(trip, adsb, nowIso) : null
-
   if (authLoading || (signedIn && loading)) return <PortalLoading />
 
-  // Guest who already has this trip's magic link — send them to track, not login.
   if (!signedIn && id && guest?.tripId === id && guest.token) {
     return <Navigate to={`/portal/track/${guest.token}`} replace />
   }
@@ -262,65 +478,59 @@ export function PortalTripTrackPage() {
   if (!signedIn) {
     const nextHref = id ? `/portal/trips/${id}` : '/portal'
     return (
-      <PortalShell appNav>
-        <h1 className="text-xl font-semibold">Open live tracking</h1>
-        <p className="mt-2 text-sm text-muted">
-          Use the tracking link from your email, or sign in with a verified desk
-          email. You can always request another trip without an account.
-        </p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <Link
-            to="/portal/request?mode=book"
-            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gold px-4 text-sm font-semibold text-ink shadow-[0_10px_28px_rgba(201,162,39,0.28)]"
+      <div
+        className="ofa-glass"
+        style={{
+          minHeight: '100vh',
+          background: '#08080A',
+          color: '#F4F2EC',
+          padding: 24,
+        }}
+      >
+        <div style={{ maxWidth: 520, margin: '40px auto' }}>
+          <h1 style={{ fontSize: 24, fontWeight: 600 }}>Open live tracking</h1>
+          <p
+            style={{
+              marginTop: 8,
+              fontSize: 14,
+              color: '#8E8E93',
+              lineHeight: 1.5,
+            }}
           >
-            Request another trip
-          </Link>
-          <Link
-            to="/quote"
-            className="portal-glass-row inline-flex min-h-12 items-center justify-center rounded-xl px-4 text-sm font-semibold text-ink"
-          >
-            Get a rough estimate
-          </Link>
+            Use the tracking link from your email, or sign in with a verified
+            desk email. You can always request another trip without an account.
+          </p>
+          <div style={{ marginTop: 24 }}>
+            <PortalOneClickLogin
+              onSignedIn={setSession}
+              nextHref={nextHref}
+              title="Sign in for this trip"
+              hint="Work email on file at the desk — opens your company portal."
+            />
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <Link to="/portal" style={{ color: '#E3B341', fontSize: 14 }}>
+              Portal home
+            </Link>
+          </div>
         </div>
-        <div className="mt-8">
-          <PortalOneClickLogin
-            onSignedIn={setSession}
-            nextHref={nextHref}
-            title="Sign in for this trip"
-            hint="Work email on file at the desk — opens your company portal."
-          />
-        </div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link to="/portal" className="inline-flex px-4 py-2 text-sm text-gold">
-            ← Portal home
-          </Link>
-        </div>
-      </PortalShell>
+      </div>
     )
   }
 
-  if (!view) {
+  if (!trip) {
     return (
-      <PortalShell appNav>
-        <h1 className="text-xl font-semibold">Trip not found</h1>
-        <p className="mt-2 text-sm text-muted">
-          Open a trip from your shipments list, or use the tracking link from
-          email.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            to="/portal/request?mode=book"
-            className="inline-flex rounded-md bg-gold px-4 py-2 text-sm font-semibold text-ink"
-          >
-            Request another trip
-          </Link>
-          <Link to="/portal" className="inline-flex px-4 py-2 text-sm text-gold">
-            ← All shipments
-          </Link>
-        </div>
-      </PortalShell>
+      <PortalTrackStatus
+        title="Trip not found"
+        body="Open a trip from your shipments list, or use the tracking link from email."
+      />
     )
   }
 
-  return <PortalTrackingBody view={view} tripId={trip?.id ?? id} />
+  return (
+    <PortalClientTrackShell
+      trip={trip}
+      trackHref={`/portal/trips/${trip.id}`}
+    />
+  )
 }

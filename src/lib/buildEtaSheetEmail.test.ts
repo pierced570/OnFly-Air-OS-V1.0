@@ -233,4 +233,99 @@ describe('buildEtaSheetEmailTemplate multi-leg', () => {
     expect(off.est_start).toBe(air.est_end)
     expect(off.duration_min).toBe(10)
   })
+
+  it('never prints zone TBD on client ETA fallback lines', () => {
+    const trip = {
+      id: 't-fallback',
+      ref: 1,
+      code: 'T1',
+      state: 'booked',
+      lane: 'KCAK→KMIA',
+      payload_summary: '2 pax · N12345',
+      ready_label: 'scheduled',
+      candidates: [],
+      offers: [],
+      events: [],
+      eta_chain: [],
+      service_pattern: 'A2A',
+      promised_delivery: null,
+      eta_defaults_snapshot: null,
+      thread_number: null,
+      thread_disbanded_at: null,
+      legs: [],
+      participants: [],
+      thread: [],
+      documents: [],
+      invoice: null,
+      po_number: '00001',
+      quick: {
+        client_id: 'c1',
+        client_name: 'Acme',
+        po: '00001',
+        timing: 'scheduled',
+        roundtrip: false,
+        cargo_only: false,
+        operator_name: 'Op',
+        aircraft_type: 'TBM 700',
+        tail: 'N12345',
+        vendor_cost: 0,
+        client_price: 0,
+        pay_terms: 'Net 30',
+        invoice_email: '',
+        cc_emails: [],
+        send_invoice: false,
+        referred_by: '',
+        notes: '',
+        legs: [
+          {
+            origin_icao: 'KCAK',
+            dest_icao: 'KMIA',
+            date: '2026-12-22',
+            pax: 2,
+            repo_time: '1h',
+            live_leg_time: '2h',
+          },
+        ],
+      },
+    } as TripStoreRow
+
+    const sheet: EtaSheetContext = {
+      po: '00001',
+      pattern: 'A2A',
+      aircraft_type: 'TBM 700',
+      tail: 'N12345',
+      operator_name: 'Op',
+      promised_delivery_display: null,
+      projected_delivery_display: null,
+      delta_min: null,
+      mileage: null,
+      lines: [
+        {
+          seq: 1,
+          leg_label: 'Leg 1',
+          event: 'Wheels Up → Wheels Down',
+          pickup_location: 'KCAK',
+          where_going: 'KMIA',
+          pickup_time_zulu: '1500Z',
+          depart_time_zulu: '1600Z',
+          arrive_time_zulu: '1800Z',
+          est_display: '1800Z / (zone TBD)',
+          actual_display: null,
+          source: 'assumed',
+          slack_min: null,
+          duration_min: 120,
+        },
+      ],
+    }
+
+    const tpl = buildEtaSheetEmailTemplate({
+      trip,
+      sheet,
+      portalUrl: 'https://ofaops.onflyair.com/portal/track/x',
+    })
+    expect(tpl.milestones.some((m) => /zone TBD/i.test(m.projected ?? ''))).toBe(
+      false,
+    )
+    expect(tpl.milestones[0]?.projected).toBe('1800Z')
+  })
 })
