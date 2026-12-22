@@ -409,15 +409,18 @@ export default function QuickDispatchPage({
 
       // Draft invoice only — never email AP from QD submit. Desk reviews
       // recipients on Approved and sends explicitly.
+      let invoiceDraftFailed = false
       if (sendInvoice && Number(clientPrice) > 0) {
         try {
-          await createInvoiceForTrip(trip.id, {
+          const drafted = await createInvoiceForTrip(trip.id, {
             skipEmail: true,
             to: invoiceToList,
             cc: invoiceCcList,
             poNumber: poFinal,
           })
+          invoiceDraftFailed = !drafted
         } catch (e) {
+          invoiceDraftFailed = true
           console.warn('[quick-dispatch] invoice draft failed', e)
         }
       }
@@ -431,16 +434,28 @@ export default function QuickDispatchPage({
       // Hold on Approved so desk reviews invoice + ETA recipients before send
       // / live tracking. Do not auto-transition to in_progress.
       const { setDeskFlash } = await import('@/lib/deskFlash')
-      setDeskFlash({
-        kind: 'dispatch_complete',
-        tripId: trip.id,
-        po: poFinal,
-        invoicePending: false,
-      })
+      if (invoiceDraftFailed) {
+        setDeskFlash({
+          kind: 'invoice_failed',
+          tripId: trip.id,
+          po: poFinal,
+          message:
+            'Trip is booked, but the QuickBooks invoice draft did not create. Send from Approved to retry.',
+        })
+      } else {
+        setDeskFlash({
+          kind: 'dispatch_complete',
+          tripId: trip.id,
+          po: poFinal,
+          invoicePending: false,
+        })
+      }
 
       nav(
         `/dispatch?drawer=approved&focus=${encodeURIComponent(trip.id)}&notice=dispatch_complete`,
       )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Dispatch failed')
     } finally {
       setBusy(false)
     }

@@ -12,6 +12,7 @@ import {
 } from '@/domain/portalChat'
 import { normalizeTripPassengers, normalizeTripPortalCargoDetails } from '@/domain/tripPassengers'
 import { getClient } from '@/lib/clientStore'
+import { restoredTripClientId } from '@/lib/db/tripClientKey'
 import { canPersist, db, safeQuery } from '@/lib/db/client'
 import { mapEtaNodeRow } from '@/lib/mapEtaNodeRow'
 import {
@@ -122,7 +123,7 @@ function mapTripShellRow(
     typeof meta.client_name === 'string' && meta.client_name.trim()
       ? meta.client_name.trim()
       : null
-  const clientId = r.client_id ? String(r.client_id) : undefined
+  const clientId = restoredTripClientId(r.client_id, meta)
   const fromDir = !metaName && clientId ? getClient(clientId)?.name?.trim() : ''
   return {
     id: String(r.id),

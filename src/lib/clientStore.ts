@@ -456,6 +456,16 @@ export function getClient(id: string): ClientProfile | undefined {
   return aliased ? clients.get(aliased) : undefined
 }
 
+/** One directory row with this exact name, ignoring case. */
+export function findClientByExactName(
+  name: string | null | undefined,
+): ClientProfile | undefined {
+  const needle = name?.trim().toLowerCase()
+  if (!needle) return undefined
+  const hits = snapshot.filter((c) => c.name.trim().toLowerCase() === needle)
+  return hits.length === 1 ? hits[0] : undefined
+}
+
 /** Canonical directory row for mutations (legacy key or UUID alias). */
 function resolveClientRow(clientId: string): ClientProfile | undefined {
   return getClient(clientId)

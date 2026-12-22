@@ -144,7 +144,9 @@ export async function ensureTripRow(trip: TripStoreRow): Promise<boolean> {
   )
   if (existing && typeof existing === 'object' && 'id' in existing) return true
 
-  const clientUuid = await resolveClientUuid(trip.client_id)
+  const clientUuid = await resolveClientUuid(
+    trip.client_id ?? trip.quick?.client_id,
+  )
   const payloadKind =
     [...trip.events].reverse().find((e) => e.kind === 'payload_kind')?.payload
       .payload_kind ?? 'cargo'
@@ -168,6 +170,7 @@ export async function ensureTripRow(trip: TripStoreRow): Promise<boolean> {
         code: trip.code,
         offer_margin_pct: trip.offer_margin_pct ?? null,
         client_name: trip.client_name ?? null,
+        client_key: trip.client_id ?? trip.quick?.client_id ?? null,
         quick: trip.quick ?? null,
         hard_quote: trip.hard_quote ?? null,
         candidates: trip.candidates.slice(0, 8),
@@ -187,16 +190,16 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
   if (!canPersist()) return
   await ensureTripRow(trip)
 
-  const clientUuid = await resolveClientUuid(trip.client_id)
+  const clientUuid = await resolveClientUuid(
+    trip.client_id ?? trip.quick?.client_id,
+  )
   const route = tripRouteEndpoints(trip)
   const portalChat = await mergedPortalChatForPersist(trip)
   // Keep ETA/thread fields in session_meta too — prod may lag migrations
   // that add service_pattern / thread_number columns (0014 / 0016).
-  await safeQuery('trips.shell', () =>
-    db()
-      .from('trips')
-      .update({
-        client_id: clientUuid,
+  // Never write client_id: null — a failed directory lookup used to wipe
+  // the link and leave Approved with no recipients.
+  const shellPatch: Record<string, unknown> = {
         lane_label: trip.lane,
         origin: route.origin,
         destination: route.destination,
@@ -209,6 +212,7 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
           code: trip.code,
           offer_margin_pct: trip.offer_margin_pct ?? null,
           client_name: trip.client_name ?? null,
+          client_key: trip.client_id ?? trip.quick?.client_id ?? null,
           quick: trip.quick ?? null,
           hard_quote: trip.hard_quote ?? null,
           candidates: trip.candidates.slice(0, 8),
@@ -232,8 +236,10 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
           awb_cleared_at: trip.awb_cleared_at ?? null,
           eta_chain: portalSafeEtaChain(trip),
         },
-      })
-      .eq('id', trip.id),
+  }
+  if (clientUuid) shellPatch.client_id = clientUuid
+  await safeQuery('trips.shell', () =>
+    db().from('trips').update(shellPatch).eq('id', trip.id),
   )
   // Best-effort column writes when migrations are applied.
   await safeQuery('trips.shell_extended', () =>
@@ -611,6 +617,7 @@ export async function syncTripTransition(opts: {
           code: trip.code,
           offer_margin_pct: trip.offer_margin_pct ?? null,
           client_name: trip.client_name ?? null,
+          client_key: trip.client_id ?? trip.quick?.client_id ?? null,
           quick: trip.quick ?? null,
           hard_quote: trip.hard_quote ?? null,
           candidates: trip.candidates.slice(0, 8),

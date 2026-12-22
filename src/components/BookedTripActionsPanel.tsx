@@ -16,6 +16,11 @@ import {
   emptyClientEmailSelection,
   type ClientEmailSelection,
 } from '@/components/ClientEmailRecipientsBubble'
+import {
+  bookedInvoiceSelection,
+  bookedTrackerSelection,
+  bookedTripClientKey,
+} from '@/domain/bookedSendRecipients'
 import { DeskPortalSharePanel } from '@/components/DeskPortalSharePanel'
 import { InvoicePoVendorFields } from '@/components/InvoicePoVendorFields'
 import { computeEtaSheetFromBookedTrip } from '@/lib/etaSheet'
@@ -37,6 +42,7 @@ import { tripRefLabel } from '@/domain/invoicePoHint'
 import { resolveTripPoNumber } from '@/domain/tripPo'
 import { tripRouteIcaos } from '@/domain/tripRouteIcaos'
 import {
+  findClientByExactName,
   getClient,
   recordPoUsed,
   recordVendorNumber,
@@ -84,15 +90,40 @@ export function BookedTripActionsPanel({ tripId }: Props) {
     () => (trip ? tripRouteIcaos(trip) : []),
     [trip],
   )
+  const clientKey = trip ? bookedTripClientKey(trip) : undefined
+  const client =
+    (clientKey ? getClient(clientKey) : undefined) ??
+    findClientByExactName(trip?.client_name || trip?.quick?.client_name)
 
   useEffect(() => {
-    setInvoiceSel(defaultInvoiceEmailSelection(trip?.client_id))
-    setEtaSel(
-      defaultTrackerEmailSelection(trip?.client_id, {
-        legIcaos: routeIcaos,
+    const directoryId = client?.id ?? clientKey
+    const invoiceDefaults = defaultInvoiceEmailSelection(directoryId)
+    const trackerDefaults = defaultTrackerEmailSelection(directoryId, {
+      legIcaos: routeIcaos,
+    })
+    setInvoiceSel(
+      bookedInvoiceSelection({
+        directoryTo: invoiceDefaults.to,
+        invoiceEmail: trip?.quick?.invoice_email,
+        ccEmails: trip?.quick?.cc_emails,
+        bcc: invoiceDefaults.bcc,
       }),
     )
-  }, [trip?.client_id, tripId, routeIcaos.join('|')])
+    setEtaSel(
+      bookedTrackerSelection({
+        directoryTo: trackerDefaults.to,
+        etaEmails: trip?.quick?.eta_emails,
+      }),
+    )
+  }, [
+    client?.id,
+    clientKey,
+    trip?.quick?.invoice_email,
+    trip?.quick?.cc_emails,
+    trip?.quick?.eta_emails,
+    tripId,
+    routeIcaos.join('|'),
+  ])
 
   useEffect(() => {
     setConfirmedType((prev) => prev || initialAircraftTypeSelectValue(draftType))
@@ -103,19 +134,17 @@ export function BookedTripActionsPanel({ tripId }: Props) {
   }, [trip?.po_number, trip?.quick?.po, tripId])
 
   useEffect(() => {
-    const client = trip?.client_id ? getClient(trip.client_id) : null
     setVendorDraft(
       trip?.vendor_number?.trim() ||
         client?.profile.vendor_number?.trim() ||
         '',
     )
-  }, [trip?.vendor_number, trip?.client_id, tripId])
+  }, [trip?.vendor_number, client?.id, client?.profile.vendor_number, tripId])
 
-  const client = trip?.client_id ? getClient(trip.client_id) : null
   const poHint = useMemo(
-    () => (trip?.client_id ? clientLastPoHint(trip.client_id) : null),
+    () => (client?.id ? clientLastPoHint(client.id) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- directory snapshot
-    [trip?.client_id, client?.last_po, client?.profile.last_po_trip_ref],
+    [client?.id, client?.last_po, client?.profile.last_po_trip_ref],
   )
   const lastPo = poHint?.lastPo ?? null
   const lastPoTripRef =
@@ -130,7 +159,7 @@ export function BookedTripActionsPanel({ tripId }: Props) {
     setPoDraft((prev) => (prev.trim() ? prev : suggestedPo))
     // Only when the trip / client context changes — not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip?.id, trip?.client_id, suggestedPo])
+  }, [trip?.id, client?.id, suggestedPo])
 
   if (!trip) return null
 
@@ -139,7 +168,7 @@ export function BookedTripActionsPanel({ tripId }: Props) {
   })
   const po = resolveTripPoNumber(trip)
   const thisTripRef = tripRefLabel(trip)
-  const clientId = trip.client_id
+  const clientId = client?.id ?? clientKey
   const tail =
     trip.quick?.tail ||
     trip.offers.find((o) => o.state === 'selected')?.tail ||
@@ -184,6 +213,12 @@ export function BookedTripActionsPanel({ tripId }: Props) {
 
       {err ? <p className="text-xs text-late">{err}</p> : null}
       {msg ? <p className="text-xs text-onplan">{msg}</p> : null}
+
+      {!trip.invoice && (trip.quick?.client_price ?? 0) > 0 ? (
+        <p className="text-xs text-gold">
+          Invoice draft is not on this trip yet. Send retries QuickBooks.
+        </p>
+      ) : null}
 
       {client ? (
         <ClientDirectory
@@ -234,8 +269,8 @@ export function BookedTripActionsPanel({ tripId }: Props) {
               t.po_number = suggestedPo
               if (t.quick) t.quick.po = suggestedPo
             })
-            if (trip.client_id) {
-              recordPoUsed(trip.client_id, suggestedPo, {
+            if (clientId) {
+              recordPoUsed(clientId, suggestedPo, {
                 tripRef: thisTripRef,
               })
             }
@@ -249,7 +284,7 @@ export function BookedTripActionsPanel({ tripId }: Props) {
           label="Confirm aircraft type on invoice"
         />
         <ClientEmailRecipientsBubble
-          clientId={trip.client_id}
+          clientId={clientId}
           value={invoiceSel}
           onChange={setInvoiceSel}
           title="Invoice recipients"
@@ -279,8 +314,8 @@ export function BookedTripActionsPanel({ tripId }: Props) {
               aircraftType: confirmedType.trim(),
             })
               .then((r) => {
-                if (trip.client_id) {
-                  recordPoUsed(trip.client_id, r.poNumber, {
+                if (clientId) {
+                  recordPoUsed(clientId, r.poNumber, {
                     tripRef: thisTripRef,
                   })
                 }
@@ -335,15 +370,15 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         ) : (
           <p className="text-xs text-muted">ETA chain not ready yet.</p>
         )}
-        {trip.client_id ? (
+        {clientId ? (
           <DeskPortalSharePanel
-            clientId={trip.client_id}
+            clientId={clientId}
             tripId={trip.id}
             includeTrackToken
           />
         ) : null}
         <ClientEmailRecipientsBubble
-          clientId={trip.client_id}
+          clientId={clientId}
           value={etaSel}
           onChange={setEtaSel}
           title="ETA / tracker recipients"
@@ -425,8 +460,8 @@ export function BookedTripActionsPanel({ tripId }: Props) {
               bcc: invoiceSel.bcc,
               aircraftType: confirmedType.trim(),
             })
-            if (trip.client_id) {
-              recordPoUsed(trip.client_id, inv.poNumber, {
+            if (clientId) {
+              recordPoUsed(clientId, inv.poNumber, {
                 tripRef: thisTripRef,
               })
             }
