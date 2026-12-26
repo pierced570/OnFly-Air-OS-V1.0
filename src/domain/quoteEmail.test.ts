@@ -65,7 +65,14 @@ describe('quoteEmail', () => {
     expect(html).toContain('vetted Part 135 carrier')
     expect(html).toContain('Estimated timeline')
     expect(html).toContain('KCAK')
-    expect(html).toContain('$12500.00')
+    expect(html).toContain('$12,500.00')
+    // Clients read plain wording, never the internal tax code
+    expect(html).toContain('Federal excise tax (cargo)')
+    expect(html).not.toContain('FET_CARGO')
+    // Same dark shell as the portal — no cream body or white card
+    expect(html).toContain('background:#08080a')
+    expect(html).not.toContain('background:#fff')
+    expect(html).not.toContain('background:#f7f2e3')
     expect(html).toContain('Review — Accept / Deny / Change request')
     expect(html).not.toMatch(/Sonrise|operator_name|vendor cost|target margin/i)
     expect(quoteEmailSubject({

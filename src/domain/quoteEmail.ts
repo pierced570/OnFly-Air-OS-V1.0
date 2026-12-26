@@ -1,8 +1,25 @@
 /**
  * Client-facing estimated quote email — totals + ETA sheet.
  * Pure TS. Never includes operator name, cost, or margin.
+ *
+ * Uses the shared email shell (`emailShell.ts`) — same dark glass look as the
+ * client portal, the hard quote and the ETA sheet.
  */
 
+import { BRAND_PHONE } from '@/domain/brand'
+import {
+  EMAIL_TOKENS as T,
+  emailButton,
+  emailCard,
+  emailDocument,
+  emailEyebrow,
+  emailFooterRow,
+  emailHeaderRow,
+  emailLineItem,
+  emailRow,
+  escapeHtml,
+  formatEmailUsd,
+} from '@/domain/emailShell'
 import type { ChainLeg } from '@/domain/etaChain'
 import { formatStopLocal } from '@/domain/timeFmt'
 
@@ -39,6 +56,26 @@ export type QuoteEmailEtaRow = {
   toIcao: string
 }
 
+const CARRIER_LINE = 'Operated by a vetted Part 135 carrier'
+const REVIEW_CTA = 'Review — Accept / Deny / Change request'
+
+/** Client wording for tax codes — raw codes never reach a client. */
+const CLIENT_TAX_LABELS: Record<string, string> = {
+  FET_CARGO: 'Federal excise tax (cargo)',
+  FET_PAX: 'Federal excise tax (passenger)',
+  SEG_FEE_DOM: 'Domestic segment fees',
+  INTL_HEAD: 'International head tax',
+}
+
+function clientTaxLabel(code: string): string {
+  return CLIENT_TAX_LABELS[code] ?? code.replace(/_/g, ' ')
+}
+
+/** Desk notes can end in an internal remark after a dash — clients get the part before it. */
+function clientTaxNote(note?: string): string | null {
+  return note?.split(' — ')[0]?.trim() || null
+}
+
 /** Format domain ETA chain for client docs (stop-local + Zulu). */
 export function etaRowsFromChain(chain: ChainLeg[]): QuoteEmailEtaRow[] {
   return chain.map((leg) => {
@@ -73,8 +110,8 @@ export function renderQuoteEmailText(input: QuoteEmailInput): string {
       : `Estimated quote · ${input.originLabel} → ${input.destLabel}`
   const lines = [
     `OnFly Air — ${title}`,
-    'Operated by a vetted Part 135 carrier',
-    `Price: $${input.total.toFixed(2)}`,
+    CARRIER_LINE,
+    `Price: ${formatEmailUsd(input.total, 'always')}`,
     'All taxes and fees included',
     '',
     'Estimated timeline:',
@@ -86,129 +123,103 @@ export function renderQuoteEmailText(input: QuoteEmailInput): string {
   if (input.acceptUrl) {
     lines.push('', `Accept / Deny / Change request: ${input.acceptUrl}`)
   }
-  lines.push('', 'Questions? Reply to this email or call dispatch 858-529-7860.')
+  lines.push(
+    '',
+    `Questions? Reply to this email or call 24-hr ops ${BRAND_PHONE}.`,
+  )
   return lines.join('\n')
 }
 
-/** Branded HTML: cream/client family, ETA table, no carrier name. */
+/** Branded HTML — shared dark shell: price, breakdown, timeline, one button. */
 export function renderQuoteEmailHtml(input: QuoteEmailInput): string {
   const rows = etaRowsFromChain(input.chain)
-  const kind =
-    input.kind === 'hard'
-      ? `Logistics Quote Request (${input.originLabel} → ${input.destLabel})`
-      : 'Estimated quote'
-  const taxRows = input.taxLines
-    .filter((t) => t.amount > 0)
-    .map(
-      (t) => `
-      <tr>
-        <td style="padding:6px 0;color:#6b6560;font-size:13px">${escapeHtml(t.code)}${
-          t.note ? ` <span style="color:#9a948a">(${escapeHtml(t.note)})</span>` : ''
-        }</td>
-        <td style="padding:6px 0;text-align:right;font-family:ui-monospace,monospace;font-size:13px">$${t.amount.toFixed(2)}</td>
-      </tr>`,
-    )
-    .join('')
+  const lane = `${input.originLabel} → ${input.destLabel}`
+  const ref = input.refLabel?.trim()
+  const kindLabel =
+    input.kind === 'hard' ? 'Logistics Quote Request' : 'Estimated quote'
 
-  const etaRows = rows
-    .map(
-      (r) => `
-      <tr>
-        <td style="padding:8px 10px;border-bottom:1px solid #e5dfd0;font-weight:600;font-size:13px">${escapeHtml(r.label)}</td>
-        <td style="padding:8px 10px;border-bottom:1px solid #e5dfd0;font-family:ui-monospace,monospace;font-size:12px;color:#6b6560">${escapeHtml(r.fromIcao || '—')} → ${escapeHtml(r.toIcao || '—')}</td>
-        <td style="padding:8px 10px;border-bottom:1px solid #e5dfd0;font-family:ui-monospace,monospace;font-size:12px">${escapeHtml(r.startLocal)}</td>
-        <td style="padding:8px 10px;border-bottom:1px solid #e5dfd0;font-family:ui-monospace,monospace;font-size:12px">${escapeHtml(r.endLocal)} <span style="color:#9a948a">(${escapeHtml(r.endZulu)})</span></td>
-      </tr>`,
-    )
-    .join('')
+  const hero = `${emailEyebrow(ref ? `${kindLabel} · ${ref}` : kindLabel)}
+              <div class="of-po" style="margin-top:8px;font-size:28px;font-weight:600;color:${T.text};line-height:1.15;letter-spacing:-0.03em">${escapeHtml(lane)}</div>
+              <div style="margin-top:8px;font-size:13px;color:${T.sub};line-height:1.45">${CARRIER_LINE}</div>`
 
-  const acceptBlock = input.acceptUrl
-    ? `<p style="margin:20px 0 0 0">
-        <a href="${escapeAttr(input.acceptUrl)}"
-           style="display:inline-block;background:#c9a227;color:#0c0c0e;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:600;font-size:14px">
-          Review — Accept / Deny / Change request
-        </a>
-      </p>
-      <p style="margin:8px 0 0 0;font-size:12px;color:#6b6560">${escapeHtml(input.acceptUrl)}</p>`
+  const breakdown = [
+    emailLineItem({
+      label: 'Air transportation',
+      value: formatEmailUsd(input.airSubtotal, 'always'),
+      first: true,
+    }),
+    ...input.taxLines
+      .filter((t) => t.amount > 0)
+      .map((t) =>
+        emailLineItem({
+          label: clientTaxLabel(t.code),
+          detail: clientTaxNote(t.note),
+          value: formatEmailUsd(t.amount, 'always'),
+        }),
+      ),
+    emailLineItem({
+      label: 'Total',
+      value: formatEmailUsd(input.total, 'always'),
+      strong: true,
+    }),
+  ].join('')
+
+  const priceCard = `${emailEyebrow('Price')}
+                    <div class="of-price" style="margin-top:8px;font-family:${T.mono};font-size:32px;font-weight:600;letter-spacing:-0.02em;line-height:1.1;color:${T.text}">${formatEmailUsd(input.total, 'always')}</div>
+                    <div style="margin-top:6px;font-size:12px;color:${T.muted};line-height:1.4">All taxes and fees included</div>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:14px;border-top:1px solid ${T.line}">
+                      ${breakdown}
+                    </table>`
+
+  const timeline = rows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:12px;border-top:1px solid ${T.line}">
+                      ${rows
+                        .map((r, i) =>
+                          emailLineItem({
+                            label: r.label,
+                            detail: `${r.fromIcao || '—'} → ${r.toIcao || '—'}`,
+                            value: `${r.startLocal} → ${r.endLocal}`,
+                            valueNote: `(${r.endZulu})`,
+                            first: i === 0,
+                          }),
+                        )
+                        .join('')}
+                    </table>`
+    : `<div style="margin-top:10px;font-size:13px;color:${T.muted};line-height:1.45">Timeline will follow once routing is locked.</div>`
+
+  const timelineCard = `${emailEyebrow('Estimated timeline')}
+                    <div style="margin-top:6px;font-size:12px;color:${T.muted};line-height:1.4">Stop-local times · Zulu in parentheses</div>
+                    ${timeline}`
+
+  const acceptUrl = input.acceptUrl?.trim()
+  const acceptRow = acceptUrl
+    ? emailRow(
+        emailCard(
+          `<div style="font-size:16px;font-weight:600;color:${T.text};line-height:1.3">Review your quote</div>
+                    <div style="margin-top:6px;font-size:13px;color:${T.sub};line-height:1.45">Accept, decline, or request a change. No login needed.</div>
+                    <div style="margin-top:14px">${emailButton(acceptUrl, REVIEW_CTA)}</div>
+                    <div style="margin-top:10px;font-size:11px;color:${T.faint};font-family:${T.mono};word-break:break-all;line-height:1.4">${escapeHtml(acceptUrl)}</div>`,
+          { padding: '18px' },
+        ),
+        '0 20px 14px',
+      )
     : ''
 
-  const logoBlock = input.logoUrl?.trim()
-    ? `<img src="${escapeAttr(input.logoUrl.trim())}" alt="OnFly Air" width="220" style="display:block;margin:0 auto;max-width:220px;height:auto;border:0" />`
-    : `<div style="color:#c9a227;letter-spacing:0.14em;font-weight:700;font-size:12px">ONFLY AIR</div>`
+  const finePrint = `<p style="margin:0 2px;font-size:12px;color:${T.muted};line-height:1.5">
+                Times are estimated and may shift. Local times use the stop airport zone; Zulu shown for ops coordination. Questions? Reply or call 24-hr ops ${escapeHtml(BRAND_PHONE)}.
+              </p>`
 
-  return `<!DOCTYPE html>
-<html><body style="margin:0;padding:0;background:#f7f2e3;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0c0c0e">
-  <div style="max-width:640px;margin:0 auto;padding:24px 16px">
-    <div style="background:#fff;border:1px solid #e5dfd0;border-radius:8px;overflow:hidden">
-      <div style="background:#0c0c0e;padding:20px;text-align:center">
-        ${logoBlock}
-      </div>
-      <div style="padding:24px">
-        <h1 style="margin:0 0 6px;font-size:22px">${escapeHtml(kind)}</h1>
-        ${
-          input.kind === 'hard'
-            ? ''
-            : `<p style="margin:0 0 4px;font-size:15px">
-          ${escapeHtml(input.originLabel)} → ${escapeHtml(input.destLabel)}
-        </p>`
-        }
-        <p style="margin:0 0 16px;font-size:13px;color:#6b6560">
-          Operated by a vetted Part 135 carrier
-        </p>
-        <p style="margin:0 0 4px;font-family:ui-monospace,monospace;font-size:28px;font-weight:600">
-          $${input.total.toFixed(2)}
-        </p>
-        <p style="margin:0 0 20px;font-size:12px;color:#6b6560">
-          All taxes and fees included
-        </p>
-        <table style="width:100%;border-collapse:collapse;margin-bottom:8px">
-          <tr>
-            <td style="padding:6px 0;color:#6b6560;font-size:13px">Air transportation</td>
-            <td style="padding:6px 0;text-align:right;font-family:ui-monospace,monospace;font-size:13px">$${input.airSubtotal.toFixed(2)}</td>
-          </tr>
-          ${taxRows}
-          <tr>
-            <td style="padding:10px 0 0;border-top:1px solid #e5dfd0;font-weight:600">Total</td>
-            <td style="padding:10px 0 0;border-top:1px solid #e5dfd0;text-align:right;font-family:ui-monospace,monospace;font-weight:600">$${input.total.toFixed(2)}</td>
-          </tr>
-        </table>
-        <h2 style="margin:28px 0 10px;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#6b6560">
-          Estimated timeline
-        </h2>
-        ${
-          rows.length
-            ? `<table style="width:100%;border-collapse:collapse">
-          <thead>
-            <tr>
-              <th style="text-align:left;padding:6px 10px;border-bottom:1px solid #e5dfd0;font-size:11px;color:#6b6560;text-transform:uppercase">Leg</th>
-              <th style="text-align:left;padding:6px 10px;border-bottom:1px solid #e5dfd0;font-size:11px;color:#6b6560;text-transform:uppercase">Route</th>
-              <th style="text-align:left;padding:6px 10px;border-bottom:1px solid #e5dfd0;font-size:11px;color:#6b6560;text-transform:uppercase">Start (local)</th>
-              <th style="text-align:left;padding:6px 10px;border-bottom:1px solid #e5dfd0;font-size:11px;color:#6b6560;text-transform:uppercase">End (local / Z)</th>
-            </tr>
-          </thead>
-          <tbody>${etaRows}</tbody>
-        </table>`
-            : `<p style="margin:0;font-size:13px;color:#6b6560">Timeline will follow once routing is locked.</p>`
-        }
-        ${acceptBlock}
-        <p style="margin:24px 0 0;font-size:12px;color:#9a948a;line-height:1.5">
-          Times are estimated and may shift. Local times use the stop airport zone; Zulu shown for ops coordination.
-          Questions? Reply or call 24/7 dispatch 858-529-7860.
-        </p>
-      </div>
-    </div>
-  </div>
-</body></html>`
-}
+  const rowsHtml = [
+    emailHeaderRow({ logoUrl: input.logoUrl }),
+    emailRow(hero, '18px 20px 14px'),
+    emailRow(emailCard(priceCard, { accent: true }), '0 20px 12px'),
+    emailRow(emailCard(timelineCard), '0 20px 12px'),
+    acceptRow,
+    emailRow(finePrint, '2px 20px 18px'),
+    emailFooterRow(),
+  ]
+    .filter(Boolean)
+    .join('\n')
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function escapeAttr(s: string): string {
-  return escapeHtml(s).replace(/'/g, '&#39;')
+  return emailDocument({ title: quoteEmailSubject(input), rows: rowsHtml })
 }

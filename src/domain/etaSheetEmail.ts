@@ -6,6 +6,13 @@
  */
 
 import { BRAND_EMAIL, BRAND_PHONE } from '@/domain/brand'
+import {
+  emailDocument,
+  emailFooterRow,
+  emailHeaderRow,
+  escapeAttr,
+  escapeHtml,
+} from '@/domain/emailShell'
 
 export type EtaSheetEmailStop = {
   /** PICKUP / DROP-OFF */
@@ -127,20 +134,13 @@ export function fullLaneLabel(lane: string): string {
 }
 
 export function renderEtaSheetEmailHtml(tpl: EtaSheetEmailTemplate): string {
-  const po = escapeHtml(
-    tpl.poNumber.replace(/^PO\s*#?\s*/i, '').trim() || tpl.poNumber.trim() || '—',
-  )
+  const poRaw =
+    tpl.poNumber.replace(/^PO\s*#?\s*/i, '').trim() || tpl.poNumber.trim() || '—'
+  const po = escapeHtml(poRaw)
   const lane = escapeHtml(tpl.laneShort.trim() || '—')
-  const phone = escapeHtml(tpl.phone?.trim() || BRAND_PHONE)
-  const support = escapeHtml(tpl.supportEmail?.trim() || BRAND_EMAIL)
   const portal = tpl.portalUrl.trim()
   const portalAttr = escapeAttr(portal)
   const portalDisplay = escapeHtml(displayPortalHost(portal))
-  const logo = tpl.logoUrl?.trim()
-  // Dark near-black banner — logo art is cream/gold (light); never put it on white.
-  const logoBlock = logo
-    ? `<img src="${escapeAttr(logo)}" alt="OnFly Air" width="148" style="display:block;max-width:148px;height:auto;border:0;background:transparent" />`
-    : `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:800;letter-spacing:0.14em"><span style="color:#c9a227">ONFLY</span> <span style="color:#f4f2ec">AIR</span></div>`
 
   const aircraft = escapeHtml(tpl.aircraftType.trim() || 'TBD')
   const aircraftBlurb = escapeHtml(
@@ -233,42 +233,9 @@ export function renderEtaSheetEmailHtml(tpl: EtaSheetEmailTemplate): string {
         Open the portal for live stage progress, aircraft position, and tail.
       </td></tr>`
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="dark only" />
-  <meta name="x-apple-disable-message-reformatting" />
-  <title>OnFly ETA sheet · PO #${po}</title>
-  <style type="text/css">
-    /* iOS / Apple Mail — keep layout tight on narrow screens */
-    @media only screen and (max-width: 620px) {
-      .of-pad { padding-left: 14px !important; padding-right: 14px !important; }
-      .of-tail { font-size: 28px !important; letter-spacing: 0.04em !important; }
-      .of-po { font-size: 24px !important; }
-      .of-lane { font-size: 15px !important; }
-    }
-  </style>
-</head>
-<body style="margin:0;padding:0;background:#08080a;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#f4f2ec;-webkit-text-size-adjust:100%">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#08080a">
-    <tr>
-      <td align="center" style="padding:0">
-        <table role="presentation" width="100%" style="max-width:640px">
-          <tr>
-            <td class="of-pad" style="padding:22px 20px 8px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#141416;border:1px solid #2c2c32;border-radius:16px">
-                <tr>
-                  <td style="padding:14px 16px;vertical-align:middle">${logoBlock}</td>
-                  <td style="padding:14px 16px;vertical-align:middle;text-align:right;font-size:12px;color:#8e8e93;line-height:1.4">
-                    24-hr ops<br />
-                    <span style="color:#e3b341;font-weight:600;font-family:ui-monospace,Menlo,Consolas,monospace">${phone}</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
+  // Header, footer and the document wrapper come from the shared email shell
+  // so every client email carries the same frame.
+  const rows = `${emailHeaderRow({ logoUrl: tpl.logoUrl, phone: tpl.phone })}
 
           <tr>
             <td class="of-pad" style="padding:18px 20px 6px">
@@ -359,23 +326,9 @@ export function renderEtaSheetEmailHtml(tpl: EtaSheetEmailTemplate): string {
             </td>
           </tr>
 
-          <tr>
-            <td align="center" class="of-pad" style="padding:4px 20px 28px">
-              <div style="font-size:12px;color:#8e8e93;line-height:1.6">
-                <a href="https://onflyair.com" style="color:#8e8e93;text-decoration:none">onflyair.com</a>
-                <br />
-                <span style="color:#e3b341">${phone}</span>
-                &nbsp;&middot;&nbsp;
-                <a href="mailto:${support}" style="color:#f4f2ec;text-decoration:underline">${support}</a>
-              </div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`
+${emailFooterRow({ phone: tpl.phone, supportEmail: tpl.supportEmail })}`
+
+  return emailDocument({ title: `OnFly ETA sheet · PO #${poRaw}`, rows })
 }
 
 export function renderEtaSheetEmailText(tpl: EtaSheetEmailTemplate): string {
@@ -422,16 +375,4 @@ function displayPortalHost(url: string): string {
   } catch {
     return url.replace(/^https?:\/\//i, '')
   }
-}
-
-function escapeHtml(s: string) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function escapeAttr(s: string) {
-  return escapeHtml(s).replace(/'/g, '&#39;')
 }
