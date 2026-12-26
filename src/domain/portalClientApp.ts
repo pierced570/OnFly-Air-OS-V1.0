@@ -300,6 +300,21 @@ export function portalRequestHelloLabel(
   return name ? `Hello, ${name}` : 'Hello'
 }
 
+/**
+ * Signed-in deep links (`/?panel=book`, `/?panel=quote`) open the matching
+ * glass-portal panel instead of dropping the client on the trips list.
+ * `/book`, `/quote` and `/portal/request` all redirect here once signed in.
+ */
+export function portalInitialPanelFromSearch(
+  search: string | null | undefined,
+): 'request' | 'quote' | null {
+  const qs = search?.startsWith('?') ? search.slice(1) : (search ?? '')
+  const panel = new URLSearchParams(qs).get('panel')
+  if (panel === 'book') return 'request'
+  if (panel === 'quote') return 'quote'
+  return null
+}
+
 export function portalAppTabFromPath(
   pathname: string,
   search?: string,

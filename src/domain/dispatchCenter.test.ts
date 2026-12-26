@@ -4,6 +4,7 @@ import {
   drawerForTripState,
   exclusiveDrawerForTrip,
   findNewlyQuotedOffers,
+  listFinishedTripRows,
   quotedOfferKeys,
   submittedQuoteDeepLink,
 } from './dispatchCenter'
@@ -444,5 +445,25 @@ describe('dispatchCenter', () => {
       status_label: 'unavailable',
       declined_acked: true,
     })
+  })
+
+  it('keeps finished trips reachable — delivered first, then newest', () => {
+    const rows = listFinishedTripRows([
+      { id: 'a', ref: 10, lane: 'ICT → DAL', state: 'closed', client_name: 'Acme Air' },
+      { id: 'b', ref: 12, lane: 'MCI → DEN', state: 'booked', client_name: 'Acme Air' },
+      { id: 'c', ref: 11, code: 'ofa-11', lane: 'OKC → TUL', state: 'delivered', client_name: null },
+      { id: 'd', ref: 14, lane: 'STL → MEM', state: 'invoiced', client_name: 'Beta Jets' },
+      { id: 'e', ref: 13, lane: 'DSM → OMA', state: 'cancelled', client_name: 'Beta Jets' },
+    ])
+    // Active trips stay on the waterfall, not here.
+    expect(rows.map((r) => r.id)).toEqual(['c', 'd', 'e', 'a'])
+    expect(rows[0]).toMatchObject({
+      title: 'Client TBD · OKC → TUL',
+      code: 'OFA-11',
+      needs_invoice: true,
+      state_label: 'Delivered — invoice due',
+      href: '/trips/c',
+    })
+    expect(rows[1]).toMatchObject({ code: 'T-14', needs_invoice: false, state_label: 'Invoiced' })
   })
 })

@@ -1,5 +1,6 @@
 /**
- * Network hub — vertical tabs consolidating operators, radar, FBOs, couriers.
+ * Network hub — vertical tabs consolidating operators, the Part 135
+ * directory, radar, FBOs, couriers.
  * Pure TypeScript. Recommend is retired from the hub for now.
  */
 
@@ -8,6 +9,11 @@ export const NETWORK_HUB_TABS = [
     id: 'operators',
     label: 'Operators',
     blurb: 'Priority by airport · find new',
+  },
+  {
+    id: 'part135',
+    label: 'Part 135 directory',
+    blurb: 'Every certificate by state · fleet & types',
   },
   {
     id: 'radar',

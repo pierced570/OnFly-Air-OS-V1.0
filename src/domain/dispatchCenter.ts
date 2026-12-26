@@ -549,3 +549,58 @@ export function buildDispatchDrawers(input: {
 
   return out
 }
+
+/**
+ * Finished trips — off the active waterfall, but never off the desk.
+ * Delivered trips still need an invoice, and every finished trip keeps a
+ * way back to its record (`/trips/:id`), so nothing dead-ends after delivery.
+ */
+const FINISHED_STATE_LABELS: Partial<Record<TripState, string>> = {
+  delivered: 'Delivered — invoice due',
+  invoiced: 'Invoiced',
+  closed: 'Closed',
+  lost: 'Lost',
+  cancelled: 'Cancelled',
+}
+
+export type FinishedTripRow = {
+  id: string
+  title: string
+  code: string
+  state: TripState
+  state_label: string
+  /** Delivered, not yet invoiced — the one finished state that still needs a tap. */
+  needs_invoice: boolean
+  href: string
+}
+
+export function listFinishedTripRows(
+  trips: Array<{
+    id: string
+    ref: number
+    code?: string | null
+    lane: string
+    state: TripState
+    client_name?: string | null
+  }>,
+): FinishedTripRow[] {
+  return trips
+    .filter((t) => FINISHED_STATE_LABELS[t.state] != null)
+    .sort((a, b) => {
+      const aDue = a.state === 'delivered' ? 0 : 1
+      const bDue = b.state === 'delivered' ? 0 : 1
+      return aDue - bDue || b.ref - a.ref
+    })
+    .map((t) => {
+      const client = (t.client_name ?? '').trim()
+      return {
+        id: t.id,
+        title: client ? `${client} · ${t.lane}` : `Client TBD · ${t.lane}`,
+        code: (t.code ?? '').trim().toUpperCase() || `T-${t.ref}`,
+        state: t.state,
+        state_label: FINISHED_STATE_LABELS[t.state] ?? t.state,
+        needs_invoice: t.state === 'delivered',
+        href: `/trips/${t.id}`,
+      }
+    })
+}

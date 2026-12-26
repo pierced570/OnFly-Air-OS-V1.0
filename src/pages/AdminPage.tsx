@@ -1246,7 +1246,7 @@ function FboWizard() {
       isLast={step === FBO_STEPS.length - 1}
       nextLabel={saved ? 'Saved' : 'Save FBO'}
       aside={
-        <Link to="/fbos" className="mt-4 block text-xs text-gold">
+        <Link to="/network?tab=fbos" className="mt-4 block text-xs text-gold">
           Open FBO directory →
         </Link>
       }

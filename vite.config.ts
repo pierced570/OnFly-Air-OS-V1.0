@@ -37,5 +37,11 @@ export default defineConfig({
       VITE_COMMS_ADAPTER: 'mock',
       VITE_QB_ADAPTER: 'mock',
     },
+    // Stores fire best-effort Supabase writes through lazy `import()`s, which
+    // can still be resolving when a test file finishes. That race is not a
+    // test failure — ignore only it; any other unhandled error still fails.
+    onUnhandledError(error) {
+      if (error.name === 'EnvironmentTeardownError') return false
+    },
   },
 })

@@ -280,7 +280,7 @@ export default function QuotePreviewPage() {
                 className="text-gold underline"
                 onClick={() => {
                   const id = sessionStorage.getItem('onfly_last_trip_id')
-                  if (id) nav(`/trips/${id}/offers`)
+                  if (id) nav(`/dispatch?drawer=offers&focus=${id}`)
                 }}
               >
                 Open offers →

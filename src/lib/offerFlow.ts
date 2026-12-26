@@ -937,7 +937,7 @@ export async function selectOffersAndHardQuote(
       await comms.send({
         channel: 'sms',
         to: cell,
-        body: `OnFly ${smsTitle}\n\n${optionLines}\n\nAccept: ${acceptPath}`,
+        body: `OnFly ${smsTitle}\n\n${optionLines}\n\nAccept: ${acceptUrl}`,
       })
     }
 

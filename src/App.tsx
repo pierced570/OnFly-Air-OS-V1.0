@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { DispatchShell } from '@/components/DispatchShell'
 import { StaffGate } from '@/components/StaffGate'
 
-const ChatPage = lazy(() => import('@/pages/ChatPage'))
 const NetworkHubPage = lazy(() => import('@/pages/NetworkHubPage'))
 const TripPage = lazy(() => import('@/pages/TripPage'))
 const AdminPage = lazy(() => import('@/pages/AdminPage'))
@@ -76,7 +75,7 @@ function isPublic(pathname: string) {
     pathname.startsWith('/join/') ||
     pathname === '/vendor' ||
     pathname.startsWith('/vendor/') ||
-    pathname.startsWith('/dev/')
+    (import.meta.env.DEV && pathname.startsWith('/dev/'))
   )
 }
 
@@ -120,8 +119,15 @@ export function App() {
         <Route path="/desk" element={<DeskParsePage />} />
         {/* Legacy Board → Dispatch center */}
         <Route path="/board" element={<Navigate to="/dispatch" replace />} />
-        <Route path="/chat" element={<ChatPage />} />
-        <Route path="/chat/:tripId" element={<ChatPage />} />
+        {/* Trip contacts lives inside Dispatch — old /chat links land there. */}
+        <Route
+          path="/chat"
+          element={<Navigate to="/dispatch?tool=chat" replace />}
+        />
+        <Route
+          path="/chat/:tripId"
+          element={<Navigate to="/dispatch?tool=chat" replace />}
+        />
         <Route path="/trips/new" element={<NewTripPage />} />
         <Route
           path="/quick-dispatch"
@@ -198,9 +204,12 @@ export function App() {
         <Route path="/onboard" element={<OnboardPage />} />
         <Route path="/join/:token" element={<OperatorPacketPage />} />
         <Route path="/vendor" element={<VendorPacketPage />} />
-        {/* Isolated glass redesign previews (docs 02+) — not portal UX */}
-        <Route path="/dev/map-backdrop" element={<MapBackdropDemoPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Isolated glass redesign previews (docs 02+) — local dev only */}
+        {import.meta.env.DEV ? (
+          <Route path="/dev/map-backdrop" element={<MapBackdropDemoPage />} />
+        ) : null}
+        {/* Unknown staff URL → back to the desk, never the client portal. */}
+        <Route path="*" element={<Navigate to="/dispatch" replace />} />
       </Routes>
     </Suspense>
   )

@@ -6,6 +6,7 @@ import {
   partitionPortalAppTrips,
   portalAppStateLabel,
   portalAppTabFromPath,
+  portalInitialPanelFromSearch,
   portalAppTabPath,
   portalRequestHelloLabel,
 } from './portalClientApp'
@@ -92,6 +93,11 @@ describe('portalClientApp', () => {
     expect(portalAppTabFromPath('/', '?panel=book')).toBe('book')
     expect(portalAppTabFromPath('/', '?history=1')).toBe('history')
     expect(portalAppTabFromPath('/portal/login')).toBeNull()
+    // Signed-in deep links open the matching glass panel.
+    expect(portalInitialPanelFromSearch('?panel=book')).toBe('request')
+    expect(portalInitialPanelFromSearch('panel=quote')).toBe('quote')
+    expect(portalInitialPanelFromSearch('?history=1')).toBeNull()
+    expect(portalInitialPanelFromSearch(null)).toBeNull()
     expect(portalAppStateLabel('in_progress')).toBe('Live')
     expect(portalAppStateLabel('quoted_hard')).toBe('Quote')
     expect(portalRequestHelloLabel('PSA Airlines')).toBe('Hello, PSA Airlines')

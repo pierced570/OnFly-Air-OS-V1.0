@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   PortalDesktopApp,
   usePortalDesktopMedia,
@@ -33,6 +34,7 @@ import {
 } from '@/domain/portalTracking'
 import {
   buildPortalOpenRequestCards,
+  portalInitialPanelFromSearch,
   portalRequestHelloLabel,
 } from '@/domain/portalClientApp'
 
@@ -87,6 +89,8 @@ export default function PortalHomePage() {
   const [remoteTrips, setRemoteTrips] = useState<PortalTripCard[]>([])
   const [nowLabel, setNowLabel] = useState(() => clockLabel())
   const isDesktop = usePortalDesktopMedia()
+  // `/?panel=book|quote` (from /book, /quote, /portal/request) opens that panel.
+  const initialPanel = portalInitialPanelFromSearch(useLocation().search)
 
   useEffect(() => {
     const id = window.setInterval(() => setNowLabel(clockLabel()), 30_000)
@@ -274,6 +278,7 @@ export default function PortalHomePage() {
         <PortalDesktopApp
           email={session.email}
           client={client}
+          initialPanel={initialPanel}
           shipments={shipmentRows}
           pending={pendingRows}
           onSignOut={signOut}
@@ -285,6 +290,7 @@ export default function PortalHomePage() {
       <PortalPhoneApp
         email={session.email}
         client={client}
+        initialPanel={initialPanel}
         shipments={shipmentRows}
         pending={pendingRows}
         onSignOut={signOut}

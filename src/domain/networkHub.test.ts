@@ -5,6 +5,7 @@ describe('networkHub', () => {
   it('lists hub tabs without Recommend; Add operator last', () => {
     expect(NETWORK_HUB_TABS.map((t) => t.id)).toEqual([
       'operators',
+      'part135',
       'radar',
       'fbos',
       'couriers',
@@ -18,6 +19,7 @@ describe('networkHub', () => {
     expect(parseNetworkHubTab('matrix')).toBe('operators')
     expect(parseNetworkHubTab('recommend')).toBe('operators')
     expect(parseNetworkHubTab('invite')).toBe('invite')
+    expect(parseNetworkHubTab('part135')).toBe('part135')
     expect(parseNetworkHubTab('nope')).toBe('operators')
     expect(parseNetworkHubTab(null)).toBe('operators')
   })

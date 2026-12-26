@@ -10,6 +10,7 @@ import {
 } from '@/lib/tripStore'
 import { clientRuleChips } from '@/lib/clientStore'
 import { canTransition } from '@/domain/stateMachine'
+import { exclusiveDrawerForTrip } from '@/domain/dispatchCenter'
 import { PipelineStrip } from '@/components/PipelineStrip'
 import { EtaSheetPanel } from '@/components/EtaSheetPanel'
 import { ParticipantsPanel } from '@/components/ParticipantsPanel'
@@ -68,6 +69,9 @@ export default function TripPage() {
   }
 
   const q = trip.quick
+  // Active trips link straight to their stage on Dispatch (offers, quotes,
+  // approved, tracking) — the trip record is never a dead end.
+  const deskStage = exclusiveDrawerForTrip(trip)
   const margin = q != null ? q.client_price - q.vendor_cost : null
   const nextStates = (
     ['in_progress', 'delivered', 'invoiced', 'closed', 'cancelled', 'lost'] as const
@@ -371,11 +375,14 @@ export default function TripPage() {
         <Link to="/dispatch" className="text-gold hover:text-gold-lt">
           ← Dispatch center
         </Link>
-        {!q && trip.offers.length > 0 && (
-          <Link to={`/trips/${trip.id}/offers`} className="text-gold hover:text-gold-lt">
-            Offers →
+        {deskStage ? (
+          <Link
+            to={`/dispatch?drawer=${deskStage}&focus=${trip.id}`}
+            className="text-gold hover:text-gold-lt"
+          >
+            Work this trip on Dispatch →
           </Link>
-        )}
+        ) : null}
         <Link to="/dispatch?tool=quick" className="text-muted hover:text-cream">
           Quick Dispatch another
         </Link>

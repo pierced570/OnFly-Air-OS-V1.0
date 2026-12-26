@@ -28,6 +28,7 @@ import {
   submittedQuoteDeepLink,
   type DispatchCard,
   type DispatchDrawerId,
+  listFinishedTripRows,
 } from '@/domain/dispatchCenter'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
 import { absoluteAppUrl } from '@/lib/appUrl'
@@ -121,6 +122,7 @@ function WaterfallCardHeader({
   deletable,
   onDelete,
   titleHref,
+  recordHref,
 }: {
   title: string
   code?: string | null
@@ -131,6 +133,8 @@ function WaterfallCardHeader({
   onDelete?: () => void
   /** When set, title links through (request cards). */
   titleHref?: string
+  /** Trip record (`/trips/:id`) — legs, checkpoints, documents, invoice. */
+  recordHref?: string
 }) {
   const titleEl = (
     <span className="text-base font-semibold text-cream">{title}</span>
@@ -170,17 +174,28 @@ function WaterfallCardHeader({
           </div>
         ) : null}
       </div>
-      {deletable && onDelete ? (
-        <button
-          type="button"
-          aria-label={`Delete ${title}`}
-          title="Delete"
-          onClick={onDelete}
-          className="tap shrink-0 text-xs text-muted hover:text-late"
-        >
-          Delete
-        </button>
-      ) : null}
+      <div className="flex shrink-0 items-center gap-3">
+        {recordHref ? (
+          <Link
+            to={recordHref}
+            className="tap text-xs text-muted hover:text-gold"
+            title="Open the full trip record"
+          >
+            Trip record →
+          </Link>
+        ) : null}
+        {deletable && onDelete ? (
+          <button
+            type="button"
+            aria-label={`Delete ${title}`}
+            title="Delete"
+            onClick={onDelete}
+            className="tap text-xs text-muted hover:text-late"
+          >
+            Delete
+          </button>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -223,6 +238,7 @@ function CardList({
               deletable={c.deletable}
               onDelete={() => onDeleteCard(c)}
               titleHref={stayOnCard ? undefined : c.href}
+              recordHref={tripId ? `/trips/${tripId}` : undefined}
             />
             {showBookedActions && c.booking ? (
               <dl className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
@@ -538,6 +554,7 @@ function OfferTripList({
               chips={c.chips}
               deletable={c.deletable}
               onDelete={() => onDeleteCard(c)}
+              recordHref={c.trip_id ? `/trips/${c.trip_id}` : undefined}
             />
             {c.recipients &&
             c.recipients.length > 0 &&
@@ -850,6 +867,9 @@ function OfferTripList({
 }
 
 const DRAWER_IDS = new Set<string>(DISPATCH_DRAWERS.map((d) => d.id))
+/** First page of the Active list / Completed list — the rest is one tap away. */
+const ACTIVE_PAGE = 40
+const FINISHED_PAGE = 15
 
 export default function DispatchCenterPage() {
   const nav = useNavigate()
@@ -872,11 +892,25 @@ export default function DispatchCenterPage() {
         ? (drawerParam as DispatchDrawerId)
         : 'requests',
   )
-  const [tool, setTool] = useState<ToolId | null>(() =>
+  // The open tool lives in the URL (?tool=quick) — Back closes it, links work.
+  const tool: ToolId | null =
     toolParam === 'quick' || toolParam === 'chat' || toolParam === 'newtrip'
       ? toolParam
-      : null,
-  )
+      : null
+  const openTool = (id: ToolId) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('tool', id)
+    setSearchParams(next)
+  }
+  const closeTool = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('tool')
+    setSearchParams(next)
+  }
+  const [showAllActive, setShowAllActive] = useState(false)
+  const [showAllFinished, setShowAllFinished] = useState(false)
+  /** null = follow the default (open while something still needs an invoice). */
+  const [finishedOpen, setFinishedOpen] = useState<boolean | null>(null)
   const [pushError, setPushError] = useState<string | null>(null)
   const [approvingId, setApprovingId] = useState<string | null>(null)
   const [approveError, setApproveError] = useState<string | null>(null)
@@ -919,23 +953,14 @@ export default function DispatchCenterPage() {
   // Scratchpad / parse use the same routes as pre-login: /scratch and /desk
   useEffect(() => {
     if (toolParam === 'scratchpad') {
-      nav('/', { replace: true })
+      nav('/scratch', { replace: true })
       return
     }
     if (toolParam === 'parse') {
       nav('/desk', { replace: true })
       return
     }
-    if (
-      toolParam === 'quick' ||
-      toolParam === 'chat' ||
-      toolParam === 'newtrip'
-    ) {
-      setTool(toolParam)
-      return
-    }
     if (!drawerParam || !DRAWER_IDS.has(drawerParam)) return
-    setTool(null)
     setOpenDrawer(drawerParam as DispatchDrawerId)
   }, [drawerParam, toolParam, nav])
 
@@ -1103,6 +1128,29 @@ export default function DispatchCenterPage() {
     [requests, trips, clients],
   )
 
+  // Delivered / invoiced / closed / lost / cancelled — off the waterfall, still reachable.
+  const finished = useMemo(
+    () =>
+      listFinishedTripRows(
+        trips.map((t) => ({
+          id: t.id,
+          ref: t.ref,
+          code: t.code,
+          lane: t.lane,
+          state: t.state,
+          client_name:
+            resolveTripClientName(
+              t,
+              t.client_id ? getClient(t.client_id)?.name?.trim() || '' : '',
+            ) || null,
+        })),
+      ),
+    // `clients` re-runs the name lookup when the directory hydrates.
+    [trips, clients],
+  )
+  const invoiceDue = finished.filter((r) => r.needs_invoice).length
+  const isFinishedOpen = finishedOpen ?? invoiceDue > 0
+
   const attention = useMemo(() => {
     const order: DispatchDrawerId[] = [
       'requests',
@@ -1167,7 +1215,7 @@ export default function DispatchCenterPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setTool(null)}
+            onClick={closeTool}
             className="inline-flex min-h-11 items-center text-sm text-gold hover:text-gold-lt"
           >
             ← Back to Dispatch center
@@ -1206,7 +1254,7 @@ export default function DispatchCenterPage() {
       <div className="grid gap-3 sm:grid-cols-2">
         <button
           type="button"
-          onClick={() => setTool('quick')}
+          onClick={() => openTool('quick')}
           className="rounded-2xl border border-gold/50 bg-gold/10 px-5 py-5 text-left transition hover:border-gold hover:bg-gold/15"
         >
           <div className="text-lg font-semibold text-gold">Quick Dispatch</div>
@@ -1216,7 +1264,7 @@ export default function DispatchCenterPage() {
         </button>
         <button
           type="button"
-          onClick={() => setTool('newtrip')}
+          onClick={() => openTool('newtrip')}
           className="rounded-2xl border border-border bg-surface px-5 py-5 text-left transition hover:border-gold/40"
         >
           <div className="text-lg font-semibold text-cream">Quote a trip</div>
@@ -1243,7 +1291,7 @@ export default function DispatchCenterPage() {
         </button>
         <button
           type="button"
-          onClick={() => setTool('chat')}
+          onClick={() => openTool('chat')}
           className="rounded-lg border border-border px-3 py-2 text-muted hover:text-cream"
         >
           Trip contacts
@@ -1371,7 +1419,10 @@ export default function DispatchCenterPage() {
           </p>
         ) : (
           <ul className="space-y-2">
-            {attention.slice(0, 40).map(({ stage, label, card }) => (
+            {(showAllActive
+              ? attention
+              : attention.slice(0, ACTIVE_PAGE)
+            ).map(({ stage, label, card }) => (
               <li key={`${stage}-${card.id}`}>
                 <button
                   type="button"
@@ -1405,6 +1456,17 @@ export default function DispatchCenterPage() {
             ))}
           </ul>
         )}
+        {attention.length > ACTIVE_PAGE ? (
+          <button
+            type="button"
+            className="text-xs text-gold hover:text-gold-lt"
+            onClick={() => setShowAllActive((v) => !v)}
+          >
+            {showAllActive
+              ? `Show first ${ACTIVE_PAGE}`
+              : `Show all ${attention.length} open`}
+          </button>
+        ) : null}
       </section>
 
       {focusedStage ? (
@@ -1463,6 +1525,73 @@ export default function DispatchCenterPage() {
               showTrackingActions={focusedStage === 'tracking'}
             />
           )}
+        </section>
+      ) : null}
+
+      {finished.length > 0 ? (
+        <section className="rounded-xl border border-border/70 bg-surface px-3.5 py-3">
+          <button
+            type="button"
+            aria-expanded={isFinishedOpen}
+            onClick={() => setFinishedOpen(!isFinishedOpen)}
+            className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 text-left text-sm font-semibold text-cream"
+          >
+            <span>
+              <span className="mr-2 text-muted">
+                {isFinishedOpen ? '▾' : '▸'}
+              </span>
+              Completed &amp; closed
+            </span>
+            <span className="avionic text-xs font-normal text-muted">
+              {invoiceDue > 0 ? (
+                <span className="mr-2 text-gold">{invoiceDue} to invoice</span>
+              ) : null}
+              {finished.length} {finished.length === 1 ? 'trip' : 'trips'}
+            </span>
+          </button>
+          {isFinishedOpen ? (
+            <>
+              <ul className="mt-2 space-y-1.5">
+                {(showAllFinished
+                  ? finished
+                  : finished.slice(0, FINISHED_PAGE)
+                ).map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      to={r.href}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-surface-2 px-3 py-2.5 hover:border-gold/40"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-cream">
+                          {r.title}
+                        </span>
+                        <span
+                          className={[
+                            'block text-xs',
+                            r.needs_invoice ? 'text-gold' : 'text-muted',
+                          ].join(' ')}
+                        >
+                          {r.code} · {r.state_label}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-gold">→</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {finished.length > FINISHED_PAGE ? (
+                <button
+                  type="button"
+                  className="mt-2 text-xs text-gold hover:text-gold-lt"
+                  onClick={() => setShowAllFinished((v) => !v)}
+                >
+                  {showAllFinished
+                    ? `Show latest ${FINISHED_PAGE}`
+                    : `Show all ${finished.length}`}
+                </button>
+              ) : null}
+            </>
+          ) : null}
         </section>
       ) : null}
     </div>

@@ -302,6 +302,8 @@ export function PortalPhoneApp(props: {
   onSwitchCompany: () => void
   /** Magic-link / share URL opens this trip already selected. */
   initialTripId?: string | null
+  /** Deep link (`/?panel=book|quote`) opens this panel first. */
+  initialPanel?: PortalDesktopPanel | null
   liveAdsb?: AdsbPosition | null
   liveAdsbTripId?: string | null
   sessionActionLabel?: string
@@ -309,16 +311,18 @@ export function PortalPhoneApp(props: {
 }) {
   const clocks = usePortalClocks()
   const keyboardInset = useKeyboardInset()
-  const [panel, setPanel] = useState<PortalDesktopPanel>('trips')
+  const firstPanel: PortalDesktopPanel = props.initialPanel ?? 'trips'
+  const firstSnap = defaultSnapFor(firstPanel, false)
+  const [panel, setPanel] = useState<PortalDesktopPanel>(firstPanel)
   const [prevPanel, setPrevPanel] = useState<PortalDesktopPanel>('trips')
   const [tab, setTab] = useState<PortalDesktopBucket>('live')
   const [sel, setSel] = useState<string | null>(null)
   const [detail, setDetail] = useState(false)
-  const [snap, setSnap] = useState<Snap>('half')
+  const [snap, setSnap] = useState<Snap>(firstSnap)
   const [sheetTop, setSheetTop] = useState(() =>
     typeof window !== 'undefined'
-      ? snapTopPx('half', window.innerHeight)
-      : SNAP_TOP.half,
+      ? snapTopPx(firstSnap, window.innerHeight)
+      : SNAP_TOP[firstSnap],
   )
   const [dragging, setDragging] = useState(false)
   const [qa, setQa] = useState<QuotePick | null>(null)
@@ -1625,7 +1629,7 @@ export function PortalPhoneApp(props: {
                   </button>
                   <div className="m-fine">
                     <span>Hard quote in 10–15 min</span>
-                    <Link to="/portal/request">Full booking form →</Link>
+                    <Link to="/portal/request?mode=book&full=1">Full booking form →</Link>
                   </div>
                 </div>
               </>

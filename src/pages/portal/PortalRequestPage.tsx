@@ -76,6 +76,36 @@ function draftFromRecord(row: TripRequestRecord): TripRequestDraft {
 }
 
 export default function PortalRequestPage() {
+  const { signedIn, loading: authLoading } = usePortalSession()
+  const [searchParams] = useSearchParams()
+  const entryMode: 'quote' | 'book' =
+    searchParams.get('mode') === 'book' ? 'book' : 'quote'
+  const restoreId = searchParams.get('requestId')?.trim() || null
+  const fromFastQuote = searchParams.get('from') === 'fast-quote'
+  // "Full booking form →" inside the glass portal asks for this page on purpose.
+  const wantsFullForm = searchParams.get('full') === '1'
+
+  // Signed-in clients stay inside the glass portal (Request / Quote tabs).
+  // The redirect lives in this wrapper so the form below never renders
+  // with a different number of hooks between passes.
+  if (
+    !authLoading &&
+    signedIn &&
+    !restoreId &&
+    !fromFastQuote &&
+    !wantsFullForm
+  ) {
+    return (
+      <Navigate
+        to={entryMode === 'book' ? '/?panel=book' : '/?panel=quote'}
+        replace
+      />
+    )
+  }
+  return <PortalRequestForm />
+}
+
+function PortalRequestForm() {
   const { signedIn, setSession, session, loading: authLoading } =
     usePortalSession()
   const [searchParams] = useSearchParams()
@@ -86,15 +116,6 @@ export default function PortalRequestPage() {
   const isNarrow = useMediaQuery('(max-width: 960px)')
   const bookSheet = entryMode === 'book' && isNarrow
 
-  // Signed-in clients stay inside the glass portal (Request / Quote tabs).
-  if (!authLoading && signedIn && !restoreId && !fromFastQuote) {
-    return (
-      <Navigate
-        to={entryMode === 'book' ? '/?panel=book' : '/?panel=quote'}
-        replace
-      />
-    )
-  }
   const [done, setDone] = useState<TripRequestRecord | null>(null)
   const [intent, setIntent] = useState<PortalSubmitIntent | null>(null)
   const [softPackage, setSoftPackage] =

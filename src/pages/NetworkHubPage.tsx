@@ -1,5 +1,5 @@
 /**
- * Network hub — vertical tabs for operators, radar, FBOs, couriers.
+ * Network hub — vertical tabs for operators, Part 135 directory, radar, FBOs, couriers.
  */
 
 import { Suspense, lazy, useEffect } from 'react'
@@ -15,6 +15,12 @@ import { OperatorsSimplePanel } from '@/pages/network/OperatorsSimplePanel'
 
 const RadarPage = lazy(() => import('@/pages/RadarPage'))
 const FbosPage = lazy(() => import('@/pages/FbosPage'))
+// Lazy: the Part 135 pack is a ~2 MB JSON — only load it when the tab opens.
+const StateFleetBrowser = lazy(() =>
+  import('@/pages/network/StateFleetBrowser').then((m) => ({
+    default: m.StateFleetBrowser,
+  })),
+)
 
 function TabBody({ tab }: { tab: NetworkHubTabId }) {
   switch (tab) {
@@ -22,6 +28,8 @@ function TabBody({ tab }: { tab: NetworkHubTabId }) {
       return <OperatorInvitePanel />
     case 'operators':
       return <OperatorsSimplePanel />
+    case 'part135':
+      return <StateFleetBrowser />
     case 'radar':
       return <RadarPage embedded />
     case 'fbos':
@@ -60,7 +68,7 @@ export default function NetworkHubPage() {
             Network
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Priority ops, FlightList, radar, FBOs
+            Priority ops, Part 135 directory, radar, FBOs
           </p>
         </div>
         <nav

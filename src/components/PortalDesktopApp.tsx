@@ -271,13 +271,17 @@ export function PortalDesktopApp(props: {
   onSwitchCompany: () => void
   /** Magic-link / share URL opens this trip already selected. */
   initialTripId?: string | null
+  /** Deep link (`/?panel=book|quote`) opens this panel first. */
+  initialPanel?: PortalDesktopPanel | null
   liveAdsb?: AdsbPosition | null
   liveAdsbTripId?: string | null
   sessionActionLabel?: string
   companyLabel?: string | null
 }) {
   const clocks = usePortalClocks()
-  const [panel, setPanel] = useState<PortalDesktopPanel>('trips')
+  const [panel, setPanel] = useState<PortalDesktopPanel>(
+    props.initialPanel ?? 'trips',
+  )
   const [tab, setTab] = useState<PortalDesktopBucket>('live')
   const [sel, setSel] = useState<string | null>(null)
   const [qa, setQa] = useState<QuotePick | null>(null)
@@ -1763,7 +1767,7 @@ function RequestPanel(props: {
         >
           <span>Hard quote in 10–15 min · dispatch calls first</span>
           <Link
-            to="/portal/request?mode=book"
+            to="/portal/request?mode=book&full=1"
             className="ofa-link"
             style={{ fontSize: 12, textDecoration: 'none', whiteSpace: 'nowrap' }}
           >

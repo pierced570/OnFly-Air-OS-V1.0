@@ -1,5 +1,5 @@
 /**
- * Network → Operators → View by state
+ * Network → Part 135 directory (`/network?tab=part135`)
  * Part 135 State Fleet Browser — match OnFly_Part135_Fleet_Review.html.
  */
 
@@ -551,7 +551,7 @@ export function StateFleetBrowser() {
     <div className="flex flex-col gap-6">
       <header className="space-y-3">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C9A227]">
-          Network · Operators
+          Network · Part 135 directory
         </p>
         <h1 className="text-2xl font-semibold tracking-tight text-[#F7F2E3] sm:text-3xl">
           Part 135 state fleet
