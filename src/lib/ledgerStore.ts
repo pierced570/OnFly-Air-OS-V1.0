@@ -33,7 +33,6 @@ import {
   mergeInbox,
   normalizePo,
   parsedFieldCount,
-  readInvoiceText,
   resolveLedgerSettings,
   runSyncCheck,
   DEFAULT_LEDGER_SETTINGS,
@@ -73,7 +72,7 @@ import {
   type BooksRange,
   type PostPlanEcho,
 } from '@/lib/ledgerBooks'
-import { readInvoiceFile } from '@/lib/ledgerInvoiceReader'
+import { readEmailedInvoice, readInvoiceFile } from '@/lib/ledgerInvoiceReader'
 import { getSession } from '@/lib/staffStore'
 import { createSignedUrl, OPERATOR_DOCS_BUCKET, sanitizeFileName } from '@/lib/storage'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
@@ -518,15 +517,15 @@ function withKnownOperator(parsed: ParsedOperatorInvoice, text: string): ParsedO
 }
 
 /** Fill in the fields of a forwarded email that arrived with none read yet. */
-function withFieldsFromEmail(item: InboxItem): InboxItem {
+async function withFieldsFromEmail(item: InboxItem): Promise<InboxItem> {
   if (item.source !== 'email' || parsedFieldCount(item.parsed) > 0) return item
-  const body = item.email_text ?? ''
-  const read = readInvoiceText(body, {
-    file_name: item.file_name,
-    email_subject: item.email_subject,
-    email_from: item.email_from,
+  const read = await readEmailedInvoice(item, async () => {
+    if (!item.storage_bucket || !item.storage_path) return null
+    const url = await createSignedUrl(item.storage_bucket, item.storage_path, 120)
+    const res = url ? await fetch(url) : null
+    return res?.ok ? await res.blob() : null
   })
-  const parsed = withKnownOperator(read, [item.email_from, item.email_subject, body].join('\n'))
+  const parsed = withKnownOperator(read.parsed, read.text)
   return parsedFieldCount(parsed) > 0 ? { ...item, parsed } : item
 }
 
@@ -616,7 +615,7 @@ async function autoProcessInbox(): Promise<string[]> {
   for (const queued of state.inbox) {
     if (queued.status !== 'new' || autoProcessed.has(queued.id)) continue
     autoProcessed.add(queued.id)
-    const item = withFieldsFromEmail(queued)
+    const item = await withFieldsFromEmail(queued)
     if (item !== queued) {
       const saved = await persist('Could not save the fields', () => saveInboxItem(item))
       if (!saved.ok) continue

@@ -107,3 +107,49 @@ export async function readInvoiceFile(file: File): Promise<InvoiceRead> {
     return { parsed: { ...EMPTY_PARSED_INVOICE }, how: 'none', text }
   }
 }
+
+/** What a forwarded email carries besides its attachment. */
+export type EmailedInvoice = {
+  parsed: ParsedOperatorInvoice
+  file_name: string | null
+  mime_type: string | null
+  email_from: string | null
+  email_subject: string | null
+  email_text: string | null
+}
+
+/**
+ * Read a forwarded email: first its attached file (most operator invoices
+ * are a PDF), then the subject, the body and the file name for anything the
+ * file did not say. `loadFile` fetches the attachment, or gives null when
+ * there is none. Never throws.
+ */
+export async function readEmailedInvoice(
+  item: EmailedInvoice,
+  loadFile: () => Promise<Blob | null>,
+): Promise<{ parsed: ParsedOperatorInvoice; text: string }> {
+  let parsed = { ...item.parsed }
+  let fileBody = ''
+  try {
+    const blob = await loadFile()
+    if (blob) {
+      const read = await readInvoiceFile(
+        new File([blob], item.file_name ?? 'invoice', { type: item.mime_type ?? blob.type }),
+      )
+      parsed = fillParsedBlanks(parsed, read.parsed)
+      fileBody = read.text
+    }
+  } catch (e) {
+    console.warn('[ledger] could not read the emailed file', e)
+  }
+  const body = item.email_text ?? ''
+  parsed = fillParsedBlanks(
+    parsed,
+    readInvoiceText(body, {
+      file_name: item.file_name,
+      email_subject: item.email_subject,
+      email_from: item.email_from,
+    }),
+  )
+  return { parsed, text: [item.email_from, item.email_subject, body, fileBody].join('\n') }
+}

@@ -90,10 +90,13 @@ function findPo(text: string): string | null {
 }
 
 function findInvoiceNumber(text: string): string | null {
+  // "Invoice 1001", "Invoice Number: A-1001", "Inv. No. 55", "inv#55", and
+  // the file-name form "invoice-1001". The word must end where it seems to:
+  // "inv" inside "invoice" is not a label.
   const re =
-    /\b(?:invoice|inv)(?:[ \t]*(?:number|num|no)\b)?[ \t:#.]*((?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{0,20})/gi
+    /\b(?:(?:invoice|inv)(?![A-Za-z])(?:\.?[ \t]*(?:number|num|no)\b)?[ \t:#.]*((?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{0,20})|invoice[-_]+(\d[A-Za-z0-9-]{0,20}))/gi
   for (const m of text.matchAll(re)) {
-    const candidate = m[1]!
+    const candidate = (m[1] ?? m[2])!
     // "Invoice 6/12/2030" — a date, not a number.
     const after = text.slice(m.index + m[0].length)
     if (/^\d{1,2}$/.test(candidate) && /^[/.]\d/.test(after)) continue

@@ -111,3 +111,34 @@ describe('recognising a known operator', () => {
     expect(findKnownParty('Bluebirds are nice', known)).toBeNull()
   })
 })
+
+describe('reading the invoice number', () => {
+  const number = (body: string, file_name?: string) =>
+    readInvoiceText(body, { file_name }).invoice_number
+
+  it('never takes part of the word "invoice" as the number', () => {
+    // The file name is read first; the labelled number in the body is the same one.
+    expect(number('Invoice Number: 1001', 'invoice-1001.txt')).toBe('1001')
+    expect(number('Invoice Number: 1001', 'invoices-march.pdf')).toBe('1001')
+    expect(number('', 'invoice-final.pdf')).toBeNull()
+  })
+
+  it('reads the usual ways an invoice number is written', () => {
+    expect(number('Invoice 1001')).toBe('1001')
+    expect(number('Invoice #A-1001')).toBe('A-1001')
+    expect(number('Invoice No: INV-0077')).toBe('INV-0077')
+    expect(number('Inv. No. 55')).toBe('55')
+    expect(number('inv#55')).toBe('55')
+    expect(number('', 'Invoice_2204.pdf')).toBe('2204')
+    expect(number('', 'invoice-2204.pdf')).toBe('2204')
+  })
+
+  it('does not read a hyphenated file name as a number', () => {
+    expect(number('', 'Invoice-for-PO-ZQ-77001.pdf')).toBeNull()
+    expect(number('', 'Invoice-Acme-1001.pdf')).toBeNull()
+  })
+
+  it('does not read a date as a number', () => {
+    expect(number('Invoice 6/12/2030')).toBeNull()
+  })
+})
