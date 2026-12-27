@@ -1,0 +1,602 @@
+{
+  "version": 1,
+  "source": "onfly_leads.csv",
+  "lanes": [
+    {
+      "key": "MKG>GDC+GSP",
+      "priority": 1,
+      "fromArea": "MKG Muskegon",
+      "toArea": "GDC Greenville / GSP Greenville/Greer/Spartanburg",
+      "flights30d": 26,
+      "daysFlown": 23,
+      "carrierCount": 4,
+      "whoFlewIt": [
+        {
+          "name": "Priority",
+          "flights": 23
+        },
+        {
+          "name": "Sonrise",
+          "flights": 1
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 1
+        },
+        {
+          "name": "IFL",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Howmet Aerospace, Whitehall MI",
+      "likelyReceiver": "GE Vernova gas turbine plant, Greenville SC",
+      "why": "Howmet casts gas turbine blades near Muskegon. GE Vernova builds gas turbines in Greenville.",
+      "howSure": "Both plants are real, checked online. The link between them is a guess.",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD>MQY",
+      "priority": 1,
+      "fromArea": "LRD Laredo",
+      "toArea": "MQY Smyrna",
+      "flights30d": 17,
+      "daysFlown": 8,
+      "carrierCount": 5,
+      "whoFlewIt": [
+        {
+          "name": "Royal",
+          "flights": 7
+        },
+        {
+          "name": "McNeely",
+          "flights": 4
+        },
+        {
+          "name": "IFL",
+          "flights": 3
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 2
+        },
+        {
+          "name": "Air 1st",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Mexico suppliers through Laredo",
+      "likelyReceiver": "Nissan, Smyrna TN",
+      "why": "Vehicle plant",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD+ELP>BMI",
+      "priority": 1,
+      "fromArea": "LRD Laredo / ELP El Paso",
+      "toArea": "BMI Bloomington/Normal",
+      "flights30d": 16,
+      "daysFlown": 10,
+      "carrierCount": 5,
+      "whoFlewIt": [
+        {
+          "name": "Royal",
+          "flights": 5
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 5
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 2
+        },
+        {
+          "name": "USA Jet",
+          "flights": 2
+        },
+        {
+          "name": "McNeely",
+          "flights": 2
+        }
+      ],
+      "likelyShipper": "Mexico suppliers through Laredo and El Paso",
+      "likelyReceiver": "Rivian, Normal IL",
+      "why": "Vehicle plant",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD+ELP>DCU+HSV",
+      "priority": 1,
+      "fromArea": "LRD Laredo / ELP El Paso",
+      "toArea": "DCU Decatur / HSV Huntsville",
+      "flights30d": 12,
+      "daysFlown": 9,
+      "carrierCount": 5,
+      "whoFlewIt": [
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 6
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 3
+        },
+        {
+          "name": "Royal",
+          "flights": 1
+        },
+        {
+          "name": "IFL",
+          "flights": 1
+        },
+        {
+          "name": "McNeely",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Mexico suppliers through Laredo and El Paso",
+      "likelyReceiver": "Mazda Toyota, Huntsville AL",
+      "why": "Vehicle plant",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "CRW>MCI",
+      "priority": 1,
+      "fromArea": "CRW Charleston",
+      "toArea": "MCI Kansas City",
+      "flights30d": 11,
+      "daysFlown": 8,
+      "carrierCount": 4,
+      "whoFlewIt": [
+        {
+          "name": "Royal",
+          "flights": 5
+        },
+        {
+          "name": "Priority",
+          "flights": 3
+        },
+        {
+          "name": "Miller",
+          "flights": 2
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Gestamp, South Charleston WV",
+      "likelyReceiver": "Ford Kansas City Assembly",
+      "why": "Gestamp stamps body parts. Ford builds the F-150 and Transit in Kansas City.",
+      "howSure": "Both plants are real, checked online. The link between them is a guess.",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD>GSP+GDC",
+      "priority": 1,
+      "fromArea": "LRD Laredo",
+      "toArea": "GSP Greenville/Greer/Spartanburg / GDC Greenville",
+      "flights30d": 9,
+      "daysFlown": 9,
+      "carrierCount": 5,
+      "whoFlewIt": [
+        {
+          "name": "IFL",
+          "flights": 3
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 2
+        },
+        {
+          "name": "USA Jet",
+          "flights": 2
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 1
+        },
+        {
+          "name": "McNeely",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Mexico suppliers through Laredo",
+      "likelyReceiver": "BMW, Greer SC",
+      "why": "Vehicle plant next to GSP, where we already work",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "MKG>AUO",
+      "priority": 1,
+      "fromArea": "MKG Muskegon",
+      "toArea": "AUO Auburn",
+      "flights30d": 6,
+      "daysFlown": 6,
+      "carrierCount": 3,
+      "whoFlewIt": [
+        {
+          "name": "Miller",
+          "flights": 3
+        },
+        {
+          "name": "Sonrise",
+          "flights": 2
+        },
+        {
+          "name": "Priority",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Howmet Aerospace or GE Aerospace, Muskegon area",
+      "likelyReceiver": "GE Aerospace, Auburn AL",
+      "why": "Jet engine parts. Three of the carriers we know flew it.",
+      "howSure": "The Auburn plant is real, checked online. The shipper is a guess.",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LNK>PTK+YIP+SDF",
+      "priority": 2,
+      "fromArea": "LNK Lincoln",
+      "toArea": "PTK Pontiac / YIP Detroit / SDF Louisville",
+      "flights30d": 34,
+      "daysFlown": 9,
+      "carrierCount": 3,
+      "whoFlewIt": [
+        {
+          "name": "Kalitta Charters",
+          "flights": 17
+        },
+        {
+          "name": "Royal",
+          "flights": 15
+        },
+        {
+          "name": "IFL",
+          "flights": 2
+        }
+      ],
+      "likelyShipper": "Kawasaki, Lincoln NE is one guess",
+      "likelyReceiver": "Detroit and Louisville",
+      "why": "Bursts over a few days",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD>FWA",
+      "priority": 2,
+      "fromArea": "LRD Laredo",
+      "toArea": "FWA Fort Wayne",
+      "flights30d": 17,
+      "daysFlown": 11,
+      "carrierCount": 5,
+      "whoFlewIt": [
+        {
+          "name": "USA Jet",
+          "flights": 7
+        },
+        {
+          "name": "Royal",
+          "flights": 4
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 3
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 2
+        },
+        {
+          "name": "IFL",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Mexico suppliers through Laredo",
+      "likelyReceiver": "GM Fort Wayne Assembly",
+      "why": "Truck plant",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "EVV>TDF",
+      "priority": 2,
+      "fromArea": "EVV Evansville",
+      "toArea": "TDF Timberlake",
+      "flights30d": 14,
+      "daysFlown": 4,
+      "carrierCount": 4,
+      "whoFlewIt": [
+        {
+          "name": "Kalitta Charters",
+          "flights": 5
+        },
+        {
+          "name": "Castle",
+          "flights": 4
+        },
+        {
+          "name": "Royal",
+          "flights": 4
+        },
+        {
+          "name": "Priority",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "",
+      "likelyReceiver": "",
+      "why": "Four carriers flew it. GKN, the obvious shipper near Roxboro NC, said it was closing that plant. Ask Castle or Royal.",
+      "howSure": "No idea yet",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "RDU>RFD+PLD+HHG+LUK",
+      "priority": 2,
+      "fromArea": "RDU Raleigh/Durham",
+      "toArea": "RFD Chicago/Rockford / PLD Portland / HHG Huntington / LUK Cincinnati",
+      "flights30d": 13,
+      "daysFlown": 7,
+      "carrierCount": 2,
+      "whoFlewIt": [
+        {
+          "name": "Sonrise",
+          "flights": 7
+        },
+        {
+          "name": "Miller",
+          "flights": 6
+        }
+      ],
+      "likelyShipper": "",
+      "likelyReceiver": "Collins Aerospace, Rockford is one guess",
+      "why": "Miller and Sonrise both flew it. May be aircraft parts.",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD>HKS+JAN",
+      "priority": 2,
+      "fromArea": "LRD Laredo",
+      "toArea": "HKS Jackson / JAN Jackson",
+      "flights30d": 7,
+      "daysFlown": 5,
+      "carrierCount": 4,
+      "whoFlewIt": [
+        {
+          "name": "Royal",
+          "flights": 3
+        },
+        {
+          "name": "IFL",
+          "flights": 2
+        },
+        {
+          "name": "GTA",
+          "flights": 1
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Mexico suppliers through Laredo",
+      "likelyReceiver": "Nissan, Canton MS",
+      "why": "Vehicle plant",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "DRT>JVY+SDF+LOU",
+      "priority": 2,
+      "fromArea": "DRT Del Rio",
+      "toArea": "JVY Jeffersonville / SDF Louisville / LOU Louisville",
+      "flights30d": 6,
+      "daysFlown": 3,
+      "carrierCount": 4,
+      "whoFlewIt": [
+        {
+          "name": "Royal",
+          "flights": 3
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 1
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 1
+        },
+        {
+          "name": "McNeely",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Plants across from Del Rio",
+      "likelyReceiver": "Ford plants, Louisville",
+      "why": "",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "ANE>FAR+FSD",
+      "priority": 3,
+      "fromArea": "ANE Minneapolis",
+      "toArea": "FAR Fargo / FSD Sioux Falls",
+      "flights30d": 69,
+      "daysFlown": 21,
+      "carrierCount": 1,
+      "whoFlewIt": [
+        {
+          "name": "Pro Aire",
+          "flights": 69
+        }
+      ],
+      "likelyShipper": "",
+      "likelyReceiver": "Bobcat plants around Fargo and Bismarck are one guess",
+      "why": "Runs on weekday evenings like clockwork, so it may be bank, lab or parcel freight instead.",
+      "howSure": "No idea yet",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "ANE>DPA",
+      "priority": 3,
+      "fromArea": "ANE Minneapolis",
+      "toArea": "DPA Chicago/West Chicago",
+      "flights30d": 49,
+      "daysFlown": 30,
+      "carrierCount": 2,
+      "whoFlewIt": [
+        {
+          "name": "Sonrise",
+          "flights": 34
+        },
+        {
+          "name": "Pro Aire",
+          "flights": 15
+        }
+      ],
+      "likelyShipper": "",
+      "likelyReceiver": "",
+      "why": "Sonrise keeps a Cessna 404 on this at night. Ask them, it is their contract.",
+      "howSure": "No idea yet",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD>SLW",
+      "priority": 3,
+      "fromArea": "LRD Laredo",
+      "toArea": "SLW Saltillo",
+      "flights30d": 31,
+      "daysFlown": 11,
+      "carrierCount": 3,
+      "whoFlewIt": [
+        {
+          "name": "IFL",
+          "flights": 12
+        },
+        {
+          "name": "USA Jet",
+          "flights": 12
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 7
+        }
+      ],
+      "likelyShipper": "Laredo",
+      "likelyReceiver": "GM and Stellantis plants, Saltillo",
+      "why": "Cross-border. Needs carriers approved for Mexico.",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD+ELP>MCI",
+      "priority": 3,
+      "fromArea": "LRD Laredo / ELP El Paso",
+      "toArea": "MCI Kansas City",
+      "flights30d": 23,
+      "daysFlown": 11,
+      "carrierCount": 4,
+      "whoFlewIt": [
+        {
+          "name": "USA Jet",
+          "flights": 10
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 7
+        },
+        {
+          "name": "Ameristar DC-9s",
+          "flights": 4
+        },
+        {
+          "name": "McNeely",
+          "flights": 2
+        }
+      ],
+      "likelyShipper": "Mexico suppliers",
+      "likelyReceiver": "Ford and GM plants, Kansas City",
+      "why": "Mostly jets and MD-80s",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "IAG>LRD+YIP",
+      "priority": 3,
+      "fromArea": "IAG Niagara Falls",
+      "toArea": "LRD Laredo / YIP Detroit",
+      "flights30d": 21,
+      "daysFlown": 10,
+      "carrierCount": 2,
+      "whoFlewIt": [
+        {
+          "name": "USA Jet",
+          "flights": 19
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 2
+        }
+      ],
+      "likelyShipper": "GM engine and parts plants, Buffalo area",
+      "likelyReceiver": "Mexico and Detroit",
+      "why": "Mostly USA Jet",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "CUU>ELP",
+      "priority": 3,
+      "fromArea": "CUU Chihuahua",
+      "toArea": "ELP El Paso",
+      "flights30d": 18,
+      "daysFlown": 15,
+      "carrierCount": 2,
+      "whoFlewIt": [
+        {
+          "name": "IFL",
+          "flights": 17
+        },
+        {
+          "name": "Kalitta Charters",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Chihuahua plants",
+      "likelyReceiver": "El Paso",
+      "why": "IFL Convairs almost only",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    },
+    {
+      "key": "LRD>CLU",
+      "priority": 3,
+      "fromArea": "LRD Laredo",
+      "toArea": "CLU Columbus",
+      "flights30d": 3,
+      "daysFlown": 2,
+      "carrierCount": 2,
+      "whoFlewIt": [
+        {
+          "name": "IFL",
+          "flights": 2
+        },
+        {
+          "name": "Priority",
+          "flights": 1
+        }
+      ],
+      "likelyShipper": "Laredo",
+      "likelyReceiver": "Cummins, Columbus IN",
+      "why": "Few flights so far",
+      "howSure": "General knowledge, not checked",
+      "ask": "Who books your emergency air freight, and who do they call after hours?"
+    }
+  ]
+}

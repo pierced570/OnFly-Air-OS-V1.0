@@ -1,0 +1,574 @@
+{
+  "version": 1,
+  "source": "onfly_big_lift.csv",
+  "carriers": [
+    {
+      "key": "national-airlines",
+      "operator": "National Airlines",
+      "aircraft": "747-400 freighter",
+      "whoToCall": "Kimi Hu (Shanghai)",
+      "phones": [
+        {
+          "text": "+86 182 2193 5639",
+          "number": "+86 182 2193 5639",
+          "label": "",
+          "href": "tel:+8618221935639"
+        },
+        {
+          "text": "407-283-6204 (Orlando office)",
+          "number": "407-283-6204",
+          "label": "Orlando office",
+          "href": "tel:+14072836204"
+        }
+      ],
+      "emails": [
+        "khu@nationalairlines.com",
+        "chartersales@nationalaircargo.com"
+      ],
+      "seenFlying30d": "9 747-400s and 4 777s (the 777s may not all be freighters)",
+      "limitText": "Nose door on some",
+      "limits": null,
+      "lastResult": "No plane until December 19",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026; office phone from their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "kalitta-air",
+      "operator": "Kalitta Air (sister company of Kalitta Charters)",
+      "aircraft": "747-400 and 777 freighter",
+      "whoToCall": "Brian Prince, Wallace Air Cargo Group (sells their charters)",
+      "phones": [
+        {
+          "text": "203-980-8517",
+          "number": "203-980-8517",
+          "label": "",
+          "href": "tel:+12039808517"
+        }
+      ],
+      "emails": [
+        "bprince@wallaceair.com",
+        "sales@wallaceair.com"
+      ],
+      "seenFlying30d": "22 747-400s and 8 777s",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "See the December thread",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "atlas-air",
+      "operator": "Atlas Air",
+      "aircraft": "747-400, 747-8, 767, 777",
+      "whoToCall": "Charter Sales desk",
+      "phones": [
+        {
+          "text": "914-701-8713",
+          "number": "914-701-8713",
+          "label": "",
+          "href": "tel:+19147018713"
+        },
+        {
+          "text": "914-701-8714",
+          "number": "914-701-8714",
+          "label": "",
+          "href": "tel:+19147018714"
+        }
+      ],
+      "emails": [
+        "chartersales@atlasair.com"
+      ],
+      "seenFlying30d": "About 57 747s, 10 777s and 9 767s",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "No reply found",
+      "lastContact": "Dec 2026",
+      "contactSource": "Phones from atlasair.com",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "kalitta-charters-ii",
+      "operator": "Kalitta Charters II",
+      "aircraft": "737, 727 and 757 freighter",
+      "whoToCall": "Steve Paduchak",
+      "phones": [
+        {
+          "text": "800-525-4882",
+          "number": "800-525-4882",
+          "label": "",
+          "href": "tel:+18005254882"
+        }
+      ],
+      "emails": [
+        "spaduchak@kalittacharters.com",
+        "121Sales@kalittacharters.com"
+      ],
+      "seenFlying30d": "10 737s. None of their six 727s was seen. One 757 flight.",
+      "limitText": "Max height 80 in. You arrange loading for heavy pallets.",
+      "limits": {
+        "appliesTo": "",
+        "maxLoadLb": null,
+        "door": null,
+        "maxHeightIn": 80,
+        "maxLengthIn": null,
+        "lengthIsApprox": false
+      },
+      "lastResult": "See the December thread",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "kalitta-charters",
+      "operator": "Kalitta Charters (the smaller side)",
+      "aircraft": "Learjet and Falcon 20 cargo",
+      "whoToCall": "Charter desk",
+      "phones": [],
+      "emails": [],
+      "seenFlying30d": "19 Learjets and 6 Falcon 20s",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "ameristar",
+      "operator": "Ameristar",
+      "aircraft": "DC-9 freighter, Falcon 20",
+      "whoToCall": "Dispatch, 24/7. Also Tina Charlton x9721, Nicki Bach x9711",
+      "phones": [
+        {
+          "text": "800-368-5387 ext 11",
+          "number": "800-368-5387 ext 11",
+          "label": "",
+          "href": "tel:+18003685387,11"
+        }
+      ],
+      "emails": [
+        "dispatch@ameristarjet.com"
+      ],
+      "seenFlying30d": "3 DC-9s and 6 Falcon 20s",
+      "limitText": "DC-9: 22,000 lb, door 84 x 134 in",
+      "limits": {
+        "appliesTo": "DC-9",
+        "maxLoadLb": 22000,
+        "door": {
+          "widthIn": 134,
+          "heightIn": 84,
+          "asWritten": "84 x 134 in"
+        },
+        "maxHeightIn": null,
+        "maxLengthIn": null,
+        "lengthIsApprox": false
+      },
+      "lastResult": "Booked. DC-9 N783TW, Columbus to San Antonio, $55,360",
+      "lastContact": "Nov 2025",
+      "contactSource": "Your email",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "usa-jet-airlines",
+      "operator": "USA Jet Airlines",
+      "aircraft": "727, MD-88 and MD-83 freighter",
+      "whoToCall": "Charter desk",
+      "phones": [
+        {
+          "text": "734-547-7200",
+          "number": "734-547-7200",
+          "label": "",
+          "href": "tel:+17345477200"
+        }
+      ],
+      "emails": [
+        "info@ascentlogistics.com"
+      ],
+      "seenFlying30d": "2 727s and 8 MD-80s. The only US cargo carrier seen flying 727s.",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Phone from usajet.aero",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "ifl-group",
+      "operator": "IFL Group",
+      "aircraft": "Convair, CRJ freighter, Falcon 20",
+      "whoToCall": "Charter desk",
+      "phones": [
+        {
+          "text": "800-521-4406",
+          "number": "800-521-4406",
+          "label": "",
+          "href": "tel:+18005214406"
+        },
+        {
+          "text": "248-666-9713",
+          "number": "248-666-9713",
+          "label": "",
+          "href": "tel:+12486669713"
+        }
+      ],
+      "emails": [],
+      "seenFlying30d": "4 Convairs, 3 CRJs, 4 Falcon 20s. Neither 727 was seen.",
+      "limitText": "727: 54,000 lb, door 82 x 134 in",
+      "limits": {
+        "appliesTo": "727",
+        "maxLoadLb": 54000,
+        "door": {
+          "widthIn": 134,
+          "heightIn": 82,
+          "asWritten": "82 x 134 in"
+        },
+        "maxHeightIn": null,
+        "maxLengthIn": null,
+        "lengthIsApprox": false
+      },
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "lynden-air-cargo",
+      "operator": "Lynden Air Cargo",
+      "aircraft": "C-130 type (L-382 Hercules)",
+      "whoToCall": "Nick Niziolek, Commercial Operations Manager",
+      "phones": [
+        {
+          "text": "907-249-4114",
+          "number": "907-249-4114",
+          "label": "",
+          "href": "tel:+19072494114"
+        },
+        {
+          "text": "907-229-2231 (mobile)",
+          "number": "907-229-2231",
+          "label": "mobile",
+          "href": "tel:+19072292231"
+        }
+      ],
+      "emails": [
+        "nickn@lynden.com",
+        "charters@lynden.com"
+      ],
+      "seenFlying30d": "8",
+      "limitText": "Drive-on rear ramp",
+      "limits": null,
+      "lastResult": "Quoted $299,500 from Paine Field or $375,000 from Sacramento Mather, to Allentown. Loading, fuel and landing fees included.",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "international-air-response",
+      "operator": "International Air Response",
+      "aircraft": "C-130",
+      "whoToCall": "Main line",
+      "phones": [
+        {
+          "text": "480-840-9860",
+          "number": "480-840-9860",
+          "label": "",
+          "href": "tel:+14808409860"
+        }
+      ],
+      "emails": [
+        "contact@internationalairresponse.com"
+      ],
+      "seenFlying30d": "3, lightly flown",
+      "limitText": "Rear ramp",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "fedex-charters",
+      "operator": "FedEx charters",
+      "aircraft": "MD-11, 757, 767, 777, A300",
+      "whoToCall": "Gonzalo Iglesias",
+      "phones": [
+        {
+          "text": "901-252-0992",
+          "number": "901-252-0992",
+          "label": "",
+          "href": "tel:+19012520992"
+        },
+        {
+          "text": "901-305-9482 (cell)",
+          "number": "901-305-9482",
+          "label": "cell",
+          "href": "tel:+19013059482"
+        }
+      ],
+      "emails": [
+        "chartersales@fedex.com"
+      ],
+      "seenFlying30d": "25 MD-11s",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "No plane available",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "ups-charters",
+      "operator": "UPS charters",
+      "aircraft": "747, 757, 767, A300",
+      "whoToCall": "Tim Richter",
+      "phones": [
+        {
+          "text": "502-359-6300",
+          "number": "502-359-6300",
+          "label": "",
+          "href": "tel:+15023596300"
+        }
+      ],
+      "emails": [
+        "upscharters@ups.com",
+        "trichter@ups.com"
+      ],
+      "seenFlying30d": "43 747s. No MD-11s seen.",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "No plane available",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "western-global-airlines",
+      "operator": "Western Global Airlines",
+      "aircraft": "MD-11, 747-400",
+      "whoToCall": "Main line",
+      "phones": [
+        {
+          "text": "941-907-6810",
+          "number": "941-907-6810",
+          "label": "",
+          "href": "tel:+19419076810"
+        }
+      ],
+      "emails": [
+        "marketing@westernglobal.aero"
+      ],
+      "seenFlying30d": "3 MD-11s and 3 747s",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "abx-air-and-ati",
+      "operator": "ABX Air and ATI",
+      "aircraft": "767 freighter",
+      "whoToCall": "Greg Hawkins, Director of Air Cargo and Government Sales",
+      "phones": [
+        {
+          "text": "509-992-5472 (cell)",
+          "number": "509-992-5472",
+          "label": "cell",
+          "href": "tel:+15099925472"
+        }
+      ],
+      "emails": [
+        "greg.hawkins@abxair.com",
+        "marketing@abxair.com",
+        "marketing@airtransport.cc"
+      ],
+      "seenFlying30d": "About 80",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "No plane available",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "amerijet",
+      "operator": "Amerijet",
+      "aircraft": "767 freighter",
+      "whoToCall": "Janet Berdini, GM Charter and Postal Affairs",
+      "phones": [
+        {
+          "text": "786-834-1307",
+          "number": "786-834-1307",
+          "label": "",
+          "href": "tel:+17868341307"
+        }
+      ],
+      "emails": [
+        "jberdini@amerijet.com",
+        "charterquotes@amerijet.com"
+      ],
+      "seenFlying30d": "10",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "Nothing in December",
+      "lastContact": "Dec 2026",
+      "contactSource": "Your info@ sent folder, December 7 to 8, 2026",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "21-air",
+      "operator": "21 Air",
+      "aircraft": "767 and 757 freighter",
+      "whoToCall": "Main line",
+      "phones": [
+        {
+          "text": "336-265-2837",
+          "number": "336-265-2837",
+          "label": "",
+          "href": "tel:+13362652837"
+        }
+      ],
+      "emails": [
+        "charters@21air.us"
+      ],
+      "seenFlying30d": "Mixed with other operators in the data",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "No reply found",
+      "lastContact": "Dec 2026",
+      "contactSource": "Phone from 21air.us",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "air-cargo-carriers",
+      "operator": "Air Cargo Carriers (Milwaukee)",
+      "aircraft": "Shorts 360 and 330",
+      "whoToCall": "Main line",
+      "phones": [
+        {
+          "text": "414-482-1711",
+          "number": "414-482-1711",
+          "label": "",
+          "href": "tel:+14144821711"
+        }
+      ],
+      "emails": [],
+      "seenFlying30d": "17 Shorts 360s, the biggest US fleet by far",
+      "limitText": "Boxy cabin, wide cargo door",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "win-win-aviation",
+      "operator": "Win Win Aviation",
+      "aircraft": "Shorts 360 and 330",
+      "whoToCall": "Willem Wiese or Andre Wiese (both listed as president)",
+      "phones": [],
+      "emails": [],
+      "seenFlying30d": "7 Shorts 360s and 2 Shorts 330s",
+      "limitText": "Boxy cabin, wide cargo door",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Public business listings. Phone still needed. Site: winaviation.com",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "mcneely-charter-service",
+      "operator": "McNeely Charter Service",
+      "aircraft": "Shorts 360, Metro, MU-2",
+      "whoToCall": "Dispatch, 24/7",
+      "phones": [
+        {
+          "text": "800-722-8625",
+          "number": "800-722-8625",
+          "label": "",
+          "href": "tel:+18007228625"
+        }
+      ],
+      "emails": [],
+      "seenFlying30d": "Not counted for the Shorts",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "cargolux",
+      "operator": "Cargolux",
+      "aircraft": "747 nose loader, oversized",
+      "whoToCall": "Sebastian",
+      "phones": [],
+      "emails": [
+        "charter@cargolux.com"
+      ],
+      "seenFlying30d": "About 30 747s",
+      "limitText": "Nose door. Told you up to about 30 m long.",
+      "limits": {
+        "appliesTo": "",
+        "maxLoadLb": null,
+        "door": null,
+        "maxHeightIn": null,
+        "maxLengthIn": 1181,
+        "lengthIsApprox": true
+      },
+      "lastResult": "Asked for a Pacific trip",
+      "lastContact": "Aug 2026",
+      "contactSource": "Your pierce@ email. Phone still needed",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "antonov-airlines",
+      "operator": "Antonov Airlines",
+      "aircraft": "AN-124, outsized",
+      "whoToCall": "Sales desk, 24/7",
+      "phones": [],
+      "emails": [
+        "sales@antonov-airlines.aero"
+      ],
+      "seenFlying30d": "4",
+      "limitText": "Nose and tail ramps",
+      "limits": null,
+      "lastResult": "Asked for a Pacific trip",
+      "lastContact": "Aug 2026",
+      "contactSource": "Your pierce@ email. Phone still needed",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "everts-air-cargo",
+      "operator": "Everts Air Cargo",
+      "aircraft": "DC-6, C-46, MD-80 freighter (Alaska)",
+      "whoToCall": "Anchorage desk",
+      "phones": [
+        {
+          "text": "907-243-0009",
+          "number": "907-243-0009",
+          "label": "",
+          "href": "tel:+19072430009"
+        },
+        {
+          "text": "866-242-0009",
+          "number": "866-242-0009",
+          "label": "",
+          "href": "tel:+18662420009"
+        }
+      ],
+      "emails": [],
+      "seenFlying30d": "2 or 3 DC-6s, 2 C-46s, 5 MD-83s",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "Not asked",
+      "lastContact": "",
+      "contactSource": "Their site",
+      "phoneConfirmed": false
+    }
+  ]
+}
