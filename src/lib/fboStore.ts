@@ -50,94 +50,13 @@ function bump(persistId?: string) {
   }
 }
 
-function seed() {
-  if (fbos.size) return
-  const today = new Date().toISOString().slice(0, 10)
-  const seeds: Omit<FboRow, 'id'>[] = [
-    {
-      name: 'Signature Flight Support',
-      airport_icao: 'KTEB',
-      phone: '+12015550101',
-      after_hours_phone: '+12015550102',
-      is_24hr: true,
-      forklift: true,
-      forklift_capacity_lbs: 5000,
-      gl_insurance: true,
-      gl_coverage: 5_000_000,
-      fee_handling: 85,
-      fee_ramp: 40,
-      fee_overnight: 120,
-      fee_callout: 150,
-      fees_waived_with_fuel: true,
-      street: '100 Industrial Ave',
-      city: 'Teterboro',
-      state: 'NJ',
-      zip: '07608',
-      lat: 40.85,
-      lon: -74.061,
-      notes: 'Preferred for night cargo',
-      last_verified: today,
-      needs_info: [],
-    },
-    {
-      name: 'Atlantic Aviation',
-      airport_icao: 'KPDK',
-      phone: '+14045550101',
-      after_hours_phone: '',
-      is_24hr: false,
-      forklift: true,
-      forklift_capacity_lbs: 3000,
-      gl_insurance: true,
-      gl_coverage: 2_000_000,
-      fee_handling: 65,
-      fee_ramp: 35,
-      fee_overnight: 90,
-      fee_callout: 200,
-      fees_waived_with_fuel: false,
-      street: '2000 Airport Rd',
-      city: 'Atlanta',
-      state: 'GA',
-      zip: '30341',
-      lat: 33.875,
-      lon: -84.302,
-      notes: '',
-      last_verified: today,
-      needs_info: ['after_hours_phone'],
-    },
-    {
-      name: 'Wilson Air Center',
-      airport_icao: 'KMEM',
-      phone: '+19015550101',
-      after_hours_phone: '+19015550199',
-      is_24hr: true,
-      forklift: true,
-      forklift_capacity_lbs: 8000,
-      gl_insurance: true,
-      gl_coverage: 10_000_000,
-      fee_handling: 70,
-      fee_ramp: 30,
-      fee_overnight: 80,
-      fee_callout: 100,
-      fees_waived_with_fuel: true,
-      street: '2488 Winchester Rd',
-      city: 'Memphis',
-      state: 'TN',
-      zip: '38116',
-      lat: 35.042,
-      lon: -89.979,
-      notes: 'Strong cargo desk',
-      last_verified: today,
-      needs_info: [],
-    },
-  ]
-  for (const s of seeds) {
-    const id = crypto.randomUUID()
-    fbos.set(id, { ...s, id })
-  }
-  rebuild()
-}
-
-seed()
+/*
+ * No built-in rows. The store used to seed three demo FBOs (KTEB / KPDK /
+ * KMEM) with made-up 555 phone numbers, fees and forklift capacities; they
+ * stayed on screen whenever the database returned no FBOs, so they could be
+ * called or priced as if real. FBOs now come only from the database or from
+ * what staff enter on the FBO board.
+ */
 
 export function replaceFbosFromDb(rows: FboRow[]): void {
   if (!rows.length) return

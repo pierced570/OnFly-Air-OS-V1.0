@@ -16,6 +16,7 @@ import {
 import { Link } from 'react-router-dom'
 import { MapBackdrop } from '@/components/MapBackdrop'
 import { PortalInstallBanner } from '@/components/PortalInstallBanner'
+import { PortalPodCard } from '@/components/PortalPodCard'
 import { PortalRequestReceived } from '@/components/PortalRequestReceived'
 import { SoftQuoteRoughEstimate } from '@/components/SoftQuoteRoughEstimate'
 import {
@@ -480,6 +481,7 @@ export function PortalPhoneApp(props: {
         hasPodDoc: docs.some((d) => d.kind === 'pod'),
       })
       if (s.nextLabel) built.nextEvent = s.nextLabel.toUpperCase()
+      built.pod = view?.proofOfDelivery ?? null
       byId.set(s.id, built)
     }
     for (const p of props.pending) {
@@ -1339,6 +1341,11 @@ export function PortalPhoneApp(props: {
                   )
                 })}
               </div>
+              {selected.pod ? (
+                <div style={{ marginTop: 12 }}>
+                  <PortalPodCard pod={selected.pod} />
+                </div>
+              ) : null}
               <div className="m-docs">
                 {(['Quote', 'Invoice', 'POD'] as const).map((kind) => {
                   const on = selected.docs.includes(kind)

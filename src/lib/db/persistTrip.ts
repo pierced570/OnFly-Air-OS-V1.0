@@ -13,6 +13,11 @@ import {
   mergePortalChatMessages,
   normalizePortalChat,
 } from '@/domain/portalChat'
+import {
+  mergeProofsOfDelivery,
+  stripInlinePodPhotos,
+  type ProofOfDelivery,
+} from '@/domain/proofOfDelivery'
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -113,11 +118,17 @@ function portalSafeEtaChain(trip: TripStoreRow): unknown[] {
   }))
 }
 
-/** Union local + DB portal_chat so a snapshot persist cannot drop new messages. */
-async function mergedPortalChatForPersist(
-  trip: TripStoreRow,
-): Promise<ReturnType<typeof normalizePortalChat>> {
+/**
+ * Union local + DB portal_chat and proofs of delivery so a snapshot persist
+ * from a device with an older copy cannot drop a new message or a POD.
+ * Inline (offline) photos stay on the device — only storage refs are shared.
+ */
+async function mergedMetaForPersist(trip: TripStoreRow): Promise<{
+  portalChat: ReturnType<typeof normalizePortalChat>
+  proofsOfDelivery: ProofOfDelivery[]
+}> {
   let dbChat: unknown = []
+  let dbPods: unknown = []
   const existing = await safeQuery<{ session_meta?: Record<string, unknown> }>(
     'trips.portal_chat',
     () =>
@@ -129,11 +140,17 @@ async function mergedPortalChatForPersist(
   )
   if (existing && typeof existing === 'object' && existing.session_meta) {
     dbChat = existing.session_meta.portal_chat
+    dbPods = existing.session_meta.proofs_of_delivery
   }
-  return mergePortalChatMessages(
-    normalizePortalChat(dbChat),
-    normalizePortalChat(trip.portal_chat),
-  )
+  return {
+    portalChat: mergePortalChatMessages(
+      normalizePortalChat(dbChat),
+      normalizePortalChat(trip.portal_chat),
+    ),
+    proofsOfDelivery: stripInlinePodPhotos(
+      mergeProofsOfDelivery(dbPods, trip.proofs_of_delivery),
+    ),
+  }
 }
 
 /** Insert trip shell if missing. Does not overwrite state on conflict. */
@@ -194,7 +211,7 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
     trip.client_id ?? trip.quick?.client_id,
   )
   const route = tripRouteEndpoints(trip)
-  const portalChat = await mergedPortalChatForPersist(trip)
+  const { portalChat, proofsOfDelivery } = await mergedMetaForPersist(trip)
   // Keep ETA/thread fields in session_meta too — prod may lag migrations
   // that add service_pattern / thread_number columns (0014 / 0016).
   // Never write client_id: null — a failed directory lookup used to wipe
@@ -231,6 +248,7 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
           passengers: trip.passengers ?? [],
           portal_cargo: trip.portal_cargo ?? null,
           portal_chat: portalChat,
+          proofs_of_delivery: proofsOfDelivery,
           request_id: trip.request_id ?? null,
           awb_needed: trip.awb_needed ?? false,
           awb_cleared_at: trip.awb_cleared_at ?? null,

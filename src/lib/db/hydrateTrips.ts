@@ -11,14 +11,17 @@ import {
   portalChatFromEvents,
 } from '@/domain/portalChat'
 import { normalizeTripPassengers, normalizeTripPortalCargoDetails } from '@/domain/tripPassengers'
+import { normalizeProofsOfDelivery } from '@/domain/proofOfDelivery'
 import { getClient } from '@/lib/clientStore'
 import { restoredTripClientId } from '@/lib/db/tripClientKey'
 import { canPersist, db, safeQuery } from '@/lib/db/client'
 import { mapEtaNodeRow } from '@/lib/mapEtaNodeRow'
 import {
   getTripByAcceptToken,
+  getTripByLegToken,
   getTripByOfferToken,
   replaceTripsFromDb,
+  upsertTripFromDb,
   type OfferRow,
   type TripLegRow,
   type TripStoreRow,
@@ -174,6 +177,7 @@ function mapTripShellRow(
     participants: extras?.participants ?? [],
     thread: extras?.thread ?? [],
     documents: extras?.documents ?? [],
+    proofs_of_delivery: normalizeProofsOfDelivery(meta.proofs_of_delivery),
     invoice: (meta.invoice as TripStoreRow['invoice']) ?? null,
     client_id: clientId,
     client_name: metaName || fromDir || null,
@@ -303,6 +307,140 @@ export async function resolveTripByAcceptToken(
   return getTripByAcceptToken(trimmed)
 }
 
+function mapLegDbRow(r: Record<string, unknown>): TripLegRow {
+  const from = r.from_ref as { icao?: string } | null
+  const to = r.to_ref as { icao?: string } | null
+  return {
+    id: String(r.id),
+    seq: Number(r.seq),
+    type: String(r.type),
+    label: String(r.label || r.type),
+    status: (String(r.status) as TripLegRow['status']) || 'pending',
+    origin: from?.icao,
+    dest: to?.icao,
+    est_start: r.est_start ? String(r.est_start) : null,
+    est_end: r.est_end ? String(r.est_end) : null,
+    actual_start: r.actual_start ? String(r.actual_start) : null,
+    actual_end: r.actual_end ? String(r.actual_end) : null,
+    one_tap_token: String(r.one_tap_token || `leg-${r.id}`),
+    party: String(r.party || 'dispatcher'),
+  }
+}
+
+function mapParticipantDbRow(
+  r: Record<string, unknown>,
+): TripStoreRow['participants'][number] {
+  return {
+    id: String(r.id),
+    role: String(r.role || 'other'),
+    name: String(r.name || ''),
+    company: String(r.company || ''),
+    cell: String(r.cell || ''),
+    email: String(r.email || ''),
+    in_thread: r.in_thread !== false,
+    released_at: r.released_at ? String(r.released_at) : null,
+    invite_sent_at: null,
+  }
+}
+
+function mapEventDbRow(
+  r: Record<string, unknown>,
+): TripStoreRow['events'][number] {
+  return {
+    at: String(r.at),
+    actor: String(r.actor || 'system'),
+    kind: String(r.kind),
+    payload:
+      r.payload && typeof r.payload === 'object'
+        ? (r.payload as Record<string, unknown>)
+        : {},
+  }
+}
+
+/**
+ * Public one-tap leg page: resolve a leg token from this device, else load
+ * that one trip (legs, ETA chain, offers, participants, events) from Supabase
+ * so a driver or pilot opening the link on their own phone gets the leg
+ * instead of "Invalid or expired". Mock / offline mode returns the local hit.
+ *
+ * The trip is merged in with `upsertTripFromDb` — unlike `replaceTripsFromDb`
+ * it never prunes other trips, so staff opening a leg link keep their desk.
+ */
+export async function resolveTripByLegToken(token: string): Promise<{
+  trip: TripStoreRow
+  leg: TripLegRow
+} | null> {
+  const trimmed = token.trim()
+  if (!trimmed || trimmed.startsWith('expired-')) return null
+  const local = getTripByLegToken(trimmed)
+  if (local) return local
+  if (!canPersist()) return null
+
+  const legHit = await safeQuery('trip_legs.by_token', () =>
+    db()
+      .from('trip_legs')
+      .select('trip_id')
+      .eq('one_tap_token', trimmed)
+      .limit(1),
+  )
+  const legDb = Array.isArray(legHit) ? legHit[0] : null
+  if (!legDb) return null
+  const tripId = String((legDb as { trip_id: string }).trip_id)
+
+  const tripRows = await safeQuery('trips.by_leg_token', () =>
+    db()
+      .from('trips')
+      .select(TRIP_PUBLIC_SELECT)
+      .eq('id', tripId)
+      .is('discarded_at', null)
+      .limit(1),
+  )
+  const tripDb = Array.isArray(tripRows) ? tripRows[0] : null
+  if (!tripDb) return null
+
+  const [legRows, offerRows, partRows, etaNodeRows, eventRows] =
+    await Promise.all([
+      safeQuery('trip_legs.for_leg_token', () =>
+        db().from('trip_legs').select('*').eq('trip_id', tripId).order('seq'),
+      ),
+      safeQuery('offers.for_leg_token', () =>
+        db().from('offers').select('*').eq('trip_id', tripId),
+      ),
+      safeQuery('trip_participants.for_leg_token', () =>
+        db().from('trip_participants').select('*').eq('trip_id', tripId),
+      ),
+      safeQuery('trip_eta_nodes.for_leg_token', () =>
+        db()
+          .from('trip_eta_nodes')
+          .select('*')
+          .eq('trip_id', tripId)
+          .order('seq'),
+      ),
+      safeQuery('trip_events.for_leg_token', () =>
+        db()
+          .from('trip_events')
+          .select('trip_id,at,actor,kind,payload')
+          .eq('trip_id', tripId)
+          .order('at', { ascending: true }),
+      ),
+    ])
+  const rows = (v: unknown): Record<string, unknown>[] =>
+    Array.isArray(v) ? (v as Record<string, unknown>[]) : []
+
+  const mapped = mapTripShellRow(
+    tripDb as Record<string, unknown>,
+    rows(offerRows).map((r) => mapOfferDbRow(r, tripId)),
+    {
+      events: rows(eventRows).map(mapEventDbRow),
+      eta_chain: rows(etaNodeRows).map(mapEtaNodeRow),
+      legs: rows(legRows).map(mapLegDbRow),
+      participants: rows(partRows).map(mapParticipantDbRow),
+    },
+  )
+  upsertTripFromDb(mapped)
+  return getTripByLegToken(trimmed)
+}
+
 export async function hydrateTrips(): Promise<number> {
   if (!canPersist()) return 0
 
@@ -357,15 +495,7 @@ export async function hydrateTrips(): Promise<number> {
     for (const r of eventRows as Record<string, unknown>[]) {
       const tripId = String(r.trip_id)
       const list = eventsByTrip.get(tripId) ?? []
-      list.push({
-        at: String(r.at),
-        actor: String(r.actor || 'system'),
-        kind: String(r.kind),
-        payload:
-          r.payload && typeof r.payload === 'object'
-            ? (r.payload as Record<string, unknown>)
-            : {},
-      })
+      list.push(mapEventDbRow(r))
       eventsByTrip.set(tripId, list)
     }
   }
@@ -385,23 +515,7 @@ export async function hydrateTrips(): Promise<number> {
     for (const r of legRows as Record<string, unknown>[]) {
       const tripId = String(r.trip_id)
       const list = legsByTrip.get(tripId) ?? []
-      const from = r.from_ref as { icao?: string } | null
-      const to = r.to_ref as { icao?: string } | null
-      list.push({
-        id: String(r.id),
-        seq: Number(r.seq),
-        type: String(r.type),
-        label: String(r.label || r.type),
-        status: (String(r.status) as TripLegRow['status']) || 'pending',
-        origin: from?.icao,
-        dest: to?.icao,
-        est_start: r.est_start ? String(r.est_start) : null,
-        est_end: r.est_end ? String(r.est_end) : null,
-        actual_start: r.actual_start ? String(r.actual_start) : null,
-        actual_end: r.actual_end ? String(r.actual_end) : null,
-        one_tap_token: String(r.one_tap_token || `leg-${r.id}`),
-        party: String(r.party || 'dispatcher'),
-      })
+      list.push(mapLegDbRow(r))
       legsByTrip.set(tripId, list)
     }
   }
@@ -424,17 +538,7 @@ export async function hydrateTrips(): Promise<number> {
     for (const r of partRows as Record<string, unknown>[]) {
       const tripId = String(r.trip_id)
       const list = partsByTrip.get(tripId) ?? []
-      list.push({
-        id: String(r.id),
-        role: String(r.role || 'other'),
-        name: String(r.name || ''),
-        company: String(r.company || ''),
-        cell: String(r.cell || ''),
-        email: String(r.email || ''),
-        in_thread: r.in_thread !== false,
-        released_at: r.released_at ? String(r.released_at) : null,
-        invite_sent_at: null,
-      })
+      list.push(mapParticipantDbRow(r))
       partsByTrip.set(tripId, list)
     }
   }

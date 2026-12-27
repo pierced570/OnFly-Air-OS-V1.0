@@ -10,7 +10,7 @@ import {
 
 describe('fboStore CRUD', () => {
   beforeEach(() => {
-    // Seeds exist from module load — only assert mutations on rows we add.
+    // The store starts empty (no built-in rows) — assert mutations on rows we add.
   })
 
   it('flags missing after-hours when not 24hr', () => {

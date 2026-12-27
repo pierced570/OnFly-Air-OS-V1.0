@@ -21,6 +21,10 @@ import {
 import { haversineNm } from '@/domain/geo'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
 import {
+  clientPodViewForTrip,
+  type ClientPodView,
+} from '@/domain/proofOfDelivery'
+import {
   formatPortalStopAddress,
   formatPortalStopTitle,
   normalizePortalStop,
@@ -497,6 +501,11 @@ export type PortalTrackingView = {
   aircraft: TrackingAircraftPosition
   timeline: Array<{ at: string; label: string; detail: string }>
   documents: Array<{ id: string; kind: string; title: string; at: string; url: string }>
+  /**
+   * Latest proof of delivery — photo, recipient name and UTC time only.
+   * The recipient's phone number and the driver note never reach the client.
+   */
+  proofOfDelivery: ClientPodView | null
   /** Client-facing itinerary stops (pickup → FBOs → delivery). */
   stops: TrackingStop[]
   /** Snapshot facts for the hero / aircraft panel. */
@@ -572,6 +581,8 @@ export type PortalTrackingTripInput = {
   }>
   events: Array<{ at: string; actor: string; kind: string; payload: Record<string, unknown> }>
   documents?: Array<{ id: string; kind: string; title: string; at: string; url: string }>
+  /** Typed PODs from the trip record (see domain/proofOfDelivery). */
+  proofs_of_delivery?: unknown
   tail?: string | null
   aircraft_type?: string | null
   hard_quote?: { disclosure_at?: string; payload_kind?: 'cargo' | 'pax' | 'both' } | null
@@ -1882,6 +1893,7 @@ export function buildPortalTrackingView(
       at: d.at,
       url: d.url,
     })),
+    proofOfDelivery: clientPodViewForTrip(trip),
     stops: buildTrackingStops(trip),
     flightFacts,
     cargo,
@@ -1953,6 +1965,7 @@ export function tripToTrackingInput(trip: {
   legs: PortalTrackingTripInput['legs']
   events: PortalTrackingTripInput['events']
   documents?: PortalTrackingTripInput['documents']
+  proofs_of_delivery?: unknown
   quick?: {
     tail?: string
     aircraft_type?: string
@@ -2100,6 +2113,7 @@ export function tripToTrackingInput(trip: {
     legs: trip.legs,
     events: trip.events,
     documents: trip.documents,
+    proofs_of_delivery: trip.proofs_of_delivery,
     tail: resolveTrackingTail(trip, selected),
     aircraft_type:
       trip.quick?.aircraft_type ||

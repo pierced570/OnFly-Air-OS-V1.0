@@ -15,6 +15,7 @@ import { exclusiveDrawerForTrip } from '@/domain/dispatchCenter'
 import { PipelineStrip } from '@/components/PipelineStrip'
 import { EtaSheetPanel } from '@/components/EtaSheetPanel'
 import { ParticipantsPanel } from '@/components/ParticipantsPanel'
+import { ProofOfDeliveryCard } from '@/components/ProofOfDeliveryCard'
 import { TripThreadPanel } from '@/components/TripThreadPanel'
 import { PortalTripChat } from '@/components/PortalTripChat'
 import { SubmittedQuotesHistory } from '@/components/SubmittedQuotesHistory'
@@ -322,6 +323,8 @@ export default function TripPage() {
           )}
         </section>
       </div>
+
+      <ProofOfDeliveryCard trip={trip} />
 
       {q && (
         <section className="grid gap-3 sm:grid-cols-3">

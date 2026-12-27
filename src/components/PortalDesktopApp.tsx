@@ -13,6 +13,7 @@ import {
 } from 'react'
 import { Link } from 'react-router-dom'
 import { MapBackdrop } from '@/components/MapBackdrop'
+import { PortalPodCard } from '@/components/PortalPodCard'
 import { PortalRequestReceivedDesktop } from '@/components/PortalRequestReceivedDesktop'
 import type { PortalRequestReceivedSummaryInput } from '@/domain/portalRequestReceived'
 import portalMapData from '@/data/portalMapData.json'
@@ -407,6 +408,7 @@ export function PortalDesktopApp(props: {
         hasPodDoc: docs.some((d) => d.kind === 'pod'),
       })
       if (s.nextLabel) built.nextEvent = s.nextLabel.toUpperCase()
+      built.pod = view?.proofOfDelivery ?? null
       byId.set(s.id, built)
     }
 
@@ -2518,6 +2520,12 @@ function DetailCard(props: {
           })}
         </div>
       </div>
+
+      {t.pod ? (
+        <div style={{ padding: '0 16px', marginTop: 12 }}>
+          <PortalPodCard pod={t.pod} />
+        </div>
+      ) : null}
 
       {props.approveGap ? (
         <p

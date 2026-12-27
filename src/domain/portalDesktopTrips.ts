@@ -16,6 +16,7 @@ import { haversineNm } from '@/domain/geo'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
 import portalMapData from '@/data/portalMapData.json'
 import type { PortalShipmentPhase } from '@/domain/portalTracking'
+import type { ClientPodView } from '@/domain/proofOfDelivery'
 import type { SoftQuotePoint } from '@/domain/portalSoftQuote'
 
 const PORTAL_MAP_ICAOS = new Set(
@@ -77,6 +78,8 @@ export type PortalDesktopTrip = {
   trackHref: string | null
   /** Raw spine state for debugging / guards. */
   state: string
+  /** Proof of delivery for the client: photo, recipient name, UTC time. */
+  pod?: ClientPodView | null
 }
 
 export type PortalDesktopDocRow = {

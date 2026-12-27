@@ -1,86 +1,533 @@
 /**
- * One-tap check-in page (no login) — writes actuals + optional POD.
+ * One-tap leg check-in (no login) — built for one hand on a phone.
+ *
+ * Every leg is a single tap except the delivery leg, which needs a proof of
+ * delivery: a photo, the receiver's name and their phone number.
  */
-import { useMemo, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { useParams } from 'react-router-dom'
-import { completeLegCheckIn, getTripByLegToken } from '@/lib/tripStore'
 import { BrandLockup } from '@/components/BrandLockup'
+import { PodPhoto } from '@/components/PodPhoto'
+import { BRAND_PHONE, BRAND_PHONE_E164 } from '@/domain/brand'
+import {
+  formatPodTimeUtc,
+  legRequiresPod,
+  listProofsOfDelivery,
+  validatePodDraft,
+  type PodFieldErrors,
+} from '@/domain/proofOfDelivery'
+import {
+  resolveLegToken,
+  storePodPhoto,
+  type StoredPodPhoto,
+} from '@/lib/podCapture'
+import {
+  completeLegCheckIn,
+  flushPersistTrip,
+  getTripByLegToken,
+  listTripsStable,
+  subscribeTrips,
+} from '@/lib/tripStore'
+
+const SAVE_WAIT_MS = 8000
+
+function Shell(props: { children: ReactNode }) {
+  return (
+    <div
+      className="ofa-glass"
+      data-theme="dispatcher"
+      style={{
+        minHeight: '100dvh',
+        background: 'var(--ofa-bg)',
+        color: 'var(--ofa-ink)',
+        display: 'flex',
+        justifyContent: 'center',
+        padding: '20px 16px calc(20px + env(safe-area-inset-bottom))',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div style={{ width: '100%', maxWidth: 420 }}>{props.children}</div>
+    </div>
+  )
+}
+
+function Header(props: { kicker: string; title?: string; sub?: string }) {
+  return (
+    <header
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        marginBottom: 16,
+      }}
+    >
+      <BrandLockup variant="mark" className="!h-10 !w-10" />
+      <div style={{ minWidth: 0 }}>
+        <div className="g-kicker">{props.kicker}</div>
+        {props.title ? (
+          <div className="g-title" style={{ marginTop: 2 }}>
+            {props.title}
+          </div>
+        ) : null}
+        {props.sub ? (
+          <div className="g-mono" style={{ color: 'var(--ofa-mute)', marginTop: 2 }}>
+            {props.sub}
+          </div>
+        ) : null}
+      </div>
+    </header>
+  )
+}
+
+function FieldError(props: { id: string; text?: string }) {
+  if (!props.text) return null
+  return (
+    <p
+      id={props.id}
+      role="alert"
+      style={{
+        margin: '6px 2px 0',
+        font: '500 12.5px/1.3 var(--ofa-font)',
+        color: '#E8705E',
+      }}
+    >
+      {props.text}
+    </p>
+  )
+}
 
 export default function OneTapPage() {
-  const { legToken } = useParams()
-  const hit = useMemo(
-    () => (legToken ? getTripByLegToken(legToken) : null),
-    [legToken],
-  )
-  const [done, setDone] = useState(false)
-  const [podNote, setPodNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const { legToken = '' } = useParams()
+  // Live view of the store — a trip that hydrates after first paint shows up.
+  useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
+  const hit = legToken ? getTripByLegToken(legToken) : null
+
+  // Not on this device → ask Supabase (driver's own phone).
+  const [lookedUp, setLookedUp] = useState<string | null>(null)
+  useEffect(() => {
+    if (!legToken) return
+    let off = false
+    void resolveLegToken(legToken).finally(() => {
+      if (!off) setLookedUp(legToken)
+    })
+    return () => {
+      off = true
+    }
+  }, [legToken])
+
+  const ids = useId()
+  const [photo, setPhoto] = useState<StoredPodPhoto | null>(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [note, setNote] = useState('')
+  const [errors, setErrors] = useState<PodFieldErrors>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   if (!legToken || !hit) {
+    const looking = Boolean(legToken) && lookedUp !== legToken
     return (
-      <div
-        className="flex min-h-screen items-center justify-center bg-ink p-6"
-        data-theme="dispatcher"
-      >
-        <p className="text-muted">Invalid or expired check-in link.</p>
-      </div>
+      <Shell>
+        <Header kicker="Check-in" />
+        <div className="g-panel g-panel--dense" style={{ padding: 20 }}>
+          {looking ? (
+            <p className="g-detail" data-testid="one-tap-loading">
+              Finding your check-in…
+            </p>
+          ) : (
+            <>
+              <p className="g-title" data-testid="one-tap-invalid">
+                This check-in link is invalid or has expired.
+              </p>
+              <p className="g-body" style={{ marginTop: 8 }}>
+                Call dispatch and we will log it for you.
+              </p>
+              <a
+                href={`tel:${BRAND_PHONE_E164}`}
+                className="g-ghost"
+                style={{
+                  marginTop: 14,
+                  height: 48,
+                  width: '100%',
+                  textDecoration: 'none',
+                }}
+              >
+                Call {BRAND_PHONE}
+              </a>
+            </>
+          )}
+        </div>
+      </Shell>
     )
   }
 
   const { trip, leg } = hit
-  const isPod = leg.type === 'offload' || legToken.includes('del')
-  const label =
-    leg.status === 'done'
-      ? 'Already logged'
-      : isPod
-        ? 'DELIVERED — capture POD'
-        : leg.type === 'position'
-          ? 'ARRIVED / IN POSITION'
-          : leg.label.toUpperCase()
+  const needsPod = legRequiresPod(trip.legs, leg.id)
+  const isDone = leg.status === 'done'
+  const pod = listProofsOfDelivery(trip)
+    .filter((p) => !p.legacy && p.leg_id === leg.id)
+    .at(-1)
+  const tripLabel = `T-${trip.ref}`
 
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center bg-ink p-6"
-      data-theme="dispatcher"
-    >
-      <div className="w-full max-w-sm space-y-4 text-center">
-        <div className="flex flex-col items-center gap-2">
-          <BrandLockup variant="mark" className="!h-12 !w-12" />
-          <div className="text-xs uppercase tracking-[0.2em] text-gold">Check-in</div>
-        </div>
-        <p className="text-sm text-muted">
-          T-{trip.ref} · {leg.label}
-        </p>
-        {done || leg.status === 'done' ? (
-          <p className="text-onplan">Logged. You can close this page.</p>
-        ) : (
-          <>
-            {isPod && (
-              <input
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-cream"
-                placeholder="POD note / receiver name (optional)"
-                value={podNote}
-                onChange={(e) => setPodNote(e.target.value)}
+  async function waitForSave(tripId: string) {
+    setSaving(true)
+    try {
+      await Promise.race([
+        flushPersistTrip(tripId),
+        new Promise((r) => setTimeout(r, SAVE_WAIT_MS)),
+      ])
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function onPhotoPicked(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // same file can be re-picked after "Retake"
+    if (!file) return
+    setPhotoBusy(true)
+    setPhotoError(null)
+    try {
+      const stored = await storePodPhoto({ tripId: trip.id, file })
+      setPhoto(stored)
+      setErrors((prev) => ({ ...prev, photo: undefined }))
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Could not use that photo.',
+      )
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  function onSubmitPod(e: FormEvent) {
+    e.preventDefault()
+    if (photoBusy || saving) return
+    setSubmitError(null)
+    const checked = validatePodDraft({
+      hasPhoto: photo != null,
+      recipientName: name,
+      recipientPhone: phone,
+      note,
+    })
+    setErrors(checked.errors)
+    if (!checked.ok || !photo) return
+    const result = completeLegCheckIn(legToken, 'field', {
+      photo: photo.photo,
+      recipient_name: checked.value.recipient_name,
+      recipient_phone: checked.value.recipient_phone,
+      note: checked.value.note,
+    })
+    if (!result.ok) {
+      if (result.reason === 'pod_required') setErrors(result.errors ?? {})
+      else setSubmitError('Could not log this delivery. Call dispatch.')
+      return
+    }
+    void waitForSave(trip.id)
+  }
+
+  function onTap() {
+    if (saving) return
+    setSubmitError(null)
+    const result = completeLegCheckIn(legToken, 'field')
+    if (!result.ok) {
+      setSubmitError('Check-in failed. Call dispatch.')
+      return
+    }
+    void waitForSave(trip.id)
+  }
+
+  if (isDone) {
+    return (
+      <Shell>
+        <Header kicker="Check-in" title={leg.label} sub={tripLabel} />
+        <div
+          className="g-panel g-panel--dense"
+          style={{ padding: 20 }}
+          data-testid="one-tap-done"
+        >
+          <span className="g-chip g-chip--green">
+            {saving ? 'Saving…' : 'Logged'}
+          </span>
+          <p className="g-title" style={{ marginTop: 12 }}>
+            {needsPod ? 'Delivery logged. Thank you.' : 'Checked in. Thank you.'}
+          </p>
+          {pod ? (
+            <div style={{ marginTop: 14, display: 'flex', gap: 12 }}>
+              <PodPhoto
+                photo={pod.photo}
+                alt="Delivery photo"
+                style={{ width: 84, height: 84, borderRadius: 12, flexShrink: 0 }}
               />
-            )}
-            {error && <p className="text-sm text-late">{error}</p>}
-            <button
-              type="button"
-              className="w-full rounded-xl bg-gold py-10 text-xl font-semibold text-ink"
-              onClick={() => {
-                const result = completeLegCheckIn(legToken, 'field', podNote)
-                if (!result) {
-                  setError('Could not log check-in')
-                  return
-                }
-                setDone(true)
+              <div style={{ minWidth: 0 }}>
+                <div className="g-label">Received by</div>
+                <div className="g-detail" style={{ marginTop: 3 }}>
+                  {pod.recipient_name}
+                </div>
+                <div
+                  className="g-mono"
+                  style={{ color: 'var(--ofa-mute)', marginTop: 4 }}
+                >
+                  {formatPodTimeUtc(pod.delivered_at)}
+                </div>
+              </div>
+            </div>
+          ) : null}
+          <p className="g-body" style={{ marginTop: 14 }}>
+            {saving
+              ? 'Keep this page open for a moment.'
+              : 'Dispatch has it. You can close this page.'}
+          </p>
+        </div>
+      </Shell>
+    )
+  }
+
+  if (!needsPod) {
+    const label =
+      leg.type === 'position' ? 'Arrived / in position' : leg.label
+    return (
+      <Shell>
+        <Header kicker="Check-in" title={leg.label} sub={tripLabel} />
+        <div className="g-panel g-panel--dense" style={{ padding: 20 }}>
+          <p className="g-body">One tap logs the time for dispatch.</p>
+          <button
+            type="button"
+            className="g-btn"
+            style={{ width: '100%', height: 64, marginTop: 14, fontSize: 16 }}
+            onClick={onTap}
+            data-testid="one-tap-button"
+          >
+            {label}
+          </button>
+          {submitError ? (
+            <FieldError id={`${ids}-err`} text={submitError} />
+          ) : null}
+        </div>
+      </Shell>
+    )
+  }
+
+  const photoId = `${ids}-photo`
+  return (
+    <Shell>
+      <Header kicker="Delivery check-in" title={leg.label} sub={tripLabel} />
+      <form
+        onSubmit={onSubmitPod}
+        noValidate
+        className="g-panel g-panel--dense"
+        style={{ padding: 16, display: 'grid', gap: 14 }}
+        data-testid="pod-form"
+      >
+        <div>
+          <input
+            id={photoId}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={onPhotoPicked}
+            aria-describedby={errors.photo ? `${ids}-e-photo` : undefined}
+            data-testid="pod-photo-input"
+            style={{
+              position: 'absolute',
+              width: 1,
+              height: 1,
+              opacity: 0,
+              pointerEvents: 'none',
+            }}
+          />
+          {photo ? (
+            <div>
+              <img
+                src={photo.previewUrl}
+                alt="Delivery photo preview"
+                data-testid="pod-photo-preview"
+                style={{
+                  width: '100%',
+                  maxHeight: 240,
+                  objectFit: 'cover',
+                  borderRadius: 14,
+                  display: 'block',
+                }}
+              />
+              <label
+                htmlFor={photoId}
+                className="g-ghost"
+                style={{ marginTop: 8, height: 48, width: '100%' }}
+              >
+                {photoBusy ? 'Processing…' : 'Retake photo'}
+              </label>
+              {photo.uploadFailed ? (
+                <p className="g-body" style={{ marginTop: 6 }}>
+                  No signal for the upload — the photo is saved on this phone.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <label
+              htmlFor={photoId}
+              data-testid="pod-photo-button"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                minHeight: 132,
+                borderRadius: 14,
+                cursor: 'pointer',
+                border: `1px dashed ${errors.photo ? '#E8705E' : 'rgba(227,179,65,.55)'}`,
+                background: 'rgba(201,162,39,.08)',
+                font: '500 16px/1.2 var(--ofa-font)',
+                color: 'var(--ofa-ink)',
               }}
             >
-              {label}
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+              <svg
+                width="30"
+                height="30"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#E3B341"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
+                <circle cx="12" cy="13" r="3.4" />
+              </svg>
+              {photoBusy ? 'Processing photo…' : 'Take a photo of the delivery'}
+              <span className="g-label">Required</span>
+            </label>
+          )}
+          <FieldError id={`${ids}-e-photo`} text={photoError ?? errors.photo} />
+        </div>
+
+        <div>
+          <label className="g-label" htmlFor={`${ids}-name`}>
+            Received by
+          </label>
+          <div
+            className="g-field"
+            style={{
+              marginTop: 6,
+              height: 54,
+              borderColor: errors.recipient_name ? '#E8705E' : undefined,
+            }}
+          >
+            <input
+              id={`${ids}-name`}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value)
+                // Typing clears that field's error; it is re-checked on submit.
+                if (errors.recipient_name) {
+                  setErrors((prev) => ({ ...prev, recipient_name: undefined }))
+                }
+              }}
+              placeholder="Name of the person who took it"
+              autoComplete="off"
+              autoCapitalize="words"
+              enterKeyHint="next"
+              aria-invalid={Boolean(errors.recipient_name)}
+              aria-describedby={
+                errors.recipient_name ? `${ids}-e-name` : undefined
+              }
+              data-testid="pod-name"
+              style={{ fontSize: 16 }}
+            />
+          </div>
+          <FieldError id={`${ids}-e-name`} text={errors.recipient_name} />
+        </div>
+
+        <div>
+          <label className="g-label" htmlFor={`${ids}-phone`}>
+            Their phone number
+          </label>
+          <div
+            className="g-field"
+            style={{
+              marginTop: 6,
+              height: 54,
+              borderColor: errors.recipient_phone ? '#E8705E' : undefined,
+            }}
+          >
+            <input
+              id={`${ids}-phone`}
+              type="tel"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value)
+                if (errors.recipient_phone) {
+                  setErrors((prev) => ({ ...prev, recipient_phone: undefined }))
+                }
+              }}
+              placeholder="(555) 555-5555"
+              autoComplete="off"
+              enterKeyHint="done"
+              aria-invalid={Boolean(errors.recipient_phone)}
+              aria-describedby={
+                errors.recipient_phone ? `${ids}-e-phone` : undefined
+              }
+              data-testid="pod-phone-input"
+              style={{ fontSize: 16 }}
+            />
+          </div>
+          <FieldError id={`${ids}-e-phone`} text={errors.recipient_phone} />
+        </div>
+
+        <div>
+          <label className="g-label" htmlFor={`${ids}-note`}>
+            Note (optional)
+          </label>
+          <div className="g-field" style={{ marginTop: 6, height: 54 }}>
+            <input
+              id={`${ids}-note`}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Dock 4, left with receiving…"
+              autoComplete="off"
+              data-testid="pod-note"
+              style={{ fontSize: 16 }}
+            />
+          </div>
+        </div>
+
+        <div
+          style={{
+            position: 'sticky',
+            bottom: 'calc(8px + env(safe-area-inset-bottom))',
+          }}
+        >
+          <button
+            type="submit"
+            className="g-btn"
+            disabled={photoBusy}
+            style={{
+              width: '100%',
+              height: 60,
+              fontSize: 16,
+              opacity: photoBusy ? 0.6 : 1,
+              backgroundColor: 'rgba(10,10,12,.92)',
+            }}
+            data-testid="pod-submit"
+          >
+            Confirm delivered
+          </button>
+          <FieldError id={`${ids}-e-submit`} text={submitError ?? undefined} />
+        </div>
+      </form>
+    </Shell>
   )
 }

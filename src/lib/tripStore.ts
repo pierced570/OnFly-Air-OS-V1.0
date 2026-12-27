@@ -52,6 +52,17 @@ import {
 } from '@/domain/portalTracking'
 import { roleOnOpsThread } from '@/domain/tripThread'
 import {
+  buildProofOfDelivery,
+  legRequiresPod,
+  mergeProofsOfDelivery,
+  podDocumentFor,
+  stripInlinePodPhotos,
+  validatePodDraft,
+  type PodFieldErrors,
+  type PodPhotoRef,
+  type ProofOfDelivery,
+} from '@/domain/proofOfDelivery'
+import {
   mergePortalChatMessages,
   portalChatFromEvents,
   appendPortalChatMessage,
@@ -488,6 +499,12 @@ export type TripStoreRow = {
   participants: TripParticipant[]
   thread: ThreadMessage[]
   documents: TripDocument[]
+  /**
+   * Typed proof-of-delivery records (photo, recipient name + phone, UTC
+   * time, leg). Older trips only have a `documents` stub — read both with
+   * `listProofsOfDelivery` from `@/domain/proofOfDelivery`.
+   */
+  proofs_of_delivery?: ProofOfDelivery[]
   invoice: TripInvoice | null
   client_id?: string
   /** Denormalized client display name for Dispatch cards / docs. */
@@ -651,7 +668,21 @@ function persistLocal(): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify([...trips.values()]))
   } catch {
-    /* quota / private mode */
+    // Quota: inline POD photos are the only large payload on a trip. Keep
+    // them in memory and persist everything else rather than nothing.
+    try {
+      const slim = [...trips.values()].map((t) =>
+        t.proofs_of_delivery?.length
+          ? {
+              ...t,
+              proofs_of_delivery: stripInlinePodPhotos(t.proofs_of_delivery),
+            }
+          : t,
+      )
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(slim))
+    } catch {
+      /* quota / private mode */
+    }
   }
 }
 
@@ -1278,6 +1309,40 @@ export function ensureTripInSession(row: TripStoreRow): TripStoreRow {
 }
 
 /**
+ * Merge ONE trip loaded from Supabase into the session (public token pages
+ * such as the one-tap leg link). Unlike `replaceTripsFromDb` it never prunes
+ * other trips. The DB row wins for spine fields; device-only overlays
+ * (documents, thread, POD photos, unsynced events) are kept.
+ */
+export function upsertTripFromDb(row: TripStoreRow): TripStoreRow | null {
+  if (deletedTripIds.has(row.id)) return null
+  const existing = trips.get(row.id)
+  if (existing) {
+    if (!row.documents.length) row.documents = existing.documents
+    if (!row.thread.length) row.thread = existing.thread
+    if (!row.legs.length) row.legs = existing.legs
+    if (!row.eta_chain.length) row.eta_chain = existing.eta_chain
+    row.events = row.events.length
+      ? mergeTripEvents(row.events, existing.events)
+      : existing.events
+    row.proofs_of_delivery = mergeProofsOfDelivery(
+      row.proofs_of_delivery,
+      existing.proofs_of_delivery,
+    )
+    if (!row.code && existing.code) row.code = existing.code
+  }
+  if (!row.code || !isValidTripCode(row.code)) {
+    row.code = allocateTripCode(row.id)
+  } else {
+    row.code = normalizeTripCode(row.code)
+  }
+  trips.set(row.id, row)
+  if (row.ref >= refSeq) refSeq = row.ref + 1
+  bump()
+  return row
+}
+
+/**
  * Remove a trip from the desk queue (local + soft-delete in Supabase).
  * Does not hard-DELETE — trip_events are append-only. Sets trips.discarded_at.
  */
@@ -1442,6 +1507,13 @@ export function replaceTripsFromDb(
       if (!r.thread.length && existing.thread.length) r.thread = existing.thread
       if (!r.documents.length && existing.documents.length) {
         r.documents = existing.documents
+      }
+      // A POD photo taken offline lives only on this device until it uploads.
+      if (r.proofs_of_delivery?.length || existing.proofs_of_delivery?.length) {
+        r.proofs_of_delivery = mergeProofsOfDelivery(
+          r.proofs_of_delivery,
+          existing.proofs_of_delivery,
+        )
       }
       if (!r.eta_chain.length && existing.eta_chain.length) {
         r.eta_chain = existing.eta_chain
@@ -2150,16 +2222,63 @@ export function getTripByLegToken(token: string): {
   return null
 }
 
+/** Photo + recipient captured on the delivery leg of the one-tap page. */
+export type PodCheckInInput = {
+  photo: PodPhotoRef
+  recipient_name: string
+  recipient_phone: string
+  note?: string
+}
+
+export type LegCheckInResult =
+  | {
+      ok: true
+      trip: TripStoreRow
+      leg: TripLegRow
+      pod: ProofOfDelivery | null
+    }
+  | {
+      ok: false
+      reason: 'not_found' | 'pod_required'
+      errors?: PodFieldErrors
+    }
+
+/** True when this leg cannot be completed without a proof of delivery. */
+export function legTokenRequiresPod(token: string): boolean {
+  const hit = getTripByLegToken(token)
+  return hit ? legRequiresPod(hit.trip.legs, hit.leg.id) : false
+}
+
+/**
+ * One-tap leg check-in. Every leg is a single tap except the delivery leg,
+ * which needs a proof of delivery (photo + recipient name + phone).
+ */
 export function completeLegCheckIn(
   token: string,
   actor = 'field',
-  podNote?: string,
-): { trip: TripStoreRow; leg: TripLegRow } | null {
+  pod?: PodCheckInInput,
+): LegCheckInResult {
   const hit = getTripByLegToken(token)
-  if (!hit) return null
+  if (!hit) return { ok: false, reason: 'not_found' }
+  const isPodLeg = legRequiresPod(hit.trip.legs, hit.leg.id)
+  const already = hit.leg.status === 'done'
+  let podValue: ReturnType<typeof validatePodDraft>['value'] | null = null
+  if (isPodLeg && !already) {
+    const checked = validatePodDraft({
+      hasPhoto: Boolean(pod?.photo),
+      recipientName: pod?.recipient_name ?? '',
+      recipientPhone: pod?.recipient_phone ?? '',
+      note: pod?.note,
+    })
+    if (!checked.ok) {
+      return { ok: false, reason: 'pod_required', errors: checked.errors }
+    }
+    podValue = checked.value
+  }
   const now = new Date().toISOString()
   let wantDelivered = false
   let wantInProgress = false
+  let recorded: ProofOfDelivery | null = null
   mutateTrip(hit.trip.id, (t) => {
     const leg = t.legs.find((l) => l.id === hit.leg.id)
     if (!leg || leg.status === 'done') return
@@ -2214,13 +2333,30 @@ export function completeLegCheckIn(
         href: `/trips/${t.id}`,
       })
     }
-    if (leg.type === 'offload' || token.includes('del')) {
-      t.documents.push({
+    if (isPodLeg && podValue && pod) {
+      recorded = buildProofOfDelivery({
         id: crypto.randomUUID(),
-        kind: 'pod',
-        title: podNote?.trim() || `POD · T-${t.ref}`,
+        legId: leg.id,
+        photo: pod.photo,
+        recipientName: podValue.recipient_name,
+        recipientPhone: podValue.recipient_phone,
+        note: podValue.note,
+        deliveredAt: now,
+        capturedBy: actor,
+      })
+      t.proofs_of_delivery = [...(t.proofs_of_delivery ?? []), recorded]
+      t.documents.push(podDocumentFor(recorded, t.ref) as TripDocument)
+      // Client timeline reads `pod`; phone number stays off the event log.
+      t.events.push({
         at: now,
-        url: `#pod-${leg.id.slice(0, 8)}`,
+        actor,
+        kind: 'pod',
+        payload: {
+          pod_id: recorded.id,
+          leg_id: leg.id,
+          recipient_name: recorded.recipient_name,
+          photo: recorded.photo?.kind ?? 'none',
+        },
       })
       if (t.state === 'booked' || t.state === 'in_progress') wantDelivered = true
     } else if (t.state === 'booked') {
@@ -2246,7 +2382,11 @@ export function completeLegCheckIn(
       /* already past */
     }
   }
-  return getTripByLegToken(token)
+  // By id, not token — tokens are expired when trip comms are disbanded.
+  const tripAfter = getTrip(hit.trip.id)
+  const legAfter = tripAfter?.legs.find((l) => l.id === hit.leg.id)
+  if (!tripAfter || !legAfter) return { ok: false, reason: 'not_found' }
+  return { ok: true, trip: tripAfter, leg: legAfter, pod: recorded }
 }
 
 export function postThreadMessage(
