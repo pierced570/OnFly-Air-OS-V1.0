@@ -46,6 +46,7 @@
     "status": "Used before",
     "weCallThem": "Fed Air",
     "carriesMechanics": "Yes",
+    "contact": "Mario",
     "callout": "2Hrs",
     "hrs24": true,
     "usefulness": 7,
@@ -139,6 +140,9 @@
     "hrs24": true,
     "usefulness": 8,
     "notes": "NEED PAX Weight, DOB, and Names every flight (Request from client Immediately)"
+  },
+  "DATA": {
+    "phone": "414-482-1711"
   },
   "DJSA": {
     "status": "Approved",
@@ -280,6 +284,9 @@
     "carriesMechanics": "Yes",
     "usefulness": 5
   },
+  "MCCA": {
+    "phone": "800-722-8625"
+  },
   "MLJA": {
     "status": "Used before",
     "weCallThem": "Miller",
@@ -391,6 +398,7 @@
     ],
     "carriesMechanics": "Yes",
     "phone": "855-435-9522",
+    "contact": "Marco Cavazzoni",
     "callout": "2 Hrs",
     "hrs24": true,
     "usefulness": 6,
@@ -435,7 +443,10 @@
       "GTA Air"
     ],
     "carriesMechanics": "No",
-    "usefulness": 5
+    "phone": "800-217-0950",
+    "contact": "Dispatch, dispatch@gtaair.com",
+    "usefulness": 5,
+    "notes": "Emails its airplane list to info@ most days. Often has a Bonanza and a Baron at Washington Dulles."
   },
   "Y5TA": {
     "status": "Approved",
@@ -471,9 +482,11 @@
     "notes": "King Air for pax - TBM for cargo"
   },
   "x:air-cargo-carriers": {
+    "phone": "414-482-1711",
     "notes": "Large cargo aircraft. Not on the Part 135 list."
   },
   "x:ameristar-air-cargo": {
+    "status": "Used before",
     "phone": "972-248-2478",
     "notes": "Large cargo aircraft. Not on the Part 135 list. We have used their Falcon 20s, not the DC-9s."
   },
@@ -500,9 +513,12 @@
     "notes": "Cam Is Charter guy here - floating CJ's and DA-42's often in TX"
   },
   "x:kalitta-charters-ii": {
+    "phone": "800-525-4882",
+    "contact": "Steve Paduchak",
     "notes": "Large cargo aircraft. Not on the Part 135 list."
   },
   "x:usa-jet-airlines": {
+    "phone": "734-547-7200",
     "notes": "Large cargo aircraft. Not on the Part 135 list."
   },
   "x:zanesville-aviation": {
