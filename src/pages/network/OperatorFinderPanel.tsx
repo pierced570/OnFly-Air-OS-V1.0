@@ -699,7 +699,13 @@ export function OperatorFinderPanel() {
                   }
                 }
                 return (
-                  <div key={`${hit.kind}:${hit.kind === 'aircraft' ? hit.tail : ''}:${key}`} style={{ display: 'grid', gap: 8 }}>
+                  // minmax(0, 1fr): the row, its notes and its card share one column that
+                  // stays as wide as the list. Left to size itself, the column grew to the
+                  // card's longest unbroken line and pushed all three past a phone's edge.
+                  <div
+                    key={`${hit.kind}:${hit.kind === 'aircraft' ? hit.tail : ''}:${key}`}
+                    style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}
+                  >
                     <HitRow hit={hit} open={open || tailOpen} onToggle={toggle} />
                     {tailOpen && hit.kind === 'aircraft' && (
                       <TeamNotesPanel kind="aircraft" subjectKey={hit.tail} about={hit.tail} title="Team notes on this aircraft" />
