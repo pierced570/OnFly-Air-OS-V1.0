@@ -1,0 +1,48 @@
+/* Ground carrier sign-up (/ground/join) and its review card on the Ground tab.
+   Sits on the dark glass kit in ofa-glass.css — only what that kit lacks. */
+
+.gj{min-height:100dvh;background:var(--ofa-bg);color:var(--ofa-ink);display:flex;justify-content:center;padding:20px 16px calc(28px + env(safe-area-inset-bottom));box-sizing:border-box;font-family:var(--ofa-font)}
+.gj-col{width:100%;max-width:520px;display:grid;gap:14px;align-content:start}
+.gj-sec{padding:16px;display:grid;gap:12px}
+.gj-sec > h2{margin:0;font:600 15px/1.25 var(--ofa-font);color:var(--ofa-ink)}
+.gj-sec > h2 small{display:block;margin-top:3px;font:400 12.5px/1.4 var(--ofa-font);color:var(--ofa-mute)}
+.gj-two{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+@media (max-width:359px){.gj-two{grid-template-columns:1fr}}
+
+.gj-lab{display:block;min-width:0}
+.gj-lab > .g-label{display:block;font-size:13px}
+.gj-lab > .g-field{margin-top:6px;height:50px}
+.gj-lab .g-field input{font-size:16px}
+.gj-lab .g-field input[type="date"]{color-scheme:dark;min-height:24px}
+.gj-unit{flex-shrink:0;font:400 13px/1 var(--ofa-font);color:var(--ofa-mute)}
+.gj-lab.is-bad > .g-field{border-color:rgba(214,84,70,.75)}
+.gj-err{margin-top:6px;font:400 12.5px/1.35 var(--ofa-font);color:#F0907F}
+
+.gj-area{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-height:96px;padding:12px 14px;border-radius:12px;resize:vertical;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.28));border:1px solid rgba(255,255,255,.12);color:var(--ofa-ink);font:400 16px/1.45 var(--ofa-font);outline:0}
+.gj-area::placeholder{color:#6A6A70}
+.gj-area:focus{border-color:rgba(227,179,65,.55);box-shadow:0 0 0 3px rgba(201,162,39,.08)}
+
+.gj-veh{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 4px 4px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03)}
+.gj-veh.is-on{border-color:rgba(201,162,39,.5);background:rgba(201,162,39,.08)}
+.gj-veh-name{flex:1;min-width:0;font:400 14.5px/1.25 var(--ofa-font);color:var(--ofa-ink)}
+.gj-veh-n{width:28px;text-align:center;font:600 16px/1 var(--ofa-mono);color:var(--ofa-ink)}
+.gj-step{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:var(--ofa-ink);font:400 22px/1 var(--ofa-font);cursor:pointer}
+.gj-step:disabled{opacity:.35;cursor:default}
+.gj-step:active:not(:disabled){background:rgba(227,179,65,.22)}
+
+.gj .g-check{min-height:50px;font-size:14.5px}
+.gj .g-check-box{width:18px;height:18px;border-radius:4px}
+.gj .g-btn{width:100%;height:56px;font-size:16px;text-decoration:none;box-sizing:border-box}
+.gj .g-btn:disabled{opacity:.6;cursor:default}
+.gj-alert{padding:12px 14px;border-radius:12px;border:1px solid rgba(214,84,70,.55);background:rgba(214,84,70,.1);font:400 13.5px/1.45 var(--ofa-font);color:#F3B3A8}
+.gj-fine{font:400 12.5px/1.5 var(--ofa-font);color:var(--ofa-mute);text-align:center}
+.gj-link{background:none;border:0;padding:8px 0;color:var(--ofa-gold-2);font:500 14px/1.3 var(--ofa-font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.gj-pre{margin:8px 0 0;padding:12px;border-radius:10px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.08);font:400 12px/1.5 var(--ofa-mono);color:#C8C4BA;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.gj details > summary{cursor:pointer;font:500 13.5px/1.3 var(--ofa-font);color:var(--ofa-mute);padding:6px 0}
+
+/* Review card on the Ground tab */
+.gj-review{padding:16px;display:grid;gap:12px;border-color:rgba(227,179,65,.45)}
+.gj-review dl{margin:0;display:grid;gap:8px 14px;grid-template-columns:minmax(96px,max-content) 1fr}
+.gj-review dt{font:400 12.5px/1.4 var(--ofa-font);color:var(--ofa-mute)}
+.gj-review dd{margin:0;font:400 13.5px/1.4 var(--ofa-font);color:var(--ofa-ink);overflow-wrap:anywhere;white-space:pre-line}
+.gj-review-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

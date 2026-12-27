@@ -39,6 +39,7 @@ import {
   type GroundCourier,
 } from '@/lib/groundCourierStore'
 import { findGroundSupport } from '@/lib/groundSupport'
+import { CopySignupLink, GroundSignupReview } from '@/pages/network/GroundSignupReview'
 
 type VehicleDraft = {
   id: string
@@ -195,10 +196,12 @@ function CallLink(props: { phone: string; small?: boolean }) {
   )
 }
 
-function NearAirport(props: { vendorCount: number }) {
+function NearAirport(props: { vendorCount: number; initialCode?: string | null }) {
   // A link from the operator finder arrives as ?tab=couriers&at=KCAK&lb=150.
   const [params] = useSearchParams()
-  const [code, setCode] = useState(() => (params.get('at') ?? '').toUpperCase())
+  const [code, setCode] = useState(() =>
+    (props.initialCode ?? params.get('at') ?? '').toUpperCase(),
+  )
   const [weight, setWeight] = useState(() => params.get('lb') ?? '')
   const [l, setL] = useState('')
   const [w, setW] = useState('')
@@ -760,6 +763,8 @@ export function GroundCouriersPanel() {
   const [q, setQ] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Set when a dispatcher asks to see a newly added carrier ranked at its home field.
+  const [nearCode, setNearCode] = useState<string | null>(null)
   const today = new Date().toISOString()
 
   const filtered = useMemo(() => {
@@ -836,7 +841,13 @@ export function GroundCouriersPanel() {
         </p>
       </header>
 
-      <NearAirport vendorCount={rows.length} />
+      <GroundSignupReview vendors={rows} onShowNear={setNearCode} />
+
+      <NearAirport
+        key={nearCode ?? 'from-link'}
+        vendorCount={rows.length}
+        initialCode={nearCode}
+      />
 
       {draft ? (
         <VendorForm
@@ -882,6 +893,7 @@ export function GroundCouriersPanel() {
           >
             Add vendor
           </button>
+          <CopySignupLink />
         </div>
 
         {filtered.length === 0 ? (
@@ -926,7 +938,11 @@ export function GroundCouriersPanel() {
                         {r.last_call_note}
                       </span>
                     ) : null}
-                    {r.notes ? <span className="g-row-s">{r.notes}</span> : null}
+                    {r.notes ? (
+                      <span className="g-row-s" style={{ whiteSpace: 'pre-line' }}>
+                        {r.notes}
+                      </span>
+                    ) : null}
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <span className={STATUS_CHIP[r.status]}>

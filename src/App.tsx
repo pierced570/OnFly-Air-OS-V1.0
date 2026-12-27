@@ -38,6 +38,7 @@ const ManifestPage = lazy(() => import('@/pages/ManifestPage'))
 const OnboardPage = lazy(() => import('@/pages/OnboardPage'))
 const ClientOnboardPage = lazy(() => import('@/pages/ClientOnboardPage'))
 const VendorPacketPage = lazy(() => import('@/pages/VendorPacketPage'))
+const GroundJoinPage = lazy(() => import('@/pages/GroundJoinPage'))
 const ScratchPadPage = lazy(() => import('@/pages/ScratchPadPage'))
 const DeskParsePage = lazy(() => import('@/pages/DeskParsePage'))
 const DispatchCenterPage = lazy(() => import('@/pages/DispatchCenterPage'))
@@ -75,6 +76,7 @@ function isPublic(pathname: string) {
     pathname.startsWith('/join/') ||
     pathname === '/vendor' ||
     pathname.startsWith('/vendor/') ||
+    pathname === '/ground/join' ||
     (import.meta.env.DEV && pathname.startsWith('/dev/'))
   )
 }
@@ -204,6 +206,8 @@ export function App() {
         <Route path="/onboard" element={<OnboardPage />} />
         <Route path="/join/:token" element={<OperatorPacketPage />} />
         <Route path="/vendor" element={<VendorPacketPage />} />
+        {/* Public ground carrier sign-up — text this link to a courier */}
+        <Route path="/ground/join" element={<GroundJoinPage />} />
         {/* Isolated glass redesign previews (docs 02+) — local dev only */}
         {import.meta.env.DEV ? (
           <Route path="/dev/map-backdrop" element={<MapBackdropDemoPage />} />
