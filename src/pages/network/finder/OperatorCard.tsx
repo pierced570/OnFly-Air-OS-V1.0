@@ -27,6 +27,7 @@ import {
   type YesNoUnknown,
 } from '@/domain/operatorDirectory'
 import { STATUS_LOCKED_LINE, statusStampLine } from '@/domain/operatorMarks'
+import { OUR_LIST_CHIP } from '@/domain/ourOperators'
 import {
   CALL_RESULTS,
   CALL_RESULT_LABEL,
@@ -67,6 +68,7 @@ import {
   formatMoney,
   telHref,
 } from '@/pages/network/finder/finderUi'
+import { OurListLines, type ConfirmSame, type OurCardInfo } from '@/pages/network/finder/OurOperators'
 
 export type CardTrip = { pickup?: string; dropoff?: string; people?: number }
 
@@ -432,6 +434,8 @@ export function OperatorCard({
   matched,
   tips: tipsProp,
   now: nowProp,
+  our,
+  onConfirmOur,
 }: {
   operator: FinderOperator
   ranked?: RankedOperator | null
@@ -444,6 +448,10 @@ export function OperatorCard({
   tips?: readonly TipView[]
   /** ISO now, so every card on a list agrees. */
   now?: string
+  /** What OnFly's own operator list says about this operator, when it is on it. */
+  our?: OurCardInfo | null
+  /** A person says one of our operators is this one. */
+  onConfirmOur?: ConfirmSame
 }) {
   const [open, setOpen] = useState(defaultOpen)
   const [allTips, setAllTips] = useState(false)
@@ -537,11 +545,18 @@ export function OperatorCard({
         </div>
         <div className="opf-chips">
           <span className={`opf-chip opf-chip--${STATUS_TONE[op.status]}`}>{tier === 3 ? 'New lead' : op.status}</span>
+          {our && our.matched.length > 0 && (
+            <span className="opf-chip opf-chip--gold" data-testid="finder-our-chip">
+              {OUR_LIST_CHIP}
+            </span>
+          )}
           {callList?.pickupRank != null && <span className="opf-chip opf-chip--gold">#{callList.pickupRank} {callList.pickupList}</span>}
           {(op.hrs24 || callList?.phone24) && <span className="opf-chip">24 hr</span>}
           <TeamNotesChip kind="operator" subjectKey={op.key} onOpen={() => setOpen(true)} />
         </div>
       </div>
+
+      {our && <OurListLines op={op} info={our} onConfirm={onConfirmOur} />}
 
       {ranked?.live && (
         <div className="opf-liveline" role="note">
