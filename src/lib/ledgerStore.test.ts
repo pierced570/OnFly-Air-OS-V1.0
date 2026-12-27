@@ -7,7 +7,18 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { FinancialRecord } from '@/domain/financials'
 import { tripMoney, type LedgerBundle } from '@/domain/ledger'
 import { makeBundle } from '@/domain/ledger/testKit'
-import { assembleBundles, eventFromRow, eventToRow, inboxFromRow, inboxToRow, tripFromRow, tripToRow } from '@/lib/db/ledgerDb'
+import {
+  assembleBundles,
+  eventFromRow,
+  eventToRow,
+  inboxFromRow,
+  inboxToRow,
+  isMissingTableError,
+  tripFromRow,
+  tripToRow,
+  vendorTaxFromRow,
+  vendorTaxToRow,
+} from '@/lib/db/ledgerDb'
 import { listFinancials, upsertFinancial } from '@/lib/financialsStore'
 import { booksSnapshotFromJson, defaultCheckRange, sampleBooksSnapshot } from '@/lib/ledgerBooks'
 import {
@@ -17,12 +28,14 @@ import {
   decideInboxItem,
   dismissInboxItem,
   getLedgerState,
+  markW9,
   mergeBookedTrip,
   reopenInboxItem,
   importOldSheetToLive,
   oldSheetTripCount,
   runLedgerCheck,
   subscribeLedger,
+  todayUtc,
   updateInboxParsed,
 } from '@/lib/ledgerStore'
 
@@ -178,6 +191,89 @@ describe('ledger store, demo mode', () => {
     expect(r.message).toMatch(/amount/)
   })
 
+  it('holds the funding choice while the operator has no W-9 on file', async () => {
+    const b = booked()
+    const a = b.assignments[0]!
+    expect(getLedgerState().w9_ready).toBe(true)
+    expect(getLedgerState().vendor_tax).toEqual([])
+    const held = await chooseFunding({ ledger_trip_id: b.trip.id, assignment_id: a.id, source: 'own_cash' })
+    expect(held).toMatchObject({ ok: false })
+    expect(held.message).toBe('No W-9 on file for Acme Air Charter. Get one before this bill is paid.')
+    expect(booked().fundings).toEqual([])
+  })
+
+  it('records a W-9 for the session, which opens the funding choice', async () => {
+    const b = booked()
+    const a = b.assignments[0]!
+    const choose = () => chooseFunding({ ledger_trip_id: b.trip.id, assignment_id: a.id, source: 'card' })
+
+    // Nothing is recorded without a name, or with a date that cannot be right.
+    expect(await markW9({ operatorName: '  ', onFile: true })).toMatchObject({ ok: false })
+    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, receivedOn: '2999-01-01' })).toMatchObject({
+      ok: false,
+      message: 'The date received cannot be after today.',
+    })
+    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, receivedOn: '2020-02-31' })).toMatchObject({
+      ok: false,
+    })
+    expect(getLedgerState().vendor_tax).toEqual([])
+
+    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, receivedOn: '2020-03-01' })).toEqual({
+      ok: true,
+      message: 'W-9 on file for Acme Air Charter.',
+    })
+    expect(getLedgerState().vendor_tax).toEqual([
+      {
+        vendor_key: 'acme air charter',
+        display_name: 'Acme Air Charter',
+        w9_on_file: true,
+        w9_received_on: '2020-03-01',
+        exempt: false,
+        updated_by: expect.any(String),
+        updated_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      },
+    ])
+    expect(await choose()).toMatchObject({ ok: true })
+    expect(booked().fundings[0]).toMatchObject({ source: 'card' })
+
+    // Taking the W-9 off holds the choice again. Exempt on its own opens nothing.
+    expect(await markW9({ operatorName: 'acme air charter, llc', onFile: false, exempt: true })).toMatchObject({
+      ok: true,
+      message: 'W-9 taken off for Acme Air Charter.',
+    })
+    expect(getLedgerState().vendor_tax).toEqual([
+      expect.objectContaining({ display_name: 'Acme Air Charter', w9_on_file: false, w9_received_on: null, exempt: true }),
+    ])
+    expect(await choose()).toMatchObject({ ok: false })
+
+    // Recorded again with no date: today. Exempt stays as it was until changed.
+    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true })).toMatchObject({ ok: true })
+    expect(getLedgerState().vendor_tax[0]).toMatchObject({ w9_on_file: true, w9_received_on: todayUtc(), exempt: true })
+    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, exempt: false })).toEqual({
+      ok: true,
+      message: 'Acme Air Charter is no longer marked exempt.',
+    })
+    expect(getLedgerState().vendor_tax).toHaveLength(1)
+    expect(getLedgerState().vendor_tax[0]).toMatchObject({ w9_on_file: true, w9_received_on: todayUtc(), exempt: false })
+    expect(await choose()).toMatchObject({ ok: true })
+  })
+
+  it('marking an operator exempt says so and is not a W-9', async () => {
+    expect(await markW9({ operatorName: 'Example Air LLC', onFile: false, exempt: true })).toEqual({
+      ok: true,
+      message: 'Example Air LLC is marked exempt from a 1099.',
+    })
+    const record = () => getLedgerState().vendor_tax.find((r) => r.vendor_key === 'example air')
+    expect(record()).toMatchObject({ display_name: 'Example Air LLC', w9_on_file: false, w9_received_on: null, exempt: true })
+    expect(await markW9({ operatorName: 'Example Air LLC', onFile: false, exempt: false })).toEqual({
+      ok: true,
+      message: 'Example Air LLC is no longer marked exempt.',
+    })
+    expect(record()).toMatchObject({ w9_on_file: false, exempt: false })
+    // The other operator's W-9 is untouched.
+    expect(getLedgerState().vendor_tax).toHaveLength(2)
+  })
+
   it('records the funding choice and uses the fee rate in settings', async () => {
     const b = booked()
     const a = b.assignments[0]!
@@ -199,6 +295,11 @@ describe('ledger store, demo mode', () => {
     await wait()
     expect(booked().assignments[0]!.final_cost_cents).toBe(520_000)
     expect(booked().fundings[0]!.source).toBe('own_cash')
+    expect(
+      getLedgerState()
+        .vendor_tax.filter((r) => r.w9_on_file)
+        .map((r) => r.display_name),
+    ).toEqual(['Acme Air Charter'])
   })
 
   it('the old sheet can only be brought in by a signed-in person', async () => {
@@ -280,6 +381,38 @@ describe('database rows', () => {
       due_date: null,
     })
     expect(inboxFromRow(inboxToRow(item))).toEqual(item)
+  })
+
+  it('round-trips a vendor tax record, filed under the vendor key', () => {
+    const record = {
+      vendor_key: 'example air',
+      display_name: 'Example Air LLC',
+      w9_on_file: true,
+      w9_received_on: '2030-01-15',
+      exempt: true,
+      updated_by: 'Test Person',
+      updated_at: '2030-01-15T12:00:00.000Z',
+    }
+    expect(vendorTaxToRow(record).id).toBe('example air')
+    expect(vendorTaxFromRow(vendorTaxToRow(record))).toEqual(record)
+    // No W-9 means no received date, whatever the row holds.
+    expect(vendorTaxFromRow({ id: 'sample jet', w9_on_file: false, w9_received_on: '2030-01-15' })).toMatchObject({
+      vendor_key: 'sample jet',
+      w9_on_file: false,
+      w9_received_on: null,
+      exempt: false,
+    })
+    expect(vendorTaxFromRow({ id: 'sample jet', w9_on_file: 'yes' }).w9_on_file).toBe(false)
+  })
+
+  it('tells a missing table from any other failure', () => {
+    expect(
+      isMissingTableError(
+        new Error("ledger_vendor_tax: Could not find the table 'public.ledger_vendor_tax' in the schema cache"),
+      ),
+    ).toBe(true)
+    expect(isMissingTableError(new Error('ledger_vendor_tax: relation "public.ledger_vendor_tax" does not exist'))).toBe(true)
+    expect(isMissingTableError(new Error('ledger_vendor_tax: permission denied for table ledger_vendor_tax'))).toBe(false)
   })
 
   it('puts flat rows back together as one bundle per trip', () => {
