@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
+import { finderHref } from '@/domain/networkHub'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { clearAwbFlag, tripNeedsAwb } from '@/lib/awbFlagFlow'
 import {
@@ -72,6 +73,8 @@ export default function TripPage() {
   // Active trips link straight to their stage on Dispatch (offers, quotes,
   // approved, tracking) — the trip record is never a dead end.
   const deskStage = exclusiveDrawerForTrip(trip)
+  // First flown leg — fills in the operator finder from this trip.
+  const finderLeg = trip.legs.find((l) => l.origin && l.dest) ?? null
   const margin = q != null ? q.client_price - q.vendor_cost : null
   const nextStates = (
     ['in_progress', 'delivered', 'invoiced', 'closed', 'cancelled', 'lost'] as const
@@ -381,6 +384,18 @@ export default function TripPage() {
             className="text-gold hover:text-gold-lt"
           >
             Work this trip on Dispatch →
+          </Link>
+        ) : null}
+        {finderLeg ? (
+          <Link
+            to={finderHref({
+              from: finderLeg.origin,
+              to: finderLeg.dest,
+              people: trip.passengers?.length || undefined,
+            })}
+            className="text-gold hover:text-gold-lt"
+          >
+            Who to call for {finderLeg.origin} →
           </Link>
         ) : null}
         <Link to="/dispatch?tool=quick" className="text-muted hover:text-cream">

@@ -1,19 +1,19 @@
 /**
- * Network hub — vertical tabs consolidating operators, the Part 135
- * directory, radar, FBOs, couriers.
- * Pure TypeScript. Recommend is retired from the hub for now.
+ * Network hub — vertical tabs: who to call (operator finder), call lists,
+ * radar, FBOs, ground, add operator.
+ * Pure TypeScript.
  */
 
 export const NETWORK_HUB_TABS = [
   {
-    id: 'operators',
-    label: 'Operators',
-    blurb: 'Priority by airport · find new',
+    id: 'finder',
+    label: 'Who to call',
+    blurb: 'Ranked call list · tail lookup · map',
   },
   {
-    id: 'part135',
-    label: 'Part 135 directory',
-    blurb: 'Every certificate by state · fleet & types',
+    id: 'operators',
+    label: 'Call lists',
+    blurb: 'Your call order by airport',
   },
   {
     id: 'radar',
@@ -43,10 +43,29 @@ export function parseNetworkHubTab(
   raw: string | null | undefined,
 ): NetworkHubTabId {
   const id = (raw ?? '').trim().toLowerCase()
-  // Legacy bookmarks: recommend / matrix → operators (Recommend retired)
-  if (id === 'matrix' || id === 'recommend') return 'operators'
+  // Old bookmarks: the Part 135 directory, Recommend and the matrix all
+  // became the finder.
+  if (id === 'part135' || id === 'matrix' || id === 'recommend') return 'finder'
   if (NETWORK_HUB_TABS.some((t) => t.id === id)) {
     return id as NetworkHubTabId
   }
-  return 'operators'
+  return 'finder'
+}
+
+/**
+ * Link to the finder with a trip filled in — for "Who to call" buttons on
+ * trip and dispatch screens.
+ */
+export function finderHref(trip: {
+  from?: string | null
+  to?: string | null
+  people?: number | null
+  weightLb?: number | null
+}): string {
+  const p = new URLSearchParams({ tab: 'finder' })
+  if (trip.from) p.set('from', trip.from.toUpperCase())
+  if (trip.to) p.set('to', trip.to.toUpperCase())
+  if (trip.people != null && Number.isFinite(trip.people)) p.set('pax', String(Math.max(0, Math.round(trip.people))))
+  if (trip.weightLb != null && trip.weightLb > 0) p.set('lb', String(Math.round(trip.weightLb)))
+  return `/network?${p.toString()}`
 }

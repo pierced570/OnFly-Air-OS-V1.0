@@ -1,5 +1,5 @@
 /**
- * Network hub — vertical tabs for operators, Part 135 directory, radar, FBOs, couriers.
+ * Network hub — vertical tabs: who to call, call lists, radar, FBOs, ground.
  */
 
 import { Suspense, lazy, useEffect } from 'react'
@@ -15,10 +15,10 @@ import { OperatorsSimplePanel } from '@/pages/network/OperatorsSimplePanel'
 
 const RadarPage = lazy(() => import('@/pages/RadarPage'))
 const FbosPage = lazy(() => import('@/pages/FbosPage'))
-// Lazy: the Part 135 pack is a ~2 MB JSON — only load it when the tab opens.
-const StateFleetBrowser = lazy(() =>
-  import('@/pages/network/StateFleetBrowser').then((m) => ({
-    default: m.StateFleetBrowser,
+// Lazy: the operator directory is ~600 KB — only load it when the tab opens.
+const OperatorFinderPanel = lazy(() =>
+  import('@/pages/network/OperatorFinderPanel').then((m) => ({
+    default: m.OperatorFinderPanel,
   })),
 )
 
@@ -26,10 +26,10 @@ function TabBody({ tab }: { tab: NetworkHubTabId }) {
   switch (tab) {
     case 'invite':
       return <OperatorInvitePanel />
+    case 'finder':
+      return <OperatorFinderPanel />
     case 'operators':
       return <OperatorsSimplePanel />
-    case 'part135':
-      return <StateFleetBrowser />
     case 'radar':
       return <RadarPage embedded />
     case 'fbos':
@@ -44,17 +44,15 @@ export default function NetworkHubPage() {
   const tab = parseNetworkHubTab(params.get('tab'))
 
   useEffect(() => {
+    // Normalize a missing or retired tab without dropping the rest of the
+    // link (a finder link carries the trip in its query).
     const raw = params.get('tab')
-    if (!raw) {
-      setParams({ tab: 'operators' }, { replace: true })
-      return
-    }
-    // Normalize retired Recommend bookmarks to Operators.
-    const lower = raw.trim().toLowerCase()
-    if (lower === 'matrix' || lower === 'recommend') {
-      setParams({ tab: 'operators' }, { replace: true })
-    }
-  }, [params, setParams])
+    if (raw === tab) return
+    const next = new URLSearchParams(params)
+    next.set('tab', tab)
+    if (raw?.trim().toLowerCase() === 'part135') next.set('view', 'lookup')
+    setParams(next, { replace: true })
+  }, [params, setParams, tab])
 
   function select(id: NetworkHubTabId) {
     setParams({ tab: id }, { replace: true })
@@ -68,7 +66,7 @@ export default function NetworkHubPage() {
             Network
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Priority ops, Part 135 directory, radar, FBOs
+            Who to call, call lists, radar, FBOs, ground
           </p>
         </div>
         <nav

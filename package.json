@@ -19,6 +19,7 @@
     "import:financials": "tsx scripts/import-financials-csv.ts",
     "import:fbos": "tsx scripts/import-fbos-csv.ts",
     "import:clients": "tsx scripts/import-clients-csv.ts",
+    "import:operators": "tsx scripts/import-operator-directory.ts",
     "deploy:send-email": "tsx scripts/deploy-send-email.ts",
     "deploy:send-sms": "tsx scripts/deploy-send-sms.ts",
     "deploy:ring-desk": "tsx scripts/deploy-ring-desk.ts",

@@ -1,0 +1,514 @@
+{
+  "14TA": {
+    "status": "Used before",
+    "weCallThem": "Air Travel Mgmt",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5
+  },
+  "1VEA": {
+    "status": "Used before",
+    "weCallThem": "Vertivue",
+    "carriesMechanics": "Yes",
+    "callout": "2 Hrs",
+    "hrs24": true,
+    "usefulness": 7,
+    "notes": "Gay Ted - kind of expensive"
+  },
+  "2BZA": {
+    "status": "Used before",
+    "weCallThem": "Sonrise",
+    "aliases": [
+      "Sonrise Aviation",
+      "Sonrise Aviation, LLC"
+    ],
+    "carriesMechanics": "Yes",
+    "callout": "1.5Hrs",
+    "hrs24": true,
+    "usefulness": 10,
+    "notes": "Matt and Amy are dispatch - easy to work with good emergency contacts - 404's do big stuff pretty well, 310's have range"
+  },
+  "2NEA": {
+    "status": "Approved",
+    "carriesMechanics": "No",
+    "usefulness": 5,
+    "notes": "Cargo Only!"
+  },
+  "4AZA": {
+    "status": "Used before",
+    "weCallThem": "Axio",
+    "carriesMechanics": "Yes",
+    "callout": "2",
+    "hrs24": true,
+    "usefulness": 9
+  },
+  "4DXA": {
+    "status": "Used before",
+    "weCallThem": "Fed Air",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 7,
+    "notes": "MARIO Always Expensive but reliable and quick! Great Operator"
+  },
+  "4KFA": {
+    "phone": "833-953-8759"
+  },
+  "4SWA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "usefulness": 5
+  },
+  "6DFA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Will is 24 hr number. Will (904) 535-4332 / rogers@flyskylife.com"
+  },
+  "7ATA": {
+    "status": "Used before",
+    "weCallThem": "Ace",
+    "aliases": [
+      "Ace Transport"
+    ],
+    "carriesMechanics": "Yes",
+    "callout": "3Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "443-553-4274 Alternate phone number"
+  },
+  "7KEA": {
+    "phone": "866-359-2842"
+  },
+  "A3VA": {
+    "status": "Approved",
+    "weCallThem": "Alpha Three",
+    "carriesMechanics": "Yes",
+    "usefulness": 5
+  },
+  "BONA": {
+    "phone": "800-747-4777"
+  },
+  "BSBA": {
+    "status": "Used before",
+    "weCallThem": "Augusta",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 6,
+    "notes": "Rosie, Angie, Etc"
+  },
+  "BUHA": {
+    "status": "Used before",
+    "weCallThem": "Royal",
+    "carriesMechanics": "Yes",
+    "usefulness": 5,
+    "notes": "Absolute dickheads but great pricing however will charge like crazy + add $3k min when using them"
+  },
+  "CATA": {
+    "status": "Used before",
+    "weCallThem": "Clemson",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 8,
+    "notes": "John - Can text him as well"
+  },
+  "CCJA": {
+    "phone": "800-983-5444"
+  },
+  "CDHA": {
+    "status": "Used before",
+    "weCallThem": "Moyer",
+    "carriesMechanics": "Yes",
+    "callout": "3Hrs",
+    "hrs24": true,
+    "usefulness": 6,
+    "notes": "Matthew Direct Cell is 24Hr #"
+  },
+  "CMWA": {
+    "phone": "503-640-2927"
+  },
+  "CSJA": {
+    "status": "Used before",
+    "weCallThem": "Castle",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 8,
+    "notes": "NEED PAX Weight, DOB, and Names every flight (Request from client Immediately)"
+  },
+  "DJSA": {
+    "status": "Approved",
+    "carriesMechanics": "No",
+    "phone": "800-521-4406",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Cargo Only"
+  },
+  "DSFA": {
+    "phone": "419-734-5400"
+  },
+  "E58A": {
+    "status": "Declined",
+    "phone": "704-400-0945",
+    "notes": "Will not take our work. No reason given."
+  },
+  "EBFA": {
+    "status": "Used before",
+    "weCallThem": "Trans North",
+    "aliases": [
+      "Tran North"
+    ],
+    "carriesMechanics": "Yes",
+    "usefulness": 8,
+    "notes": "These guys are down to get shit done"
+  },
+  "EE0A": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "phone": "251-979-3422",
+    "callout": "2Hrs",
+    "usefulness": 5
+  },
+  "EFVA": {
+    "status": "Used before",
+    "weCallThem": "East Coast"
+  },
+  "ETEA": {
+    "status": "Used before",
+    "weCallThem": "Lowe",
+    "carriesMechanics": "Yes",
+    "phone": "478-788-3491",
+    "callout": "2 Hrs",
+    "hrs24": true,
+    "usefulness": 6
+  },
+  "FGBA": {
+    "phone": "270-826-6000"
+  },
+  "FZRA": {
+    "phone": "800-347-3401"
+  },
+  "G73A": {
+    "phone": "503-648-6403"
+  },
+  "GAJA": {
+    "status": "Approved",
+    "carriesMechanics": "No",
+    "usefulness": 5
+  },
+  "GAYA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5
+  },
+  "GBBA": {
+    "status": "Approved",
+    "weCallThem": "Gen 4 Jets",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Good prices - should be available (Call Arthur for very late nights)\nLocated NE Arkansas"
+  },
+  "GHIA": {
+    "phone": "206-329-4664"
+  },
+  "HAEA": {
+    "status": "Used before",
+    "weCallThem": "Ameristar",
+    "carriesMechanics": "Yes",
+    "callout": "1.5-2Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Got the big DC9s - best for super large cargo"
+  },
+  "HEBA": {
+    "status": "Used before",
+    "weCallThem": "Air Reldan",
+    "aliases": [
+      "Air Relden"
+    ],
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Neil"
+  },
+  "HLFA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5
+  },
+  "JIKA": {
+    "status": "Approved",
+    "carriesMechanics": "No",
+    "callout": "2Hrs",
+    "usefulness": 7,
+    "notes": "24/7 Midsize Aircraft ASAP Cargo"
+  },
+  "K51A": {
+    "phone": "949-826-8300"
+  },
+  "KC8A": {
+    "status": "Approved",
+    "carriesMechanics": "No",
+    "usefulness": 5
+  },
+  "KKIA": {
+    "status": "Declined",
+    "carriesMechanics": "Yes",
+    "phone": "859-585-0824",
+    "usefulness": 5,
+    "notes": "Does not want our work. No reason given."
+  },
+  "KNIA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs min",
+    "hrs24": true,
+    "usefulness": 7,
+    "notes": "Not really useful after 5pm"
+  },
+  "L99A": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "usefulness": 5
+  },
+  "MLJA": {
+    "status": "Used before",
+    "weCallThem": "Miller",
+    "carriesMechanics": "Yes",
+    "callout": "1.5Hrs",
+    "hrs24": true,
+    "usefulness": 9,
+    "notes": "Carrie and Scott handle dispatch - great to work with"
+  },
+  "MNVA": {
+    "phone": "530-224-2300"
+  },
+  "MT9A": {
+    "status": "Approved",
+    "weCallThem": "Martinaire",
+    "carriesMechanics": "No",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "CARGO ONLY"
+  },
+  "O7ZA": {
+    "phone": "559-731-0591"
+  },
+  "O9IA": {
+    "phone": "503-844-0916"
+  },
+  "ON2A": {
+    "status": "Used before",
+    "weCallThem": "Contrail",
+    "carriesMechanics": "Yes",
+    "callout": "1.5Hrs",
+    "hrs24": true,
+    "usefulness": 8,
+    "notes": "Charlie - If using TBM ensure MX supervisor gives single engine approval"
+  },
+  "OXKA": {
+    "status": "Used before",
+    "weCallThem": "Air 1st",
+    "aliases": [
+      "OK Air 1st"
+    ],
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Single Pilot ONLY"
+  },
+  "P91A": {
+    "status": "Used before",
+    "weCallThem": "Priority",
+    "carriesMechanics": "No",
+    "usefulness": 5,
+    "notes": "Cargo Only No PAX"
+  },
+  "POXA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "callout": "2-3 Hrs",
+    "hrs24": true,
+    "notes": "Gold | Case by case for HAZMAT, might be possible. Cargo yes but limited due to seats on planes"
+  },
+  "S2LA": {
+    "status": "Used before",
+    "weCallThem": "Executive Shuttle",
+    "aliases": [
+      "Exec Shuttle",
+      "Executive Air Shuttle"
+    ],
+    "carriesMechanics": "Yes",
+    "phone": "864-910-2944",
+    "callout": "2 Hrs",
+    "hrs24": true,
+    "usefulness": 8,
+    "notes": "Rick the goat"
+  },
+  "SAOA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Expensive but does a lot f medivac for cleveland clinic"
+  },
+  "T4BA": {
+    "status": "Approved",
+    "weCallThem": "ENG Aviation",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 7,
+    "notes": "Great guys just expensive; Check that the tail number they use is on the FAA ops list and on their cert if needed ask for their D085 to verify"
+  },
+  "TLSA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "phone": "800-495-5453",
+    "callout": "0.5-1 Hr",
+    "hrs24": true,
+    "usefulness": 5
+  },
+  "UIJA": {
+    "phone": "800-590-1159"
+  },
+  "UY8A": {
+    "status": "Used before",
+    "weCallThem": "Low Country",
+    "aliases": [
+      "LOWCOUNTRY AVIATION - Marco",
+      "Low Country Aviation",
+      "Lowcountry Aviation"
+    ],
+    "carriesMechanics": "Yes",
+    "phone": "855-435-9522",
+    "callout": "2 Hrs",
+    "hrs24": true,
+    "usefulness": 6,
+    "notes": "(843) 822-3637-Marco"
+  },
+  "V6HA": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Does the work for Delta, Expensive"
+  },
+  "VJBA": {
+    "phone": "304-255-2717"
+  },
+  "VPOA": {
+    "phone": "800-538-7787"
+  },
+  "VUGA": {
+    "phone": "864-370-2962"
+  },
+  "W1XA": {
+    "status": "Cargo only",
+    "weCallThem": "PACC Air",
+    "carriesMechanics": "No",
+    "phone": "920-230-3131",
+    "hrs24": true,
+    "usefulness": 4,
+    "notes": "Cargo only, will not carry mechanics. Would love work from them.\nNot very friendly, Hit or miss availability\nPierce thinks they fly a lot of GM auto parts; not confirmed."
+  },
+  "X0IA": {
+    "status": "Want to work with",
+    "phone": "865-313-5296",
+    "usefulness": 5,
+    "notes": "Want to work with them. Barons are very expensive and they rarely answer the phone."
+  },
+  "XGNA": {
+    "status": "Used before",
+    "weCallThem": "GTA",
+    "aliases": [
+      "GTA Air"
+    ],
+    "carriesMechanics": "No",
+    "usefulness": 5
+  },
+  "Y5TA": {
+    "status": "Approved",
+    "weCallThem": "REATA Jet",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5
+  },
+  "YBBA": {
+    "status": "Approved",
+    "weCallThem": "Apex Jet",
+    "carriesMechanics": "Yes",
+    "callout": "2 Hrs",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Never used"
+  },
+  "ZFDA": {
+    "status": "Used before",
+    "weCallThem": "Air Z",
+    "carriesMechanics": "Yes",
+    "callout": "2Hrs",
+    "hrs24": true,
+    "usefulness": 9,
+    "notes": "We try to avoid using him and night time requires two pilots for us with them"
+  },
+  "x:45-north-aviation": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "callout": "2 Hrs",
+    "hrs24": true,
+    "usefulness": 7,
+    "notes": "King Air for pax - TBM for cargo"
+  },
+  "x:air-cargo-carriers": {
+    "notes": "Large cargo aircraft. Not on the Part 135 list."
+  },
+  "x:ameristar-air-cargo": {
+    "phone": "972-248-2478",
+    "notes": "Large cargo aircraft. Not on the Part 135 list. We have used their Falcon 20s, not the DC-9s."
+  },
+  "x:berry-aviation": {
+    "notes": "Large cargo aircraft. Not on the Part 135 list."
+  },
+  "x:daniel-lamontagne": {
+    "status": "Approved",
+    "usefulness": 5,
+    "notes": "Did a Kalitta Trip for us - good dude - good pricing"
+  },
+  "x:everts-air": {
+    "notes": "Large cargo aircraft. Not on the Part 135 list."
+  },
+  "x:ifl-group-gulf-caribbean-cargo": {
+    "phone": "248-666-9713",
+    "notes": "Large cargo aircraft. Not on the Part 135 list."
+  },
+  "x:jet-nexa": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5,
+    "notes": "Cam Is Charter guy here - floating CJ's and DA-42's often in TX"
+  },
+  "x:kalitta-charters-ii": {
+    "notes": "Large cargo aircraft. Not on the Part 135 list."
+  },
+  "x:usa-jet-airlines": {
+    "notes": "Large cargo aircraft. Not on the Part 135 list."
+  },
+  "x:zanesville-aviation": {
+    "status": "Approved",
+    "carriesMechanics": "Yes",
+    "hrs24": true,
+    "usefulness": 5
+  }
+}
