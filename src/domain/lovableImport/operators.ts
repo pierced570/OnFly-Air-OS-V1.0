@@ -5,7 +5,7 @@
  * The import only adds: a value already in the new app is never replaced.
  */
 
-import { airportCodeOf, cellOf, digitsOf, isYes, nameKey, objectsFromRows, tailOf, type CsvRow } from './util'
+import { airportCodeOf, cellOf, digitsOf, isYes, nameKey, objectsFromRows, parseMoney, tailOf, type CsvRow } from './util'
 
 export type OperatorContactDraft = {
   /** Order the contacts are added in: the named person first. */
@@ -21,6 +21,8 @@ export type AircraftDraft = {
   tail: string
   type_name: string | null
   category: string | null
+  /** Lovable's "Class" column: piston, turboprop, light jet and so on. */
+  aircraft_class: string | null
   seats: number | null
   range_nm: number | null
   max_payload_lbs: number | null
@@ -37,6 +39,17 @@ export type OperatorDraft = {
   usefulness: number | null
   notes: string | null
   ops_email: string | null
+  /** Insurance cover in whole US cents. The export gives whole dollars. */
+  insurance_amount_cents: number | null
+  insurance_notes: string | null
+  verified_address: string | null
+  billing_address: string | null
+  billing_email: string | null
+  website: string | null
+  faa_office: string | null
+  best_use: string | null
+  /** How many aircraft the operator says it flies. Lovable stores 0 for "not set". */
+  fleet_size: number | null
   /** What the operator can do, plus Lovable's own vetting facts under `lovable`. */
   capabilities: Record<string, unknown>
   contacts: OperatorContactDraft[]
@@ -61,6 +74,17 @@ function intOrNull(v: string): number | null {
 
 function textOrNull(v: string): string | null {
   return v.trim() ? v.trim() : null
+}
+
+/** A count or an amount that has to be more than nothing to mean anything. */
+function positiveOrNull(n: number | null): number | null {
+  return n != null && n > 0 ? n : null
+}
+
+/** "$1,000,000" or "1000000" (whole dollars) → whole cents. */
+function centsOrNull(v: string): number | null {
+  const dollars = positiveOrNull(parseMoney(v))
+  return dollars == null ? null : Math.round(dollars * 100)
 }
 
 function splitList(v: string): string[] {
@@ -143,6 +167,15 @@ function draftFrom(row: CsvRow, source: OperatorDraft['sources'][number]): Opera
     usefulness: intOrNull(cellOf(row, 'Usefulness')),
     notes: textOrNull(cellOf(row, 'Notes', 'Operator Notes')),
     ops_email: textOrNull(cellOf(row, 'General Email')),
+    insurance_amount_cents: centsOrNull(cellOf(row, 'Insurance $')),
+    insurance_notes: textOrNull(cellOf(row, 'Insurance Info')),
+    verified_address: textOrNull(cellOf(row, 'Verified Address')),
+    billing_address: textOrNull(cellOf(row, 'Billing Address')),
+    billing_email: textOrNull(cellOf(row, 'Billing Email')),
+    website: textOrNull(cellOf(row, 'Website')),
+    faa_office: textOrNull(cellOf(row, 'FAA District')),
+    best_use: textOrNull(cellOf(row, 'Best Use')),
+    fleet_size: positiveOrNull(intOrNull(cellOf(row, 'Total Aircraft'))),
     capabilities: capabilitiesFrom(row),
     contacts: contactsFrom(row),
     aircraft: [],
@@ -158,6 +191,15 @@ function mergeDraft(into: OperatorDraft, from: OperatorDraft): void {
   into.usefulness ??= from.usefulness
   into.notes ??= from.notes
   into.ops_email ??= from.ops_email
+  into.insurance_amount_cents ??= from.insurance_amount_cents
+  into.insurance_notes ??= from.insurance_notes
+  into.verified_address ??= from.verified_address
+  into.billing_address ??= from.billing_address
+  into.billing_email ??= from.billing_email
+  into.website ??= from.website
+  into.faa_office ??= from.faa_office
+  into.best_use ??= from.best_use
+  into.fleet_size ??= from.fleet_size
   const mine = (into.capabilities.lovable ?? {}) as Record<string, unknown>
   const theirs = (from.capabilities.lovable ?? {}) as Record<string, unknown>
   into.capabilities = { ...from.capabilities, ...into.capabilities, lovable: { ...theirs, ...mine } }
@@ -182,6 +224,7 @@ function addAircraft(op: OperatorDraft, a: AircraftDraft): void {
   }
   hit.type_name ??= a.type_name
   hit.category ??= a.category
+  hit.aircraft_class ??= a.aircraft_class
   hit.seats ??= a.seats
   hit.range_nm ??= a.range_nm
   hit.max_payload_lbs ??= a.max_payload_lbs
@@ -190,7 +233,8 @@ function addAircraft(op: OperatorDraft, a: AircraftDraft): void {
 
 /**
  * The approved-operators file: two header rows (company columns, then the
- * aircraft columns), then a COMPANY row followed by its "aircraft" rows.
+ * aircraft columns: Tail #, Aircraft Type, Category, Class, Seats, Range,
+ * Max Payload, Active), then a COMPANY row followed by its "aircraft" rows.
  */
 export function parseApprovedOperators(rows: string[][]): OperatorParse {
   const flags: string[] = []
@@ -231,6 +275,7 @@ export function parseApprovedOperators(rows: string[][]): OperatorParse {
         tail,
         type_name: textOrNull(cols[2] ?? ''),
         category: textOrNull(cols[3] ?? ''),
+        aircraft_class: textOrNull(cols[4] ?? ''),
         seats: intOrNull(cols[5] ?? ''),
         range_nm: intOrNull(cols[6] ?? ''),
         max_payload_lbs: intOrNull(cols[7] ?? ''),
@@ -269,6 +314,7 @@ export function parseBasePriority(rows: string[][]): OperatorParse {
         tail,
         type_name: textOrNull(m?.[2] ?? ''),
         category: null,
+        aircraft_class: null,
         seats: null,
         range_nm: null,
         max_payload_lbs: null,

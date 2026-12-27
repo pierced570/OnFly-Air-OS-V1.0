@@ -30,7 +30,20 @@ export type ContactDraft = {
   kind: ContactKindDraft
   title?: string
   eta_icaos?: string[]
+  /** The note typed on the contact. */
+  notes?: string
   notify_prefs: ContactNotifyDraft
+}
+
+export type ClientExportOptions = {
+  /**
+   * Keep a contact that has a name or a phone but no email address. Its
+   * `email` is then ''. Such a contact is told apart by its name: one per
+   * name on a client, folded into a contact of the same name that has an
+   * email. Off by default, so a caller that needs an email on every contact
+   * keeps getting one.
+   */
+  contactsWithNoEmail?: boolean
 }
 
 export type ClientRulesDraft = {
@@ -280,13 +293,23 @@ const emptyRules = (): ClientRulesDraft => ({
   other_rules: [],
 })
 
-export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[] {
+/** A name with only its letters and digits, lower case: how two spellings of one name are matched. */
+function contactNameKey(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '')
+}
+
+export function profilesFromClientExportCsv(
+  csvText: string,
+  options: ClientExportOptions = {},
+): ClientImportDraft[] {
   const rawRows = parseCsv(csvText)
   const byName = new Map<
     string,
     {
       draft: ClientImportDraft
       contactEmails: Map<string, ContactDraft>
+      /** Contacts with no email address, in the order the file lists them. */
+      noEmail: ContactDraft[]
       bases: Map<string, ClientBaseRef>
     }
   >()
@@ -310,6 +333,7 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
         profile: { source: 'import' },
       },
       contactEmails: new Map(),
+      noEmail: [],
       bases: new Map(),
     }
     byName.set(key, hit)
@@ -361,7 +385,6 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
 
     if (type === 'CONTACT') {
       const email = (r.contact_email ?? '').trim()
-      if (!email.includes('@')) continue
       const prefs: ContactNotifyDraft = {
         request_alert: truthy(r.receives_quotes),
         invoice: truthy(r.receives_invoices),
@@ -370,6 +393,25 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
       const kindFinal = mapContactKind(r.contact_type ?? '')
       const role = mapContactRole(r.contact_type ?? '', prefs)
       const title = (r.contact_role ?? '').trim() || undefined
+      // On a CONTACT row the notes column holds the note typed on the contact.
+      const note = (r.notes ?? '').trim() || undefined
+      if (!email.includes('@')) {
+        const phone = (r.contact_phone ?? '').trim()
+        const person = (r.contact_name ?? '').trim() || phone
+        if (options.contactsWithNoEmail && person) {
+          bucket.noEmail.push({
+            name: person,
+            email: '',
+            cell: phone,
+            role,
+            kind: kindFinal,
+            title,
+            ...(note ? { notes: note } : {}),
+            notify_prefs: prefs,
+          })
+        }
+        continue
+      }
       const key = email.toLowerCase()
       const existing = bucket.contactEmails.get(key)
       if (existing) {
@@ -383,6 +425,7 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
         if (r.contact_phone?.trim() && !existing.cell) {
           existing.cell = r.contact_phone.trim()
         }
+        if (note && !existing.notes) existing.notes = note
       } else {
         bucket.contactEmails.set(key, {
           name: (r.contact_name ?? '').trim() || email.split('@')[0] || email,
@@ -391,6 +434,7 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
           role,
           kind: kindFinal,
           title,
+          ...(note ? { notes: note } : {}),
           notify_prefs: prefs,
         })
       }
@@ -403,9 +447,12 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
       const icao = normalizeBaseIcao(r.base_code || r.base_name || '')
       if (!icao) continue
       const prev = bucket.bases.get(icao) ?? { icao }
+      // On a BASE row the notes column holds the note typed on the base.
+      const baseNote = prev.notes || (r.notes ?? '').trim()
       const next = syncBaseEmailFields({
         ...prev,
         icao,
+        ...(baseNote ? { notes: baseNote } : {}),
         label: (r.base_name ?? '').trim() || prev.label,
         supervisor_emails: [
           ...(prev.supervisor_emails ?? []),
@@ -466,9 +513,20 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
   const out: ClientImportDraft[] = []
   for (const bucket of byName.values()) {
     const p = bucket.draft
-    p.contacts = [...bucket.contactEmails.values()].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    )
+    const contacts = [...bucket.contactEmails.values()]
+    for (const c of bucket.noEmail) {
+      const key = contactNameKey(c.name)
+      const twin = contacts.find((x) => contactNameKey(x.name) === key)
+      if (!twin) {
+        contacts.push(c)
+        continue
+      }
+      // The same name again: one contact. Fill what the first sighting left blank.
+      if (!twin.cell) twin.cell = c.cell
+      if (!twin.title && c.title) twin.title = c.title
+      if (!twin.notes && c.notes) twin.notes = c.notes
+    }
+    p.contacts = contacts.sort((a, b) => a.name.localeCompare(b.name))
     p.profile.bases = [...bucket.bases.values()]
       .map(syncBaseEmailFields)
       .sort((a, b) => a.icao.localeCompare(b.icao))
@@ -478,8 +536,9 @@ export function profilesFromClientExportCsv(csvText: string): ClientImportDraft[
       ...p.contacts.map((c) => c.email),
     ])
     if (!p.email) {
-      const ops = p.contacts.find((c) => c.notify_prefs.request_alert)
-      p.email = ops?.email || p.contacts[0]?.email || p.invoice_email || ''
+      const reachable = p.contacts.filter((c) => c.email)
+      const ops = reachable.find((c) => c.notify_prefs.request_alert)
+      p.email = ops?.email || reachable[0]?.email || p.invoice_email || ''
     }
     out.push(withEnsuredPortalDomains(p))
   }

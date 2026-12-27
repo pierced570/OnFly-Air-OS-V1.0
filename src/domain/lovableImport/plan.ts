@@ -24,14 +24,16 @@ import {
   type OperatorDraft,
   type OperatorParse,
 } from './operators'
-import { LIVE_SNAPSHOT_QUERY, type LiveSnapshot } from './snapshot'
+import { LEFTOVER_COLUMNS, LIVE_SNAPSHOT_QUERY, type LiveSnapshot } from './snapshot'
 import { packSqlFiles, type SqlFile, type Statement } from './sql'
 import {
   aircraftStatements,
+  clientBaseNoteStatements,
   clientContactId,
   clientContactStatements,
   clientRowStatements,
   clientRuleStatements,
+  contactIdentity,
   financialRecordStatements,
   ledgerItems,
   ledgerStatements,
@@ -40,6 +42,7 @@ import {
   phoneKey,
   tripStatements,
   type LedgerItem,
+  type LiveColumns,
 } from './statements'
 import { cellOf, nameKey, objectsFromRows, parseCsvRows } from './util'
 
@@ -83,6 +86,19 @@ export type ImportPlan = {
 }
 
 type Status = 'fresh' | 'change' | 'same'
+
+/** The operator fields migration 0056 gives a home. On a draft each is null when the export left it blank. */
+const OPERATOR_EXTRAS = LEFTOVER_COLUMNS.operators as Array<
+  | 'insurance_amount_cents'
+  | 'insurance_notes'
+  | 'verified_address'
+  | 'billing_address'
+  | 'billing_email'
+  | 'website'
+  | 'faa_office'
+  | 'best_use'
+  | 'fleet_size'
+>
 
 function tally(what: string, table: string): Tally {
   return { what, table, fresh: 0, change: 0, same: 0, skipped: 0, reasons: {} }
@@ -132,7 +148,20 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
     }
   }
 
+  // --- What the live tables can take. Without a snapshot nobody knows, so the newer columns are left out.
+  const cols: LiveColumns = {
+    contact_extras: Boolean(live?.contact_extras),
+    contact_notes: Boolean(live?.contact_notes),
+    operator_extras: Boolean(live?.operator_extras),
+    aircraft_class: Boolean(live?.aircraft_class),
+  }
+  const noEmailOk = Boolean(live?.contact_email_optional)
+  const baseCode = (icao: string) => icao.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const hasNote = (v: { notes?: string }) => Boolean((v.notes ?? '').trim())
+
   // --- Clients
+  const noEmailReason = 'contacts with no email address'
+  const nothingReason = 'contacts with no name, email or phone'
   const clientDrafts: ClientImportDraft[] = []
   const clientT = tally('clients', 'clients')
   const contactT = tally('contacts', 'client_contacts')
@@ -149,7 +178,8 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
       }
       if (type === 'CLIENT') names.set(name.toLowerCase(), (names.get(name.toLowerCase()) ?? 0) + 1)
       if (type === 'CONTACT' && !cellOf(r, 'contact_email').includes('@')) {
-        skip(contactT, 'contacts with no email address')
+        if (!cellOf(r, 'contact_name') && !cellOf(r, 'contact_phone')) skip(contactT, nothingReason)
+        else if (!noEmailOk) skip(contactT, noEmailReason)
       }
     }
     for (const [name, n] of names) {
@@ -158,17 +188,17 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
         details.push(`Client listed ${n} times: ${name}. The rows were folded into one client.`)
       }
     }
-    for (const d of profilesFromClientExportCsv(f.text)) {
+    for (const d of profilesFromClientExportCsv(f.text, { contactsWithNoEmail: noEmailOk })) {
       if (clientDrafts.some((x) => x.legacy_key === d.legacy_key)) continue
-      // One contact per email address on a client: the first one listed is kept.
-      const emails = new Set<string>()
+      // One contact per email address on a client, or per name where there is no email: the first one listed is kept.
+      const seen = new Set<string>()
       const contacts = d.contacts.filter((c) => {
-        const email = c.email.trim().toLowerCase()
-        if (emails.has(email)) {
+        const who = contactIdentity(c)
+        if (seen.has(who)) {
           skip(contactT, 'contacts listed twice on the same client')
           return false
         }
-        emails.add(email)
+        seen.add(who)
         return true
       })
       clientDrafts.push({ ...d, contacts })
@@ -191,8 +221,13 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
   const clientRows: ClientImportDraft[] = []
   const clientRules: ClientImportDraft[] = []
   const clientContacts: ClientImportDraft[] = []
+  // Clients whose bases may need a note filled in where the client is already there.
+  const clientBaseNotes: ClientImportDraft[] = []
+  // Base notes that have no base to sit on: the new app's own base list for that client does not hold the base.
+  let baseNotesNoBase = 0
   for (const d of clientDrafts) {
     const hit = liveClientOf(d)
+    const notedBases = (d.profile.bases ?? []).filter(hasNote)
     if (!hit) {
       clientT.fresh += 1
       contactT.fresh += d.contacts.length
@@ -200,6 +235,8 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
       clientRows.push(d)
       clientRules.push(d)
       if (d.contacts.length) clientContacts.push(d)
+      // Not checked against live: the client may be there with its own base list, so let the SQL look.
+      if (!live && notedBases.length) clientBaseNotes.push(d)
       const soft = live?.clients.find((c) => clientDirectoryNamesMatch(c.name, d.name))
       if (soft) {
         bump('duplicate clients')
@@ -207,33 +244,57 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
       }
       continue
     }
+    // The new app's own base list for a client is kept whole. A note can only land on a base already in it.
+    let fillsBaseNote = false
+    if (notedBases.length && hit.profile_keys.includes('bases')) {
+      const liveBases = hit.bases
+      if (!liveBases) {
+        // An older snapshot does not list the bases: let the SQL look.
+        clientBaseNotes.push(d)
+      } else {
+        const takes = notedBases.filter((b) => liveBases.some((x) => x.icao === baseCode(b.icao) && x.blank_note))
+        baseNotesNoBase += notedBases.filter((b) => !liveBases.some((x) => x.icao === baseCode(b.icao))).length
+        if (takes.length) {
+          fillsBaseNote = true
+          clientBaseNotes.push({ ...d, profile: { ...d.profile, bases: takes } })
+        }
+      }
+    }
     const fills =
       (d.pay_terms && hit.blank.includes('billing_terms')) ||
       (d.notes && hit.blank.includes('notes')) ||
       (d.invoice_email && hit.blank.includes('invoice_email')) ||
       (d.po_prefix && hit.blank.includes('po_prefix')) ||
       Object.entries(d.profile).some(([k, v]) => v !== undefined && !hit.profile_keys.includes(k))
-    clientT[fills ? 'change' : 'same'] += 1
+    clientT[fills || fillsBaseNote ? 'change' : 'same'] += 1
     if (fills) clientRows.push(d)
     if (live!.client_rules.includes(hit.id)) rulesT.same += 1
     else {
       rulesT.fresh += 1
       clientRules.push(d)
     }
+    const theirs = live!.client_contacts.filter((cc) => cc.client_id === hit.id)
     const keep = d.contacts.filter((c) => {
-      const there = live!.client_contacts.find((cc) => cc.client_id === hit.id && cc.email === c.email.toLowerCase())
-      const ours = there?.id8 === clientContactId(d.legacy_key, c.email).slice(0, 8)
-      const status: Status = !there
-        ? 'fresh'
-        : ours && ((c.name && there.blank.includes('name')) || (c.cell && there.blank.includes('cell')))
-          ? 'change'
-          : 'same'
+      const id8 = clientContactId(d.legacy_key, contactIdentity(c)).slice(0, 8)
+      const email = c.email.trim().toLowerCase()
+      // The same person: the contact this import made, the same email, or, with no email, the same name.
+      const there =
+        theirs.find((cc) => cc.id8 === id8) ??
+        (email
+          ? theirs.find((cc) => cc.email === email)
+          : theirs.find((cc) => cc.name_key !== '' && cc.name_key === nameKey(c.name)))
+      const ours = there?.id8 === id8
+      const fillsOwn = ours && ((c.name && there!.blank.includes('name')) || (c.cell && there!.blank.includes('cell')))
+      const fillsNote = cols.contact_notes && hasNote(c) && there?.blank.includes('notes')
+      const status: Status = !there ? 'fresh' : fillsOwn || fillsNote ? 'change' : 'same'
       contactT[status] += 1
       return status !== 'same'
     })
     if (keep.length) clientContacts.push({ ...d, contacts: keep })
   }
   if (of('clients').length) tallies.push(clientT, contactT, rulesT)
+  const contactNotesLeft = cols.contact_notes ? 0 : clientDrafts.reduce((n, d) => n + d.contacts.filter(hasNote).length, 0)
+  const noEmailCarried = clientDrafts.reduce((n, d) => n + d.contacts.filter((c) => !c.email.trim()).length, 0)
 
   // --- Operators (approved list first, so its values win)
   const operatorParses: OperatorParse[] = [
@@ -268,6 +329,7 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
         (d.notes && hit.blank.includes('notes')) ||
         (d.ops_email && hit.blank.includes('ops_email')) ||
         (d.usefulness != null && hit.blank.includes('usefulness')) ||
+        (cols.operator_extras && OPERATOR_EXTRAS.some((c) => d[c] != null && hit.blank.includes(c))) ||
         Object.entries(d.capabilities).some(([k, v]) => v !== undefined && !hit.cap_keys.includes(k))
       opT[fills ? 'change' : 'same'] += 1
       if (fills) operatorRows.push(d)
@@ -305,6 +367,7 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
         : (a.type_name && there.blank.includes('type_name')) ||
             (a.category && there.blank.includes('category')) ||
             (a.base_icao && there.blank.includes('base_icao')) ||
+            (cols.aircraft_class && a.aircraft_class && there.blank.includes('aircraft_class')) ||
             (a.seats != null && there.blank.includes('seats')) ||
             (a.range_nm != null && there.blank.includes('range_nm')) ||
             (a.max_payload_lbs != null && there.blank.includes('max_payload_lbs'))
@@ -316,6 +379,10 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
     if (aircraft.length) operatorAircraft.push({ ...d, aircraft })
   }
   if (operatorParses.length) tallies.push(opT, opContactT, aircraftT)
+  const operatorExtrasLeft = cols.operator_extras ? 0 : operators.filter((d) => OPERATOR_EXTRAS.some((c) => d[c] != null)).length
+  const aircraftClassLeft = cols.aircraft_class
+    ? 0
+    : operators.reduce((n, d) => n + d.aircraft.filter((a) => a.aircraft_class).length, 0)
 
   // --- Dispatch records → trips
   const dispatch: DispatchParse[] = of('dispatch').map((f) =>
@@ -425,22 +492,22 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
   // --- SQL files, in the order they must run. With a snapshot they carry only what is new or would change.
   const maxFileBytes = options.maxFileBytes && options.maxFileBytes > 0 ? options.maxFileBytes : 900_000
   const size = Math.max(4_000, Math.floor((maxFileBytes - 1_000) / 2))
-  const extras = Boolean(live?.contact_extras)
   const groups: Array<{ label: string; statements: Statement[] }> = [
     {
       label: 'clients',
       statements: [
         ...clientRowStatements(clientRows, size),
+        ...clientBaseNoteStatements(clientBaseNotes, size),
         ...clientRuleStatements(clientRules, size),
-        ...clientContactStatements(clientContacts, extras, size),
+        ...clientContactStatements(clientContacts, cols, size),
       ],
     },
     {
       label: 'operators',
       statements: [
-        ...operatorRowStatements(operatorRows, size),
+        ...operatorRowStatements(operatorRows, cols, size),
         ...operatorContactStatements(operatorContacts, size),
-        ...aircraftStatements(operatorAircraft, size),
+        ...aircraftStatements(operatorAircraft, cols, size),
       ],
     },
     { label: 'trips', statements: tripStatements(tripRows, clientKeyFor, size) },
@@ -450,11 +517,44 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
   const sqlFiles = packSqlFiles(groups, maxFileBytes)
 
   // --- Not moved, and why
+  // Why something the import can carry is not being carried this time.
+  const UPDATE_0056 = 'database update 0056 (supabase/migrations/0056_lovable_leftovers.sql)'
+  const OLD_QUERY = 'Run 00-live-snapshot-query.sql again and pass the new answer with --live.'
+  const noHome = (table: string, home: 'a column' | 'columns', what: 'it' | 'them'): string =>
+    !checked
+      ? `Written only when a snapshot shows the live ${table} table has ${home} for ${what}.`
+      : !live!.columns_checked
+        ? `The snapshot was saved with an older query that does not say whether the live ${table} table has ${home} for ${what}. ${OLD_QUERY}`
+        : `The live ${table} table has no ${home.replace('a ', '')} for ${what} yet: ${UPDATE_0056} has not been applied there.`
+  const inFiles = (n: number) => (n ? ` (${n} in these files)` : '')
   if (of('clients').length) {
     notMoved.push(
-      'Clients: contacts with no email address, the notes typed on a contact or a base, and the base diagram pictures themselves (only their links are kept, and those links point at Lovable).',
+      'Clients: the base diagram pictures themselves (only their links are kept, and those links point at Lovable).',
     )
-    if (!extras) {
+    if (!cols.contact_notes) {
+      notMoved.push(`Clients: the notes typed on a contact${inFiles(contactNotesLeft)}. ${noHome('contacts', 'a column', 'them')}`)
+    }
+    if (!noEmailOk) {
+      notMoved.push(
+        `Clients: contacts with no email address${inFiles(contactT.reasons[noEmailReason] ?? 0)}. ` +
+          (!checked
+            ? 'Carried only when a snapshot shows the live contacts table takes a contact with no email.'
+            : !live!.columns_checked
+              ? `The snapshot was saved with an older query that does not say whether the live contacts table takes a contact with no email. ${OLD_QUERY}`
+              : 'The live contacts table does not take a contact with no email address.'),
+      )
+    }
+    if (contactT.reasons[nothingReason]) {
+      notMoved.push(
+        `Clients: ${contactT.reasons[nothingReason]} contacts with no name, email or phone. There is nothing to tell them by.`,
+      )
+    }
+    if (baseNotesNoBase) {
+      notMoved.push(
+        `Clients: ${baseNotesNoBase} base notes for a base the new app does not list on that client. The client's base list in the new app is kept as it is, so the note has no base to sit on.`,
+      )
+    }
+    if (!cols.contact_extras) {
       notMoved.push(
         'Clients: whether a contact is a person or a shared mailbox, the contact\'s job title, and which bases a mailbox gets ETA emails for. ' +
           (checked
@@ -464,8 +564,15 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
     }
   }
   if (operatorParses.length) {
+    if (!cols.operator_extras) {
+      notMoved.push(
+        `Operators: insurance amount and notes, addresses, billing email, website, FAA office, "best use" and fleet size${operatorExtrasLeft ? ` (${operatorExtrasLeft} operators in these files have some of them)` : ''}. ${noHome('operators', 'columns', 'them')}`,
+      )
+    }
+    if (!cols.aircraft_class) {
+      notMoved.push(`Operators: the class of each aircraft${inFiles(aircraftClassLeft)}. ${noHome('aircraft', 'a column', 'it')}`)
+    }
     notMoved.push(
-      'Operators: insurance amount and notes, addresses, billing email, website, FAA office, "best use", fleet size and aircraft class. The live operators table has no columns for them.',
       'Operators: Lovable\'s approval tier and status are kept as a note on the operator, not copied into the new app\'s own approval step — a name on this list still needs insurance and certificate checked here before a booking.',
     )
     const bases = operatorParses.reduce((s, p) => s + p.bases, 0)
@@ -496,6 +603,11 @@ export function buildImportPlan(files: ImportFile[], options: ImportOptions): Im
   if (clientDrafts.length || operators.length) {
     decisions.push(
       'Where the new app and Lovable both hold a value (a client\'s terms, an operator\'s notes), the new app\'s value is kept. Say so if Lovable should win for clients.',
+    )
+  }
+  if (noEmailCarried) {
+    decisions.push(
+      `${noEmailCarried} contacts have no email address. Each is told apart by its name: one per name on a client, and none is added where the client already has a contact of that name. Say so if two people on one client share a name.`,
     )
   }
   if (dispatch.length) {

@@ -35,6 +35,8 @@ export type ClientBaseRef = {
   /** Hangar / ramp diagram (public URL). */
   diagram_url?: string
   diagram_caption?: string
+  /** Staff note about this base. Staff pages only. */
+  notes?: string
 }
 
 export type ClientBaseEmailSource = {

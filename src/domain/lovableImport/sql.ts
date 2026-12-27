@@ -39,6 +39,11 @@ export function sqlNameKey(expr: string): string {
   return `lower(regexp_replace(coalesce(${expr}, ''), '[^A-Za-z0-9]+', '', 'g'))`
 }
 
+/** An airport code the way the base lists are compared: letters and digits, upper case. */
+export function sqlBaseCode(expr: string): string {
+  return `regexp_replace(upper(coalesce(${expr}, '')), '[^A-Z0-9]', '', 'g')`
+}
+
 const SIMPLE_CAST = /::(?:text|int|bigint|numeric|boolean|uuid|date|jsonb)$/
 
 /**

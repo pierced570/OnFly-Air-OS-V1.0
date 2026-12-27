@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { profilesFromClientExportCsv } from '../clientExportImport'
 import { canTransition } from '../stateMachine'
 import {
   buildImportPlan,
+  clientContactId,
+  contactIdentity,
   detectExportKind,
+  mergeOperatorParses,
   parseApprovedOperators,
   parseBasePriority,
   parseCsvRows,
@@ -78,6 +82,47 @@ const SHEET = [
   'Legacy,someday,PO-0900,Bravo Jets,KAAA → KBBB,,,Yankee Air,,,,100,50,,,,,50,50,OFA,,,No,No,No,No,No,No,,,,,,No,,',
 ].join('\r\n')
 
+// The same files with what the import used to leave behind filled in.
+// Clients: a note on a contact, a note on a base, a contact with no email
+// (listed twice, the second time in capitals) and a contact row with nothing on it.
+const CLIENTS_FULL = CLIENTS.replace(
+  'CONTACT,Acme Air,Acme Air,,,,,,,,,,Pat Sample,',
+  'CONTACT,Acme Air,Acme Air,,,,,,,,,Calls back after noon,Pat Sample,',
+)
+  .replace(
+    'CONTACT,Acme Air,Acme Air,,,,,,,,,,No Email,primary,,,555-0102,true,false,false,,,,,,',
+    [
+      'CONTACT,Acme Air,Acme Air,,,,,,,,,Night desk,No Email,primary,,,555-0102,true,false,false,,,,,,',
+      'CONTACT,Acme Air,Acme Air,,,,,,,,,,NO EMAIL,primary,Lead,,,false,false,false,,,,,,',
+      'CONTACT,Acme Air,Acme Air,,,,,,,,,,,primary,,,,false,false,false,,,,,,',
+    ].join('\n'),
+  )
+  .replace(
+    'BASE,Acme Air,Acme Air,,,,,,,,,,,,,,,,,,KAAA,Alpha base,',
+    'BASE,Acme Air,Acme Air,,,,,,,,,Gate code at the desk,,,,,,,,,KAAA,Alpha base,',
+  )
+// Operators: both addresses on the approved list, and a billing email and website on a call-order row.
+const OPERATORS_FULL = OPERATORS.replace(
+  'freight,,,"Made up, quoted note"',
+  'freight,"1 Hangar Rd, Testville, OH 44000","PO Box 1, Testville, OH 44000","Made up, quoted note"',
+)
+const BASES_FULL = BASES.replace(
+  'Zulu Charter,KZZZ,Midwest,555-0200,,,,,,,,,,,yes',
+  'Zulu Charter,KZZZ,Midwest,555-0200,,,,,,,,,other@zulu.test,other.zulu.test,yes',
+).replace('X-Ray Aviation,KXXX,,555-0300,,,,,,,,,,,no', 'X-Ray Aviation,KXXX,,555-0300,,,,,,,,,ap@xray.test,xray.test,no')
+
+/** A snapshot of an empty database where every newer column is live. */
+const ALL_COLUMNS = {
+  ...EMPTY_SNAPSHOT,
+  contact_extras: true,
+  columns_checked: true,
+  contact_notes: true,
+  contact_email_optional: true,
+  operator_extras: true,
+  aircraft_class: true,
+}
+const CAP_KEYS = ['pax', 'cargo', 'hazmat', 'medivac', 'ops_24hr', 'lovable']
+
 const rowsOf = (csv: string) => {
   const rows = parseCsvRows(csv)
   return objectsFromRows(rows[0]!, rows.slice(1))
@@ -134,6 +179,64 @@ describe('operators', () => {
     ])
     expect(p.operators[1]!.base_icao).toBe('KYYY')
     expect(p.operators[1]!.aircraft).toEqual([])
+  })
+
+  it('reads insurance, addresses, billing email, website, FAA office, best use, fleet size and aircraft class', () => {
+    expect(OPERATORS_FULL).not.toBe(OPERATORS)
+    const zulu = parseApprovedOperators(parseCsvRows(OPERATORS_FULL)).operators[0]!
+    expect(zulu).toMatchObject({
+      // "Insurance $" is whole dollars; it is kept in whole cents.
+      insurance_amount_cents: 100_000_000,
+      insurance_notes: 'made up',
+      verified_address: '1 Hangar Rd, Testville, OH 44000',
+      billing_address: 'PO Box 1, Testville, OH 44000',
+      billing_email: 'ap@zulu.test',
+      website: 'zulu.test',
+      faa_office: 'TEST-FSDO',
+      best_use: 'freight',
+      fleet_size: 2,
+    })
+    expect(zulu.aircraft[0]).toMatchObject({ tail: 'N100ZZ', category: 'Light jet', aircraft_class: 'Jet' })
+    // A blank cell is nothing to carry, and so is the 0 Lovable stores for "not set".
+    const yankee = parseApprovedOperators(parseCsvRows(OPERATORS_FULL)).operators[1]!
+    expect(yankee).toMatchObject({
+      insurance_amount_cents: null,
+      insurance_notes: null,
+      verified_address: null,
+      billing_address: null,
+      billing_email: null,
+      website: null,
+      faa_office: null,
+      best_use: null,
+      fleet_size: null,
+    })
+    const zeroed = parseApprovedOperators(parseCsvRows(OPERATORS.replace(',2,1000000,made up,', ',0,0,,'))).operators[0]!
+    expect(zeroed).toMatchObject({ fleet_size: null, insurance_amount_cents: null, insurance_notes: null })
+    expect(parseApprovedOperators(parseCsvRows(OPERATORS.replace(',1000000,made up,', ',"$2,500,000.50",made up,'))).operators[0]!.insurance_amount_cents).toBe(250_000_050)
+  })
+
+  it('reads billing email and website off the call-order file, and lets the approved list win', () => {
+    expect(BASES_FULL).not.toBe(BASES)
+    const calls = parseBasePriority(parseCsvRows(BASES_FULL))
+    expect(calls.operators.find((o) => o.name === 'Zulu Charter')).toMatchObject({
+      billing_email: 'other@zulu.test',
+      website: 'other.zulu.test',
+      capabilities: { pax: true },
+    })
+    expect(calls.operators.find((o) => o.name === 'X-Ray Aviation')).toMatchObject({
+      billing_email: 'ap@xray.test',
+      website: 'xray.test',
+    })
+    const merged = mergeOperatorParses([parseApprovedOperators(parseCsvRows(OPERATORS_FULL)), calls])
+    expect(merged.find((o) => o.name === 'Zulu Charter')).toMatchObject({
+      billing_email: 'ap@zulu.test',
+      website: 'zulu.test',
+    })
+    // A tail seen in both files keeps the class the approved list gave it.
+    expect(merged.find((o) => o.name === 'Zulu Charter')!.aircraft.map((a) => [a.tail, a.aircraft_class])).toEqual([
+      ['N100ZZ', 'Jet'],
+      ['N200ZZ', null],
+    ])
   })
 
   it('reads the call-order file and skips the empty-list placeholder', () => {
@@ -368,6 +471,252 @@ describe('the plan: dry run and SQL', () => {
   })
 })
 
+describe('what the import used to leave behind', () => {
+  const full = [
+    { name: 'a.csv', text: CLIENTS_FULL },
+    { name: 'b.csv', text: OPERATORS_FULL },
+    { name: 'c.csv', text: BASES_FULL },
+  ]
+  const tallyOf = (plan: ReturnType<typeof buildImportPlan>) => Object.fromEntries(plan.tallies.map((t) => [t.table, t]))
+  const sqlOf = (plan: ReturnType<typeof buildImportPlan>) => plan.sqlFiles.map((f) => f.sql).join('\n')
+  /**
+   * The answer to the snapshot query. `n` says which columns of migration
+   * 0056 are live (all of them unless told otherwise); null is an answer
+   * saved before the query asked.
+   */
+  const snap = (c: unknown[], o: unknown[], n: unknown[] | null = [9, 1, 1, true]) =>
+    parseLiveSnapshot(JSON.stringify({ at: 'now', x: true, ...(n ? { n } : {}), c, o, t: [[], []], f: [], l: [] }))
+
+  it('reads the note typed on a contact and on a base off the one notes column', () => {
+    expect(CLIENTS_FULL.split('\n')).toHaveLength(CLIENTS.split('\n').length + 2)
+    const acme = profilesFromClientExportCsv(CLIENTS_FULL).find((c) => c.name === 'Acme Air')!
+    // The client's own note is still the CLIENT row's.
+    expect(acme.notes).toBe('Made up note')
+    expect(acme.contacts.find((c) => c.email === 'pat@acme.test')!.notes).toBe('Calls back after noon')
+    expect(acme.profile.bases).toEqual([expect.objectContaining({ icao: 'KAAA', notes: 'Gate code at the desk' })])
+    // A contact or a base with nothing typed gets no note at all.
+    expect(acme.contacts.find((c) => c.email === 'sup@acme.test')).not.toHaveProperty('notes')
+    expect(profilesFromClientExportCsv(CLIENTS)[0]!.profile.bases![0]).not.toHaveProperty('notes')
+  })
+
+  it('keeps a contact with no email only when asked, one per name', () => {
+    // Left alone, the reader gives every contact an email, as it always did.
+    expect(profilesFromClientExportCsv(CLIENTS_FULL)[0]!.contacts.every((c) => c.email.includes('@'))).toBe(true)
+    const acme = profilesFromClientExportCsv(CLIENTS_FULL, { contactsWithNoEmail: true })[0]!
+    const lone = acme.contacts.filter((c) => !c.email)
+    // Listed twice under two spellings: one contact, with the blanks of the first filled from the second.
+    expect(lone).toEqual([
+      expect.objectContaining({ name: 'No Email', email: '', cell: '555-0102', title: 'Lead', notes: 'Night desk' }),
+    ])
+    // Its own email is never guessed, and it does not become the client's address.
+    expect(acme.email).toBe('pat@acme.test')
+    expect(acme.profile.allowed_email_domains).toEqual(['acme.test'])
+
+    // The same name as a contact that has an email is that contact: its blank phone is filled, nothing else.
+    const twin = CLIENTS_FULL.replace('Pat Sample,primary,Buyer,pat@acme.test,555-0101,', 'Pat Sample,primary,Buyer,pat@acme.test,,').replace(
+      'Night desk,No Email,primary,,,555-0102,',
+      'Other note,pat sample,primary,,,555-0199,',
+    )
+    const folded = profilesFromClientExportCsv(twin, { contactsWithNoEmail: true })[0]!
+    expect(folded.contacts.filter((c) => /pat sample/i.test(c.name))).toEqual([
+      expect.objectContaining({ email: 'pat@acme.test', cell: '555-0199', notes: 'Calls back after noon' }),
+    ])
+  })
+
+  it('tells a contact with no email by its name, and never by an email it does not have', () => {
+    expect(contactIdentity({ email: ' Pat@Acme.Test ', name: 'Pat' })).toBe('pat@acme.test')
+    expect(contactIdentity({ email: '', name: 'No  E-mail' })).toBe('name:noemail')
+    const a = clientContactId('import-acme-air', contactIdentity({ email: '', name: 'No Email' }))
+    expect(a).toBe(clientContactId('import-acme-air', contactIdentity({ email: '', name: 'NO EMAIL' })))
+    expect(a).not.toBe(clientContactId('import-acme-air', contactIdentity({ email: '', name: 'Other Person' })))
+    // An email contact keeps the id it had before this change.
+    expect(clientContactId('import-acme-air', contactIdentity({ email: 'pat@acme.test', name: 'Pat' }))).toBe(
+      clientContactId('import-acme-air', 'pat@acme.test'),
+    )
+  })
+
+  it('writes every new field once the live tables have the columns', () => {
+    const plan = buildImportPlan(full, { today: '2026-12-27', snapshot: ALL_COLUMNS })
+    const sql = sqlOf(plan)
+    const operators = plan.sqlFiles.find((f) => f.name === '02-operators.sql')!.sql
+    for (const column of [
+      'insurance_amount_cents', 'insurance_notes', 'verified_address', 'billing_address', 'billing_email',
+      'website', 'faa_office', 'best_use', 'fleet_size', 'aircraft_class',
+    ]) {
+      expect(operators).toContain(column)
+    }
+    // Insurance goes in as whole cents, in a column wide enough for them.
+    expect(operators).toContain('null::bigint')
+    expect(operators).toMatch(/'freight', 4, 100000000, 2, /)
+    for (const value of [
+      "'made up'", "'1 Hangar Rd, Testville, OH 44000'", "'PO Box 1, Testville, OH 44000'",
+      "'ap@zulu.test'", "'zulu.test'", "'TEST-FSDO'", "'freight'", "'ap@xray.test'", "'xray.test'", "'Jet'",
+    ]) {
+      expect(operators).toContain(value)
+    }
+    // The approved list is read first, so the call-order file's billing email for the same company is not used.
+    expect(operators).not.toContain('other@zulu.test')
+
+    const clients = plan.sqlFiles.find((f) => f.name === '01-clients.sql')!.sql
+    // A new client's base carries its note inside the client's profile.
+    expect(clients).toContain('"notes":"Gate code at the desk"')
+    expect(clients).toMatch(/insert into public\.client_contacts \(id, client_id, name, role, email, cell, notify_prefs, kind, title, eta_icaos, notes\)/)
+    expect(clients).toContain("'Calls back after noon'")
+    // The contact with no email goes in with a blank email and the id its name gives it.
+    expect(clients).toContain(`'${clientContactId('import-acme-air', 'name:noemail')}'`)
+    expect(clients).toMatch(/'No Email', 'requester', null, '555-0102'/)
+    expect(clients).toContain("'Night desk'")
+    const by = tallyOf(plan)
+    expect(by.client_contacts!.reasons['contacts with no email address']).toBeUndefined()
+    expect(by.client_contacts!.reasons['contacts with no name, email or phone']).toBe(1)
+    // pat, the two base mailboxes and the one contact with no email.
+    expect(by.client_contacts!.fresh).toBe(4)
+
+    // Nothing of this is left on the not-moved list, and the rest of that list is untouched.
+    const left = plan.notMoved.join('\n')
+    expect(left).not.toMatch(/insurance amount|billing email|fleet size|class of each aircraft|notes typed|contacts with no email address|base notes/)
+    expect(left).toContain('1 contacts with no name, email or phone')
+    expect(left).toContain('base diagram pictures')
+    expect(left).toContain('approval tier')
+    expect(left).toContain('Call order: 2 base lists')
+    expect(left).toContain('Finder marks')
+    expect(plan.decisions.join('\n')).toContain('1 contacts have no email address. Each is told apart by its name')
+    // Still additive only.
+    expect(sql).not.toMatch(/\b(delete\s+from|drop\s+|truncate\s+|alter\s+table)/i)
+  })
+
+  it('keeps the new app\'s value: every new field only fills a blank', () => {
+    const sql = sqlOf(buildImportPlan(full, { today: '2026-12-27', snapshot: ALL_COLUMNS }))
+    for (const column of ['insurance_notes', 'verified_address', 'billing_address', 'billing_email', 'website', 'faa_office', 'best_use']) {
+      expect(sql).toContain(`${column} = coalesce(nullif(o.${column}, ''), v.${column})`)
+    }
+    expect(sql).toContain('insurance_amount_cents = coalesce(o.insurance_amount_cents, v.insurance_amount_cents)')
+    expect(sql).toContain('fleet_size = coalesce(o.fleet_size, v.fleet_size)')
+    expect(sql).toContain("aircraft_class = coalesce(nullif(aircraft.aircraft_class, ''), excluded.aircraft_class)")
+    // A contact's note and a base's note are written only where there is none.
+    expect(sql).toMatch(/update public\.client_contacts cc set notes = x\.notes[\s\S]*?nullif\(cc\.notes, ''\) is null/)
+    expect(sql).not.toMatch(/notes = excluded\.notes/)
+
+    // An operator the new app already holds: only the blanks count as a change.
+    const lines = ['5550205|sam@zulu.test', '5550200|', '5550201|', '5550202|', '5550203|', '5550204|']
+    const only = [{ name: 'b.csv', text: OPERATORS_FULL }]
+    const held = snap([], [['Zulu Charter', '', CAP_KEYS, lines, 'N100ZZ']])
+    expect(tallyOf(buildImportPlan(only, { today: '2026-12-27', snapshot: held })).operators).toMatchObject({ fresh: 1, change: 0, same: 1 })
+    expect(tallyOf(buildImportPlan(only, { today: '2026-12-27', snapshot: held })).aircraft).toMatchObject({ change: 0, same: 1 })
+    for (const letter of ['i', 'j', 'a', 'd', 'm', 'w', 'f', 's', 'z']) {
+      const blank = snap([], [['Zulu Charter', letter, CAP_KEYS, lines, 'N100ZZ']])
+      expect(tallyOf(buildImportPlan(only, { today: '2026-12-27', snapshot: blank })).operators).toMatchObject({ change: 1, same: 0 })
+    }
+    const noClass = snap([], [['Zulu Charter', '', CAP_KEYS, lines, 'N100ZZ:k']])
+    expect(tallyOf(buildImportPlan(only, { today: '2026-12-27', snapshot: noClass })).aircraft).toMatchObject({ change: 1, same: 0 })
+    // A blank the export has nothing for is not a change: Yankee Air has no insurance to give.
+    const yankee = snap([], [['Yankee Air', 'ijadmwfsz', ['cargo', 'pax', 'lovable'], [], '']])
+    expect(tallyOf(buildImportPlan(only, { today: '2026-12-27', snapshot: yankee })).operators).toMatchObject({ fresh: 1, change: 0, same: 1 })
+  })
+
+  it('fills a blank contact note or base note on a client the new app already holds, and nothing else', () => {
+    const only = [{ name: 'a.csv', text: CLIENTS_FULL }]
+    const keys = ['source', 'front_desk_phone', 'vendor_number', 'needs_vendor_number', 'billing_address', 'bases', 'allowed_email_domains']
+    const contacts = (pat: string) => [pat, 'bbbb0002|sup@acme.test||kaaasupervisors', 'bbbb0003|stores@acme.test||kaaastores', 'bbbb0004|||noemail']
+    const client = (pat: string, bases: string) => [[null, 'Acme Air', '', keys, 1, contacts(pat), bases]]
+
+    // Everything already has a note: nothing to do for this client.
+    const done = buildImportPlan(only, { today: '2026-12-27', snapshot: snap(client('bbbb0001|pat@acme.test||patsample', 'KAAA'), []) })
+    expect(tallyOf(done).clients).toMatchObject({ fresh: 1, change: 0, same: 1 })
+    expect(tallyOf(done).client_contacts).toMatchObject({ fresh: 0, change: 0, same: 4 })
+    expect(sqlOf(done)).not.toContain('Acme Air')
+
+    // The contact is there under another id (the app saved the client since) with no note: the note is filled.
+    const blankNote = buildImportPlan(only, { today: '2026-12-27', snapshot: snap(client('bbbb0001|pat@acme.test|o|patsample', 'KAAA'), []) })
+    expect(tallyOf(blankNote).client_contacts).toMatchObject({ fresh: 0, change: 1, same: 3 })
+    expect(sqlOf(blankNote)).toContain("'Calls back after noon'")
+    expect(sqlOf(blankNote)).not.toContain('Night desk')
+
+    // The contact with no email is already there under its name, with no note.
+    const lone = buildImportPlan(only, {
+      today: '2026-12-27',
+      snapshot: snap([[null, 'Acme Air', '', keys, 1, [...contacts('bbbb0001|pat@acme.test||patsample').slice(0, 3), 'bbbb0004||o|noemail'], 'KAAA']], []),
+    })
+    expect(tallyOf(lone).client_contacts).toMatchObject({ fresh: 0, change: 1, same: 3 })
+    expect(sqlOf(lone)).toContain("'Night desk'")
+    expect(sqlOf(lone)).toMatch(/x\.email is null and lower\(regexp_replace\(coalesce\(cc\.name, ''\)/)
+
+    // The base is on the client with no note: the note is filled, and only that base is touched.
+    const blankBase = buildImportPlan(only, { today: '2026-12-27', snapshot: snap(client('bbbb0001|pat@acme.test||patsample', 'KZZZ:n KAAA:n'), []) })
+    expect(tallyOf(blankBase).clients).toMatchObject({ fresh: 1, change: 1, same: 0 })
+    const baseSql = sqlOf(blankBase)
+    expect(baseSql).toContain("jsonb_set(c.profile, '{bases}'")
+    expect(baseSql).toMatch(/\('import-acme-air'::text, 'acmeair'::text, 'KAAA'::text, 'Gate code at the desk'::text\)/)
+    expect(baseSql).toContain("nullif(b.elem ->> 'notes', '') is null")
+    // The client row itself is left out: only the base-note statement carries it.
+    expect(baseSql).not.toContain("'Acme Air'")
+    expect(blankBase.notMoved.join('\n')).not.toContain('base notes for a base')
+
+    // The new app's own base list does not hold that base: it is kept as it is, and the report says so.
+    const otherBases = buildImportPlan(only, { today: '2026-12-27', snapshot: snap(client('bbbb0001|pat@acme.test||patsample', 'KZZZ:n'), []) })
+    expect(tallyOf(otherBases).clients).toMatchObject({ change: 0, same: 1 })
+    expect(sqlOf(otherBases)).not.toContain('Gate code')
+    expect(otherBases.notMoved.join('\n')).toContain('1 base notes for a base the new app does not list on that client')
+
+    // With no snapshot the SQL looks for itself.
+    expect(sqlOf(buildImportPlan(only, { today: '2026-12-27' }))).toContain("jsonb_set(c.profile, '{bases}'")
+  })
+
+  it('falls back to what it did before when the live tables lack the columns, and says which update is missing', () => {
+    const before = buildImportPlan([{ name: 'a.csv', text: CLIENTS }, { name: 'b.csv', text: OPERATORS }, { name: 'c.csv', text: BASES }], {
+      today: '2026-12-27',
+      snapshot: snap([], [], null),
+    })
+    const missing = buildImportPlan(full, { today: '2026-12-27', snapshot: snap([], [], [0, 0, 0, false]) })
+    const sql = sqlOf(missing)
+    const operators = missing.sqlFiles.find((f) => f.name === '02-operators.sql')!.sql
+    for (const column of [
+      'insurance_amount_cents', 'insurance_notes', 'verified_address', 'billing_address', 'billing_email',
+      'website', 'faa_office', 'best_use', 'fleet_size', 'aircraft_class',
+    ]) {
+      expect(operators).not.toContain(column)
+    }
+    expect(operators).not.toMatch(/100000000|Hangar Rd|ap@zulu\.test|xray\.test|TEST-FSDO|'Jet'/)
+    expect(sql).not.toMatch(/client_contacts \([^)]*notes\)/)
+    expect(sql).not.toMatch(/update public\.client_contacts/)
+    expect(sql).not.toContain('Calls back after noon')
+    expect(sql).not.toContain('Night desk')
+    expect(sql).not.toContain("'No Email'")
+    // Same statements, in the same order, as a run on files with none of the new values.
+    const shape = (p: ReturnType<typeof buildImportPlan>) =>
+      p.sqlFiles.flatMap((f) => f.sql.split('\n').filter((l) => /^(insert into|update|with x as)/.test(l)))
+    expect(shape(before).length).toBeGreaterThan(6)
+    expect(shape(missing)).toEqual(shape(before))
+    expect(tallyOf(missing).client_contacts!.reasons['contacts with no email address']).toBe(2)
+    expect(tallyOf(missing).client_contacts!.fresh).toBe(3)
+
+    const left = missing.notMoved.join('\n')
+    const update = 'database update 0056 (supabase/migrations/0056_lovable_leftovers.sql) has not been applied there'
+    expect(left).toContain(`Operators: insurance amount and notes, addresses, billing email, website, FAA office, "best use" and fleet size (2 operators in these files have some of them). The live operators table has no columns for them yet: ${update}.`)
+    expect(left).toContain(`Operators: the class of each aircraft (1 in these files). The live aircraft table has no column for it yet: ${update}.`)
+    expect(left).toContain(`Clients: the notes typed on a contact (1 in these files). The live contacts table has no column for them yet: ${update}.`)
+    expect(left).toContain('Clients: contacts with no email address (2 in these files). The live contacts table does not take a contact with no email address.')
+
+    // A partly applied update is not good enough: all nine operator columns or none.
+    const partly = buildImportPlan(full, { today: '2026-12-27', snapshot: snap([], [], [8, 1, 1, true]) })
+    expect(sqlOf(partly)).not.toContain('insurance_notes')
+    expect(sqlOf(partly)).toContain('aircraft_class')
+    expect(partly.notMoved.join('\n')).toContain('Operators: insurance amount')
+
+    // No snapshot at all: nothing is known, so nothing new is written and the report says how to find out.
+    const blind = buildImportPlan(full, { today: '2026-12-27' })
+    expect(sqlOf(blind)).not.toMatch(/insurance_notes|aircraft_class|Calls back after noon|'No Email'/)
+    expect(blind.notMoved.join('\n')).toContain('Written only when a snapshot shows the live operators table has columns for them.')
+    expect(blind.notMoved.join('\n')).toContain('Carried only when a snapshot shows the live contacts table takes a contact with no email.')
+
+    // A snapshot saved with the older query cannot say either way, and the report does not pretend it can.
+    const older = buildImportPlan(full, { today: '2026-12-27', snapshot: snap([], [], null) })
+    expect(sqlOf(older)).not.toMatch(/insurance_notes|aircraft_class|Calls back after noon|'No Email'/)
+    expect(older.notMoved.join('\n')).toContain('older query that does not say whether the live operators table has columns for them. Run 00-live-snapshot-query.sql again')
+    expect(older.notMoved.join('\n')).not.toContain('has not been applied there')
+  })
+})
+
 describe('a fresh sheet chosen in the app', () => {
   it('adds only the trips the ledger does not hold yet', () => {
     const first = planFreshSheet(SHEET)
@@ -439,6 +788,75 @@ describe('the live snapshot', () => {
     expect(LIVE_SNAPSHOT_QUERY.trim().startsWith('select json_build_object(')).toBe(true)
     expect(LIVE_SNAPSHOT_QUERY.split(';').filter((s) => s.trim())).toHaveLength(1)
     expect(LIVE_SNAPSHOT_QUERY).not.toMatch(/\b(insert|update|delete|drop|alter|truncate)\b/i)
+  })
+
+  it('asks whether the columns of migration 0056 are live, and still runs where they are not', () => {
+    // It asks the catalogue for each column by name, and whether a contact may have no email.
+    for (const column of [
+      'insurance_amount_cents', 'insurance_notes', 'verified_address', 'billing_address', 'billing_email',
+      'website', 'faa_office', 'best_use', 'fleet_size', 'aircraft_class',
+    ]) {
+      expect(LIVE_SNAPSHOT_QUERY).toMatch(new RegExp(`column_name in \\([^)]*'${column}'`))
+    }
+    expect(LIVE_SNAPSHOT_QUERY).toContain("table_name = 'client_contacts' and column_name in ('notes', 'email')")
+    expect(LIVE_SNAPSHOT_QUERY).toContain("is_nullable = 'YES'")
+    // It never names a column that may be missing as a column: that would fail the whole query.
+    expect(LIVE_SNAPSHOT_QUERY).not.toMatch(/\bo\.(insurance_|verified_|billing_|website|faa_office|best_use|fleet_size)/)
+    expect(LIVE_SNAPSHOT_QUERY).not.toMatch(/\ba\.aircraft_class|\bcc\.notes/)
+    expect(LIVE_SNAPSHOT_QUERY).toContain("to_jsonb(o) ->> 'insurance_notes'")
+    expect(LIVE_SNAPSHOT_QUERY).toContain("to_jsonb(a) ->> 'aircraft_class'")
+    expect(LIVE_SNAPSHOT_QUERY).toContain("to_jsonb(cc) ->> 'notes'")
+  })
+
+  it('reads which columns are live, the blanks in them, and each client\'s bases', () => {
+    const live = parseLiveSnapshot(
+      JSON.stringify({
+        x: true,
+        n: [9, 1, 1, true],
+        c: [['import-acme-air', 'Acme Air', '', ['bases'], 0, ['0a1b2c3d|pat@acme.test|co|patsample', 'ffff0000|||noemail'], 'KAAA:n KBBB']],
+        o: [['Zulu Charter', 'ijz', [], [], 'N100ZZ:k N200ZZ']],
+        t: [[], []],
+        f: [],
+        l: [],
+      }),
+    )
+    expect(live).toMatchObject({
+      columns_checked: true,
+      operator_extras: true,
+      aircraft_class: true,
+      contact_notes: true,
+      contact_email_optional: true,
+    })
+    expect(live.client_contacts).toEqual([
+      { client_id: 'client-0', id8: '0a1b2c3d', email: 'pat@acme.test', blank: ['cell', 'notes'], name_key: 'patsample' },
+      { client_id: 'client-0', id8: 'ffff0000', email: null, blank: [], name_key: 'noemail' },
+    ])
+    expect(live.clients[0]!.bases).toEqual([
+      { icao: 'KAAA', blank_note: true },
+      { icao: 'KBBB', blank_note: false },
+    ])
+    expect(live.operators[0]!.blank).toEqual(['insurance_amount_cents', 'insurance_notes', 'fleet_size'])
+    expect(live.aircraft.map((a) => a.blank)).toEqual([['aircraft_class'], []])
+
+    // Some columns live, some not; and a contacts table that insists on an email.
+    expect(parseLiveSnapshot(JSON.stringify({ n: [8, 0, 1, false], c: [], o: [] }))).toMatchObject({
+      columns_checked: true,
+      operator_extras: false,
+      aircraft_class: false,
+      contact_notes: true,
+      contact_email_optional: false,
+    })
+    // A snapshot saved before the query asked: unknown, which is treated as not there.
+    const older = parseLiveSnapshot(JSON.stringify({ c: [['k', 'Acme Air', '', ['bases'], 0, ['0a1b2c3d|pat@acme.test|c']]], o: [] }))
+    expect(older).toMatchObject({
+      columns_checked: false,
+      operator_extras: false,
+      aircraft_class: false,
+      contact_notes: false,
+      contact_email_optional: false,
+    })
+    expect(older.clients[0]!.bases).toBeNull()
+    expect(older.client_contacts[0]!.name_key).toBe('')
   })
 
   it('reads the saved answer however it was wrapped', () => {

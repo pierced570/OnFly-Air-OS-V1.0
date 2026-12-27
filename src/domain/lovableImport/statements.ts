@@ -17,6 +17,7 @@ import {
   fillBlank,
   fillBlankText,
   lit,
+  sqlBaseCode,
   sqlNameKey,
   valuesTable,
   wouldFill,
@@ -27,6 +28,21 @@ import { digitsOf, nameKey, stableUuid } from './util'
 
 /** About how many bytes one statement may carry. */
 export type Size = number | undefined
+
+/**
+ * Which of the newer columns the live tables have. A column that is not
+ * there is left out of the SQL, so the files still run.
+ */
+export type LiveColumns = {
+  /** client_contacts: kind, title, eta_icaos (migration 0035). */
+  contact_extras?: boolean
+  /** client_contacts: notes (migration 0056). */
+  contact_notes?: boolean
+  /** operators: insurance, addresses, billing email, website, FAA office, best use, fleet size (migration 0056). */
+  operator_extras?: boolean
+  /** aircraft: aircraft_class (migration 0056). */
+  aircraft_class?: boolean
+}
 
 /** Last ten digits: the same phone with or without a leading country code. */
 export function phoneKey(text: string | null | undefined): string {
@@ -48,8 +64,19 @@ function operatorResolver(keyExpr: string): string {
 // ---------------------------------------------------------------------------
 // Clients
 
-export function clientContactId(legacyKey: string, email: string): string {
-  return stableUuid('client_contact', `${legacyKey}|${email.trim().toLowerCase()}`)
+/**
+ * What tells one contact of a client from another: its email address, or,
+ * for a contact with no email, its name. An email always holds an "@" and
+ * a name key never does, so the two cannot be mistaken for each other.
+ */
+export function contactIdentity(c: { email: string; name: string }): string {
+  const email = c.email.trim().toLowerCase()
+  return email || `name:${nameKey(c.name)}`
+}
+
+/** `identity` is an email address or what `contactIdentity` gives. */
+export function clientContactId(legacyKey: string, identity: string): string {
+  return stableUuid('client_contact', `${legacyKey}|${identity.trim().toLowerCase()}`)
 }
 
 const CLIENT_TEXT = ['billing_terms', 'notes', 'invoice_email', 'po_prefix']
@@ -140,42 +167,123 @@ on conflict (client_id) do nothing;`,
   }))
 }
 
-/** `extras`: the live contacts table has the kind, title and ETA-bases columns. */
-export function clientContactStatements(drafts: ClientImportDraft[], extras = false, size?: Size): Statement[] {
-  const contactCols = ['id', 'name', 'role', 'email', 'cell', 'notify_prefs', ...(extras ? ['kind', 'title', 'eta_icaos'] : [])]
+/**
+ * Notes typed on a client's base. A new client gets them with its profile;
+ * this fills them in where the client and the base are already there and
+ * the base has no note yet. Bases live inside `clients.profile`, so this
+ * needs no column of its own.
+ */
+export function clientBaseNoteStatements(drafts: ClientImportDraft[], size?: Size): Statement[] {
+  const rows = drafts.flatMap((d) =>
+    (d.profile.bases ?? [])
+      .filter((b) => (b.notes ?? '').trim())
+      .map((b) => [
+        `${lit.text(d.legacy_key)}::text`,
+        `${lit.text(nameKey(d.name))}::text`,
+        `${lit.text(b.icao.toUpperCase().replace(/[^A-Z0-9]/g, ''))}::text`,
+        `${lit.text(b.notes!.trim())}::text`,
+      ]),
+  )
+  const sameBase = `x.cid = c.id and x.icao = ${sqlBaseCode("b.elem ->> 'icao'")}`
+  return chunkRows(rows, size).map((part) => ({
+    table: 'clients',
+    rows: part.length,
+    sql: `-- Notes typed on a client's base: added where the base is already there and has no note.
+with x as (
+  select ${clientResolver('v')} as cid, v.icao, v.notes
+  from ${valuesTable('v', ['client_key', 'client_name_key', 'icao', 'notes'], part)})
+update public.clients c set profile = jsonb_set(c.profile, '{bases}', (
+  select jsonb_agg(case
+      when nullif(b.elem ->> 'notes', '') is null and n.notes is not null
+        then b.elem || jsonb_build_object('notes', n.notes)
+      else b.elem end order by b.ord)
+  from jsonb_array_elements(c.profile -> 'bases') with ordinality as b(elem, ord)
+  left join lateral (select x.notes from x where ${sameBase} limit 1) n on true))
+where jsonb_typeof(c.profile -> 'bases') = 'array'
+  and exists (
+    select 1 from x, jsonb_array_elements(c.profile -> 'bases') as b(elem)
+    where ${sameBase} and nullif(b.elem ->> 'notes', '') is null);`,
+  }))
+}
+
+/**
+ * Client contacts. `cols.contact_extras`: the live table has the kind,
+ * title and ETA-bases columns; `cols.contact_notes`: it has the notes column.
+ */
+export function clientContactStatements(drafts: ClientImportDraft[], cols: LiveColumns = {}, size?: Size): Statement[] {
+  const extras = Boolean(cols.contact_extras)
+  const notes = Boolean(cols.contact_notes)
+  const contactCols = [
+    'id', 'name', 'role', 'email', 'cell', 'notify_prefs',
+    ...(extras ? ['kind', 'title', 'eta_icaos'] : []),
+    ...(notes ? ['notes'] : []),
+  ]
   const rows = drafts.flatMap((d) =>
     d.contacts.map((c) => [
       `${lit.text(d.legacy_key)}::text`,
       `${lit.text(nameKey(d.name))}::text`,
-      lit.uuid(clientContactId(d.legacy_key, c.email)),
+      `${lit.text(nameKey(c.name))}::text`,
+      lit.uuid(clientContactId(d.legacy_key, contactIdentity(c))),
       `${lit.text(c.name)}::text`,
       `${lit.text(c.role)}::text`,
-      `${lit.text(c.email)}::text`,
+      `${lit.text(c.email.trim() || null)}::text`,
       `${lit.text(c.cell || null)}::text`,
       lit.json(c.notify_prefs),
       ...(extras
         ? [`${lit.text(c.kind)}::text`, `${lit.text(c.title ?? null)}::text`, lit.json(c.eta_icaos ?? [])]
         : []),
+      ...(notes ? [`${lit.text((c.notes ?? '').trim() || null)}::text`] : []),
     ]),
   )
-  return chunkRows(rows, size).map((part) => ({
+  // The same person: the same email address, or, with no email, the same name.
+  const samePerson = (other: string) => `((x.email is not null and lower(${other}.email) = lower(x.email))
+      or (x.email is null and ${sqlNameKey(`${other}.name`)} = x.name_key))`
+  const out: Statement[] = chunkRows(rows, size).map((part) => ({
     table: 'client_contacts',
     rows: part.length,
-    sql: `-- Client contacts, one per email address. A contact already there keeps its details.
+    sql: `-- Client contacts: one per email address, or per name where there is no email. A contact already there keeps its details.
 insert into public.client_contacts (id, client_id, ${contactCols.slice(1).join(', ')})
 select x.id, x.cid, ${contactCols.slice(1).map((c) => `x.${c}`).join(', ')}
 from (select ${clientResolver('v')} as cid, v.*
-  from ${valuesTable('v', ['client_key', 'client_name_key', ...contactCols], part)}) x
+  from ${valuesTable('v', ['client_key', 'client_name_key', 'name_key', ...contactCols], part)}) x
 where x.cid is not null
   and not exists (
     select 1 from public.client_contacts cc
-    where cc.client_id = x.cid and cc.id <> x.id and lower(cc.email) = lower(x.email))
+    where cc.client_id = x.cid and cc.id <> x.id
+      and ${samePerson('cc')})
 on conflict (id) do update set
   ${fillBlankText('client_contacts', 'name', 'excluded.name')},
   ${fillBlankText('client_contacts', 'cell', 'excluded.cell')}
 where ${wouldFillText('client_contacts', 'name', 'excluded.name')}
    or ${wouldFillText('client_contacts', 'cell', 'excluded.cell')};`,
   }))
+  if (!notes) return out
+  const noteRows = drafts.flatMap((d) =>
+    d.contacts
+      .filter((c) => (c.notes ?? '').trim())
+      .map((c) => [
+        `${lit.text(d.legacy_key)}::text`,
+        `${lit.text(nameKey(d.name))}::text`,
+        `${lit.text(nameKey(c.name))}::text`,
+        lit.uuid(clientContactId(d.legacy_key, contactIdentity(c))),
+        `${lit.text(c.email.trim() || null)}::text`,
+        `${lit.text(c.notes!.trim())}::text`,
+      ]),
+  )
+  for (const part of chunkRows(noteRows, size)) {
+    out.push({
+      table: 'client_contacts',
+      rows: part.length,
+      sql: `-- Notes typed on a contact: added where the contact is already there and has no note.
+update public.client_contacts cc set notes = x.notes
+from (select ${clientResolver('v')} as cid, v.*
+  from ${valuesTable('v', ['client_key', 'client_name_key', 'name_key', 'id', 'email', 'notes'], part)}) x
+where cc.client_id = x.cid and nullif(cc.notes, '') is null
+  and (cc.id = x.id
+    or ${samePerson('cc')});`,
+    })
+  }
+  return out
 }
 
 // ---------------------------------------------------------------------------
@@ -185,30 +293,44 @@ export function operatorContactId(operatorKey: string, cell: string | null, emai
   return stableUuid('operator_contact', `${operatorKey}|${phoneKey(cell)}|${(email ?? '').toLowerCase()}`)
 }
 
-const OPERATOR_TEXT = ['base_icao', 'region', 'certificate_no', 'notes', 'ops_email']
+type OperatorTextColumn =
+  | 'base_icao' | 'region' | 'certificate_no' | 'notes' | 'ops_email'
+  | 'insurance_notes' | 'verified_address' | 'billing_address' | 'billing_email' | 'website' | 'faa_office' | 'best_use'
+type OperatorNumberColumn = 'usefulness' | 'insurance_amount_cents' | 'fleet_size'
 
-export function operatorRowStatements(drafts: OperatorDraft[], size?: Size): Statement[] {
+const OPERATOR_TEXT: OperatorTextColumn[] = ['base_icao', 'region', 'certificate_no', 'notes', 'ops_email']
+/** The text columns migration 0056 adds to operators. */
+const OPERATOR_EXTRA_TEXT: OperatorTextColumn[] = [
+  'insurance_notes', 'verified_address', 'billing_address', 'billing_email', 'website', 'faa_office', 'best_use',
+]
+
+/** `cols.operator_extras`: the live operators table has the columns migration 0056 adds. */
+export function operatorRowStatements(drafts: OperatorDraft[], cols: LiveColumns = {}, size?: Size): Statement[] {
   const out: Statement[] = []
-  const cols = ['name_key', 'name', ...OPERATOR_TEXT, 'usefulness', 'capabilities']
+  const text = cols.operator_extras ? [...OPERATOR_TEXT, ...OPERATOR_EXTRA_TEXT] : OPERATOR_TEXT
+  // Whole numbers, with the type each is stored as. Insurance is in cents, so it needs the room.
+  const numbers: Array<[OperatorNumberColumn, 'int' | 'bigint']> = [
+    ['usefulness', 'int'],
+    ...(cols.operator_extras
+      ? ([['insurance_amount_cents', 'bigint'], ['fleet_size', 'int']] as Array<[OperatorNumberColumn, 'int' | 'bigint']>)
+      : []),
+  ]
+  const data = [...text, ...numbers.map(([c]) => c)]
   const rows = drafts.map((d) => [
     `${lit.text(d.key)}::text`,
     `${lit.text(d.name)}::text`,
-    `${lit.text(d.base_icao)}::text`,
-    `${lit.text(d.region)}::text`,
-    `${lit.text(d.certificate_no)}::text`,
-    `${lit.text(d.notes)}::text`,
-    `${lit.text(d.ops_email)}::text`,
-    `${lit.int(d.usefulness)}::int`,
+    ...text.map((c) => `${lit.text(d[c])}::text`),
+    ...numbers.map(([c, type]) => `${lit.int(d[c])}::${type}`),
     lit.json(d.capabilities),
   ])
   for (const part of chunkRows(rows, size)) {
-    const values = valuesTable('v', cols, part)
+    const values = valuesTable('v', ['name_key', 'name', ...data, 'capabilities'], part)
     out.push({
       table: 'operators',
       rows: part.length,
       sql: `-- Operators that are not in the new app yet. Approval stays the new app's own step.
-insert into public.operators (name, ${OPERATOR_TEXT.join(', ')}, usefulness, capabilities)
-select v.name, ${OPERATOR_TEXT.map((c) => `v.${c}`).join(', ')}, v.usefulness, v.capabilities
+insert into public.operators (name, ${data.join(', ')}, capabilities)
+select v.name, ${data.map((c) => `v.${c}`).join(', ')}, v.capabilities
 from ${values}
 where not exists (select 1 from public.operators o where ${sqlNameKey('o.name')} = v.name_key)
 on conflict (name) do nothing;`,
@@ -218,13 +340,13 @@ on conflict (name) do nothing;`,
       rows: part.length,
       sql: `-- Operators already in the new app: fill blanks only. Status, notes and phones there are kept.
 update public.operators o set
-  ${OPERATOR_TEXT.map((c) => `${c} = coalesce(nullif(o.${c}, ''), v.${c})`).join(',\n  ')},
-  usefulness = coalesce(o.usefulness, v.usefulness),
+  ${text.map((c) => `${c} = coalesce(nullif(o.${c}, ''), v.${c})`).join(',\n  ')},
+  ${numbers.map(([c]) => `${c} = coalesce(o.${c}, v.${c})`).join(',\n  ')},
   capabilities = v.capabilities || coalesce(o.capabilities, '{}'::jsonb)
 from ${values}
 where ${sqlNameKey('o.name')} = v.name_key
-  and (${OPERATOR_TEXT.map((c) => wouldFillText('o', c, `v.${c}`)).join('\n   or ')}
-   or ${wouldFill('o', 'usefulness', 'v.usefulness')}
+  and (${text.map((c) => wouldFillText('o', c, `v.${c}`)).join('\n   or ')}
+   or ${numbers.map(([c]) => wouldFill('o', c, `v.${c}`)).join('\n   or ')}
    or (v.capabilities || coalesce(o.capabilities, '{}'::jsonb)) is distinct from coalesce(o.capabilities, '{}'::jsonb));`,
     })
   }
@@ -263,8 +385,9 @@ on conflict (id) do nothing;`,
   }))
 }
 
-export function aircraftStatements(drafts: OperatorDraft[], size?: Size): Statement[] {
-  const acText = ['type_name', 'category', 'base_icao']
+/** `cols.aircraft_class`: the live aircraft table has the class column migration 0056 adds. */
+export function aircraftStatements(drafts: OperatorDraft[], cols: LiveColumns = {}, size?: Size): Statement[] {
+  const acText = ['type_name', 'category', 'base_icao', ...(cols.aircraft_class ? ['aircraft_class'] : [])]
   const acInt = ['seats', 'range_nm', 'max_payload_lbs']
   const rows = drafts.flatMap((d) =>
     d.aircraft.map((a) => [
@@ -273,6 +396,7 @@ export function aircraftStatements(drafts: OperatorDraft[], size?: Size): Statem
       `${lit.text(a.type_name)}::text`,
       `${lit.text(a.category)}::text`,
       `${lit.text(a.base_icao)}::text`,
+      ...(cols.aircraft_class ? [`${lit.text(a.aircraft_class)}::text`] : []),
       `${lit.int(a.seats)}::int`,
       `${lit.int(a.range_nm)}::int`,
       `${lit.int(a.max_payload_lbs)}::int`,
