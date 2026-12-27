@@ -197,7 +197,8 @@ describe('old financial record → ledger', () => {
         id: 'trip-abc-123',
         is_legacy: false,
         source: 'quick_dispatch',
-        funded_by: null,
+        // The old page fills this in by default; nobody chose it.
+        funded_by: 'Harbor Capital 1%',
         was_it_paid: false,
         vendor_paid: false,
         bill_logged_in_qb: false,

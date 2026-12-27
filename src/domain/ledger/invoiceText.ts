@@ -9,7 +9,7 @@
 import { parseCents, type Cents } from './money'
 import { normalizePo } from './poKey'
 import type { ParsedOperatorInvoice } from './intake'
-import type { IsoDate } from './types'
+import { normalizePartyName, type IsoDate } from './types'
 
 export type InvoiceTextHints = {
   file_name?: string | null
@@ -149,6 +149,30 @@ export function readInvoiceText(
     amount_cents: findAmount(main) ?? findAmount(subject),
     due_date: findDueDate(main),
   }
+}
+
+/**
+ * Find which known operator a piece of text names. Only names we already
+ * have on a trip are considered, so this recognises a sender — it never
+ * invents one. The longest name that appears wins.
+ */
+export function findKnownParty(
+  body: string | null | undefined,
+  names: Iterable<string>,
+): string | null {
+  const haystack = ` ${normalizePartyName(body)} `
+  if (haystack.trim().length < 4) return null
+  let best: string | null = null
+  let bestLength = 0
+  for (const name of names) {
+    const needle = normalizePartyName(name)
+    if (needle.length < 4 || needle.length <= bestLength) continue
+    if (haystack.includes(` ${needle} `)) {
+      best = name
+      bestLength = needle.length
+    }
+  }
+  return best
 }
 
 /** Keep fields already known; fill only the blanks from `extra`. */

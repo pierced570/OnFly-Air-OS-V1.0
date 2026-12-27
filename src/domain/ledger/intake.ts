@@ -468,7 +468,10 @@ export function inboxItemsFromTripDocuments(
       const parsed = parsedFromOperatorMeta(meta)
       const url = text(doc.url)
       // A stored file is a bucket path; inline photos and stubs are not.
-      const stored = url && !/^(data:|blob:|https?:|[a-z_]+:)/i.test(url) ? url : null
+      const stored =
+        text(meta.storage_path) ??
+        text(meta.path) ??
+        (url && !/^(data:|blob:|https?:|[a-z_]+:)/i.test(url) ? url : null)
       out.push({
         id: `doc:${id}`,
         received_at: text(doc.at) ?? new Date(0).toISOString(),
@@ -476,7 +479,7 @@ export function inboxItemsFromTripDocuments(
         status: 'new',
         file_name: text(doc.title) ?? text(meta.file_name),
         mime_type: text(meta.mime_type),
-        storage_bucket: stored ? storageBucket : null,
+        storage_bucket: stored ? (text(meta.storage_bucket) ?? storageBucket) : null,
         storage_path: stored,
         email_from: null,
         email_subject: null,

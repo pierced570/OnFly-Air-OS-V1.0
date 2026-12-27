@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY_PARSED_INVOICE } from './intake'
 import {
   fillParsedBlanks,
+  findKnownParty,
   parsedFieldCount,
   parseLooseDate,
   readInvoiceText,
@@ -84,5 +85,29 @@ describe('reading an invoice from text', () => {
     expect(merged.amount_cents).toBe(500_000)
     expect(merged.po_text).toBe('1001')
     expect(parsedFieldCount(merged)).toBe(3)
+  })
+})
+
+describe('recognising a known operator', () => {
+  const known = ['Acme Air Charter, LLC', 'Acme Air', 'Bluebird Aviation Inc.', 'Jet']
+
+  it('finds an operator we already have, whatever the company suffix', () => {
+    expect(findKnownParty('Remit to: ACME AIR CHARTER LLC\nInvoice 77', known)).toBe(
+      'Acme Air Charter, LLC',
+    )
+    expect(findKnownParty('From Bluebird Aviation <billing@example.com>', known)).toBe(
+      'Bluebird Aviation Inc.',
+    )
+  })
+
+  it('prefers the longest name and ignores names too short to trust', () => {
+    expect(findKnownParty('acme air services', known)).toBe('Acme Air')
+    expect(findKnownParty('jet fuel surcharge', known)).toBeNull()
+  })
+
+  it('never invents a sender', () => {
+    expect(findKnownParty('Skyline Cargo invoice', known)).toBeNull()
+    expect(findKnownParty('', known)).toBeNull()
+    expect(findKnownParty('Bluebirds are nice', known)).toBeNull()
   })
 })

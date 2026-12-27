@@ -14,7 +14,7 @@ import {
   ensureVendorLines,
   type FinancialRecord,
   type FinancialVendorLine,
-} from '@/domain/financials'
+} from '../financials'
 import { addDays, payTermDays } from './cash'
 import { parseCents, toCents, type Bps, type Cents } from './money'
 import { findPoCollisions, normalizePo } from './poKey'
@@ -42,7 +42,7 @@ export type ImportOptions = {
   own_cash_labels?: string[]
 }
 
-const DEFAULT_OWN_CASH = ['OFA', 'OnFly', 'OnFly Air', 'Own cash', 'Cash', 'Company']
+export const DEFAULT_OWN_CASH_LABELS = ['OFA', 'OnFly', 'OnFly Air', 'Own cash', 'Cash', 'Company']
 
 export type ParsedFundedBy =
   | { source: 'undecided' }
@@ -56,7 +56,7 @@ export type ParsedFundedBy =
  */
 export function parseFundedBy(
   label: string | null | undefined,
-  ownCashLabels: string[] = DEFAULT_OWN_CASH,
+  ownCashLabels: string[] = DEFAULT_OWN_CASH_LABELS,
 ): ParsedFundedBy {
   const text = String(label ?? '').trim()
   if (!text || /await|pending|tbd|\?/i.test(text)) return { source: 'undecided' }
@@ -183,8 +183,11 @@ export function bundleFromFinancialRecord(
         }
       : null
 
-  // --- Funding.
-  const fundedBy = parseFundedBy(record.funded_by, options.own_cash_labels)
+  // --- Funding. A booked trip's old-page "funded by" is only a default
+  // label nobody chose; the choice for a booked trip is made in the ledger.
+  const fundedBy: ParsedFundedBy = fromBooking
+    ? { source: 'undecided' }
+    : parseFundedBy(record.funded_by, options.own_cash_labels)
   const fundings: Funding[] = []
   let advanced = 0
   let recordedFee: Cents | null = null
@@ -308,6 +311,23 @@ export function markPoCollisions(bundles: LedgerBundle[]): LedgerBundle[] {
       },
     }
   })
+}
+
+/**
+ * Funder names found on the trips, most used first. Names are data: they
+ * come from the records, never from code.
+ */
+export function funderNamesFromBundles(bundles: LedgerBundle[]): string[] {
+  const counts = new Map<string, number>()
+  for (const b of bundles) {
+    for (const f of b.fundings) {
+      const name = f.source === 'funder' ? f.funder_name?.trim() : null
+      if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name]) => name)
 }
 
 /** Old financial records → the ledger. */
