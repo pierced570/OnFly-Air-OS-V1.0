@@ -9,9 +9,14 @@
 
 import {
   POD_PHOTO_MAX_EDGE_PX,
+  buildProofOfDelivery,
   fitWithin,
   isInlineImageDataUrl,
+  podDocumentFor,
+  validatePodDraft,
+  type PodFieldErrors,
   type PodPhotoRef,
+  type ProofOfDelivery,
 } from '@/domain/proofOfDelivery'
 import { isSupabaseConfigured } from '@/lib/supabase'
 import {
@@ -21,6 +26,8 @@ import {
 } from '@/lib/storage'
 import {
   getTripByLegToken,
+  mutateTrip,
+  type TripDocument,
   type TripLegRow,
   type TripStoreRow,
 } from '@/lib/tripStore'
@@ -241,4 +248,69 @@ export async function resolveLegToken(
     console.warn('[one-tap] leg token lookup failed', e)
     return null
   }
+}
+
+// ---------------------------------------------------------------------------
+// Pickup hand-over — the same proof as delivery, logged at the pickup step
+// ---------------------------------------------------------------------------
+
+export type PickupProofInput = {
+  photo: PodPhotoRef
+  /** The person handing the load over. */
+  giver_name: string
+  giver_phone: string
+  note?: string
+}
+
+export type PickupProofResult =
+  | { ok: true; proof: ProofOfDelivery }
+  | { ok: false; reason: 'not_found' | 'invalid'; errors?: PodFieldErrors }
+
+/**
+ * Store who handed the load over at pickup: photo, name and phone. Call it
+ * before the leg's check-in. The phone number and note stay internal — they
+ * are kept off the event log and out of every client view.
+ */
+export function recordPickupProof(
+  legToken: string,
+  input: PickupProofInput,
+  actor = 'field',
+): PickupProofResult {
+  const hit = getTripByLegToken(legToken)
+  if (!hit) return { ok: false, reason: 'not_found' }
+  const checked = validatePodDraft({
+    hasPhoto: Boolean(input.photo),
+    recipientName: input.giver_name,
+    recipientPhone: input.giver_phone,
+    note: input.note,
+  })
+  if (!checked.ok) return { ok: false, reason: 'invalid', errors: checked.errors }
+  const now = new Date().toISOString()
+  const proof = buildProofOfDelivery({
+    id: crypto.randomUUID(),
+    legId: hit.leg.id,
+    photo: input.photo,
+    recipientName: checked.value.recipient_name,
+    recipientPhone: checked.value.recipient_phone,
+    note: checked.value.note,
+    deliveredAt: now,
+    capturedBy: actor,
+    kind: 'pickup',
+  })
+  mutateTrip(hit.trip.id, (t) => {
+    t.proofs_of_delivery = [...(t.proofs_of_delivery ?? []), proof]
+    t.documents.push(podDocumentFor(proof, t.ref) as TripDocument)
+    t.events.push({
+      at: now,
+      actor,
+      kind: 'pickup_proof',
+      payload: {
+        proof_id: proof.id,
+        leg_id: hit.leg.id,
+        handed_over_by: proof.recipient_name,
+        photo: proof.photo?.kind ?? 'none',
+      },
+    })
+  })
+  return { ok: true, proof }
 }

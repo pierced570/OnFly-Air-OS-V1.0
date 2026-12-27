@@ -26,6 +26,12 @@ export type ProofOfDelivery = {
   captured_by: string
   /** Rebuilt from the old `#pod-` document stub. */
   legacy?: boolean
+  /**
+   * Set on a hand-over logged at pickup. Absent means a delivery. Pickup
+   * records share this shape (`recipient_*` holds the person handing over,
+   * `delivered_at` the pickup time) but never count as a proof of delivery.
+   */
+  kind?: 'pickup'
 }
 
 /** What the client tracking page may show — no phone, no driver note. */
@@ -122,6 +128,21 @@ export function validatePodDraft(draft: PodDraft): PodDraftResult {
   }
 }
 
+/** The same checks, worded for the hand-over at pickup. */
+export function pickupFieldErrors(errors: PodFieldErrors): PodFieldErrors {
+  const out: PodFieldErrors = {}
+  if (errors.photo) out.photo = 'Take a photo of the load.'
+  if (errors.recipient_name) {
+    out.recipient_name = 'Enter the name of the person handing it over.'
+  }
+  if (errors.recipient_phone) {
+    out.recipient_phone = /incomplete/i.test(errors.recipient_phone)
+      ? errors.recipient_phone
+      : 'Enter their phone number.'
+  }
+  return out
+}
+
 export function isDeliveryLegType(type: string | null | undefined): boolean {
   return DELIVERY_LEG_TYPES.has(String(type ?? ''))
 }
@@ -151,6 +172,25 @@ export function podLegId(legs: LegLike[]): string | null {
 
 export function legRequiresPod(legs: LegLike[], legId: string): boolean {
   return podLegId(legs) === legId
+}
+
+/**
+ * The leg where the load changes hands at pickup: the truck pickup when there
+ * is one, otherwise the aircraft's positioning leg (it ends at the pickup
+ * airport, where the crew takes the load). Never the delivery leg.
+ */
+export function pickupLegId(legs: LegLike[]): string | null {
+  const ordered = [...legs].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+  const delivery = podLegId(legs)
+  const hit =
+    ordered.find((l) => l.type === 'truck_pickup') ??
+    ordered.find((l) => l.type === 'position') ??
+    ordered.find((l) => (l.one_tap_token ?? '').startsWith('pu-'))
+  return hit && hit.id !== delivery ? hit.id : null
+}
+
+export function legRequiresPickupProof(legs: LegLike[], legId: string): boolean {
+  return pickupLegId(legs) === legId
 }
 
 export function isInlineImageDataUrl(v: unknown): v is string {
@@ -201,6 +241,7 @@ export function normalizeProofsOfDelivery(raw: unknown): ProofOfDelivery[] {
       delivered_at: at,
       captured_by: String(r.captured_by ?? 'field'),
       ...(r.legacy === true ? { legacy: true } : {}),
+      ...(r.kind === 'pickup' ? { kind: 'pickup' as const } : {}),
     })
   }
   return out.sort((a, b) => a.delivered_at.localeCompare(b.delivered_at))
@@ -215,6 +256,8 @@ export function buildProofOfDelivery(input: {
   note?: string
   deliveredAt: string
   capturedBy?: string
+  /** 'pickup' for a hand-over at pickup; delivery when left out. */
+  kind?: 'pickup' | 'delivery'
 }): ProofOfDelivery {
   return {
     id: input.id,
@@ -226,6 +269,7 @@ export function buildProofOfDelivery(input: {
     note: String(input.note ?? '').replace(/\s+/g, ' ').trim().slice(0, POD_NOTE_MAX),
     delivered_at: toUtcIso(input.deliveredAt) ?? input.deliveredAt,
     captured_by: input.capturedBy?.trim() || 'field',
+    ...(input.kind === 'pickup' ? { kind: 'pickup' as const } : {}),
   }
 }
 
@@ -262,8 +306,10 @@ export function listProofsOfDelivery(trip: {
   proofs_of_delivery?: unknown
   documents?: DocLike[] | null
 }): ProofOfDelivery[] {
-  const typed = normalizeProofsOfDelivery(trip.proofs_of_delivery)
-  const ids = new Set(typed.map((p) => p.id))
+  const all = normalizeProofsOfDelivery(trip.proofs_of_delivery)
+  const ids = new Set(all.map((p) => p.id))
+  // Pickup hand-overs live in the same list but are not proofs of delivery.
+  const typed = all.filter((p) => p.kind !== 'pickup')
   const legacy: ProofOfDelivery[] = []
   for (const d of trip.documents ?? []) {
     if (ids.has(d.id)) continue
@@ -299,6 +345,33 @@ export function clientPodViewForTrip(trip: {
 }): ClientPodView | null {
   const pod = latestProofOfDelivery(trip)
   return pod ? toClientPodView(pod) : null
+}
+
+/** Hand-overs logged at pickup, oldest first. Staff view — includes phone. */
+export function listPickupProofs(trip: {
+  proofs_of_delivery?: unknown
+}): ProofOfDelivery[] {
+  return normalizeProofsOfDelivery(trip.proofs_of_delivery).filter(
+    (p) => p.kind === 'pickup',
+  )
+}
+
+export function latestPickupProof(trip: {
+  proofs_of_delivery?: unknown
+}): ProofOfDelivery | null {
+  const all = listPickupProofs(trip)
+  return all.length ? all[all.length - 1] : null
+}
+
+/**
+ * What a client may see of the pickup: photo, name and time — the same cut
+ * as the delivery view. `deliveredAt` holds the pickup time.
+ */
+export function clientPickupViewForTrip(trip: {
+  proofs_of_delivery?: unknown
+}): ClientPodView | null {
+  const proof = latestPickupProof(trip)
+  return proof ? toClientPodView(proof) : null
 }
 
 function photoRank(p: PodPhotoRef | null): number {
@@ -344,9 +417,14 @@ export function podDocumentFor(pod: ProofOfDelivery, tripRef: number): DocLike {
   return {
     id: pod.id,
     kind: 'pod',
-    title: pod.recipient_name
-      ? `POD · ${pod.recipient_name}`
-      : `POD · T-${tripRef}`,
+    title:
+      pod.kind === 'pickup'
+        ? pod.recipient_name
+          ? `Pickup proof · ${pod.recipient_name}`
+          : `Pickup proof · T-${tripRef}`
+        : pod.recipient_name
+          ? `POD · ${pod.recipient_name}`
+          : `POD · T-${tripRef}`,
     at: pod.delivered_at,
     url: pod.photo?.kind === 'storage' ? pod.photo.path : `pod:${pod.id}`,
   }
