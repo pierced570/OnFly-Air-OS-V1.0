@@ -92,6 +92,47 @@ html[data-appearance="light"] [data-theme="dispatcher"] .bg-gold {
   color: var(--brand-ink);
 }
 
+/* Light desk: glass cards were drawn for the dark desk. They stay dark cards
+   on the cream page, with the dark-desk colours inside, so every label and
+   field in them keeps its contrast. */
+html[data-appearance="light"][data-theme="dispatcher"] .g-panel,
+html[data-appearance="light"] [data-theme="dispatcher"] .g-panel {
+  --ink: #0c0c0e;
+  --surface: #141414;
+  --surface-2: #1c1c1f;
+  --border: #2a2a2e;
+  --gold-lt: #e3b341;
+  --cream: #f7f2e3;
+  --muted: #8a8680;
+  --text: var(--cream);
+  --bg: var(--ink);
+  --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-gold-lt: var(--gold-lt);
+  --color-cream: var(--cream);
+  --color-muted: var(--muted);
+  color: var(--cream);
+  color-scheme: dark;
+  background: linear-gradient(165deg, rgba(26, 26, 30, 0.97), rgba(10, 10, 12, 0.98));
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 34px rgba(40, 30, 10, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Light desk: fields tinted for the dark desk read as grey slabs on cream. */
+html[data-appearance="light"][data-theme="dispatcher"] .bg-black\/30,
+html[data-appearance="light"] [data-theme="dispatcher"] .bg-black\/30,
+html[data-appearance="light"][data-theme="dispatcher"] .bg-black\/40,
+html[data-appearance="light"] [data-theme="dispatcher"] .bg-black\/40 {
+  background-color: rgba(20, 20, 20, 0.045);
+}
+/* …but inside a dark glass card they keep the dark tint. */
+html[data-appearance="light"] [data-theme="dispatcher"] .g-panel .bg-black\/30,
+html[data-appearance="light"] [data-theme="dispatcher"] .g-panel .bg-black\/40 {
+  background-color: rgba(0, 0, 0, 0.35);
+}
+
 /* Client surfaces stay cream + near-black even when nested in light desk. */
 [data-theme="client"],
 html[data-appearance="light"] [data-theme="client"] {

@@ -38,8 +38,13 @@ export function PortalTripChat({ tripId, variant, token = null }: Props) {
   const messages = trip?.portal_chat ?? []
   const isPortal = variant === 'portal'
 
+  // Follow new messages, but never move the page when the chat first opens.
+  const seen = useRef({ id: tripId, count: messages.length })
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const prev = seen.current
+    seen.current = { id: tripId, count: messages.length }
+    if (prev.id !== tripId || messages.length <= prev.count) return
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [messages.length, tripId])
 
   useEffect(() => {
@@ -109,7 +114,7 @@ export function PortalTripChat({ tripId, variant, token = null }: Props) {
         <p className={hintCls}>
           {isPortal
             ? 'Message dispatch on this trip. We email OnFly when you send, and replies show up here.'
-            : 'Client portal chat — not the ops SMS thread. Replies appear on their tracking page.'}
+            : 'Messages with the client. Your replies show on their tracking page. This is not the crew text thread.'}
         </p>
       </div>
 

@@ -131,7 +131,7 @@ export function EtaSheetPanel({ trip }: { trip: TripStoreRow }) {
       <section className="rounded-lg border border-border bg-surface p-4">
         <h2 className="text-xs uppercase tracking-wider text-muted">ETA sheet</h2>
         <p className="mt-3 text-sm text-muted">
-          No trip chain yet — estimate or book to attach the ETA spine.
+          No times yet. They fill in once the trip is quoted or booked.
         </p>
       </section>
     )

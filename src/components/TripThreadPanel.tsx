@@ -26,8 +26,13 @@ export function TripThreadPanel({
   const [body, setBody] = useState('')
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
+  // Follow new messages, but never move the page when the trip first opens.
+  const seen = useRef({ id: trip.id, count: trip.thread.length })
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const prev = seen.current
+    seen.current = { id: trip.id, count: trip.thread.length }
+    if (prev.id !== trip.id || trip.thread.length <= prev.count) return
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [trip.thread.length, trip.id])
 
   const dispatcherName = getSession()?.name?.trim() || 'OnFly Dispatch'
@@ -51,8 +56,8 @@ export function TripThreadPanel({
         <div>
           <h2 className="text-xs uppercase tracking-wider text-muted">{title}</h2>
           <p className="mt-1 text-[11px] text-muted">
-            Ops SMS thread — crew, ground, FBO, dispatch. Clients stay on
-            portal / tracker (not on this chat).
+            Text thread for crew, drivers, FBO and dispatch. Clients are never on it;
+            they use their tracking page.
           </p>
         </div>
         {trip.thread_number && !trip.thread_disbanded_at ? (
@@ -65,7 +70,7 @@ export function TripThreadPanel({
           </div>
         ) : (
           <div className="rounded border border-border px-2 py-1 text-xs text-muted">
-            No DID yet
+            No text number yet
           </div>
         )}
       </div>

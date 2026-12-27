@@ -48,11 +48,11 @@ export function ParticipantsPanel({ trip }: { trip: TripStoreRow }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-xs uppercase tracking-wider text-muted">
-            Participants &amp; comms
+            People on this trip
           </h2>
           <p className="mt-1 text-[11px] text-muted">
-            Vendors coordinate on the SMS trip thread. Clients get a tracking /
-            portal link — they are not on the ops chat.
+            Operators, drivers and FBOs talk on the trip's text thread. Clients get a
+            tracking link and are never on that thread.
           </p>
         </div>
         {trip.thread_number && !trip.thread_disbanded_at ? (

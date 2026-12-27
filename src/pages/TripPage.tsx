@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { finderHref } from '@/domain/networkHub'
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { clearAwbFlag, tripNeedsAwb } from '@/lib/awbFlagFlow'
 import {
   createInvoiceForTrip,
@@ -16,6 +16,7 @@ import { isLoadingPlanRequiredError, loadingEndAirports } from '@/domain/loading
 import { serviceTypeOfTrip } from '@/domain/newJob'
 import { clientRuleChips } from '@/lib/clientStore'
 import { canTransition } from '@/domain/stateMachine'
+import { tripMoveNeedsSecondTap, tripMoveWords, tripStateWords } from '@/domain/tripStateWords'
 import { exclusiveDrawerForTrip } from '@/domain/dispatchCenter'
 import { PipelineStrip } from '@/components/PipelineStrip'
 import { EtaSheetPanel } from '@/components/EtaSheetPanel'
@@ -47,6 +48,14 @@ export default function TripPage() {
   const [invoiceBusy, setInvoiceBusy] = useState(false)
   // Loading plan: why a release was refused, and a nudge to open the plan card.
   const [loadBlock, setLoadBlock] = useState<string | null>(null)
+  // Cancelling or losing a trip takes a second tap.
+  const [confirmMove, setConfirmMove] = useState<string | null>(null)
+  useEffect(() => {
+    if (!confirmMove) return
+    // The second tap has a few seconds; after that the button goes back.
+    const id = setTimeout(() => setConfirmMove(null), 6000)
+    return () => clearTimeout(id)
+  }, [confirmMove])
   const [planOpen, setPlanOpen] = useState(0)
   const tripChecks = useMemo(
     () =>
@@ -115,7 +124,7 @@ export default function TripPage() {
       <header className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="text-xs uppercase tracking-[0.2em] text-gold">
-            {q ? 'Quick dispatch · execution' : 'Trip execution'}
+            {q ? 'Quick dispatch · trip record' : 'Trip record'}
           </div>
           <h1 className="mt-1 text-2xl font-semibold text-cream">
             T-<span className="avionic">{trip.ref}</span>
@@ -152,15 +161,27 @@ export default function TripPage() {
         </div>
         <div className="w-full space-y-2 sm:w-auto sm:text-right">
           <div className="inline-flex rounded-md border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-gold">
-            <span className="avionic font-medium">{trip.state}</span>
+            <span className="font-medium" data-testid="trip-state">{tripStateWords(trip.state)}</span>
           </div>
           <div className="flex flex-wrap gap-1.5 sm:justify-end">
             {nextStates.map((to) => (
               <button
                 key={to}
                 type="button"
-                className="min-h-10 rounded border border-border px-3 py-2 text-xs text-muted hover:text-cream"
+                data-testid={'trip-move-' + to}
+                className={
+                  confirmMove === to
+                    ? 'min-h-11 rounded border border-late px-3 py-2 text-sm text-late'
+                    : to === 'cancelled' || to === 'lost'
+                      ? 'min-h-11 rounded border border-border px-3 py-2 text-sm text-muted hover:text-cream'
+                      : 'min-h-11 rounded border border-gold/50 bg-gold/10 px-3 py-2 text-sm text-gold hover:bg-gold/20'
+                }
                 onClick={() => {
+                  if (tripMoveNeedsSecondTap(to) && confirmMove !== to) {
+                    setConfirmMove(to)
+                    return
+                  }
+                  setConfirmMove(null)
                   try {
                     safeTransitionTrip(trip.id, to, 'dispatcher')
                     setLoadBlock(null)
@@ -170,7 +191,7 @@ export default function TripPage() {
                   }
                 }}
               >
-                → {to}
+                {confirmMove === to ? 'Tap again to confirm' : tripMoveWords(to)}
               </button>
             ))}
           </div>
@@ -247,10 +268,10 @@ export default function TripPage() {
       })()}
 
       <section className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="text-xs uppercase tracking-wider text-muted">One-tap legs</h2>
+        <h2 className="text-xs uppercase tracking-wider text-muted">Job steps</h2>
         {trip.legs.length === 0 ? (
           <p className="mt-3 text-sm text-muted">
-            No execution legs yet — award the trip or accept an offer.
+            No job steps yet. They appear once an operator has the trip.
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
@@ -299,11 +320,12 @@ export default function TripPage() {
             )}
         </div>
         <p className="mt-1 text-[11px] text-muted">
-          Auto-scheduled on dispatch: aircraft T-60/T-30/arrival, truck T-30/T-5,
-          overdue watchdogs → Board exception queue (no auto SMS).
+          Set when the trip starts: check on the aircraft 60 and 30 minutes before and at
+          arrival, and on the truck 30 and 5 minutes before. A missed check-in shows on
+          Dispatch. Nothing is texted on its own.
         </p>
         {tripChecks.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">No timers yet.</p>
+          <p className="mt-3 text-sm text-muted">No check-ins set yet.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {tripChecks.map((c) => (
