@@ -27,12 +27,19 @@ import {
   type BigLiftPieceDraft,
 } from '@/domain/bigLift'
 import { summarizeCalls, type CallResult, type CallSummary } from '@/domain/operatorFinder'
+import { bigLiftCallNote, bigLiftCallNoteId, callsFromNotes } from '@/domain/teamNoteEntries'
 import { getSession } from '@/lib/staffStore'
+import {
+  __dropTeamNotesForTests,
+  allTeamNotes,
+  hideNote,
+  onTeamNotesChange,
+  saveTeamNote,
+  startTeamNotesSync,
+} from '@/lib/teamNotesStore'
 
 const OWNER_KEY = 'onfly.bigLiftOwner.v1'
-const CALLS_KEY = 'onfly.bigLiftCalls.v1'
 const LOAD_KEY = 'onfly.bigLiftLoad.v1'
-const MAX_CALLS = 2000
 
 const listeners = new Set<() => void>()
 
@@ -79,8 +86,8 @@ function cleanLoad(raw: unknown): BigLiftLoadDraft {
 let carriers: readonly BigLiftCarrier[] = BIG_LIFT_CARRIERS
 let overlay: BigLiftOverlay = readJson<BigLiftOverlay>(OWNER_KEY, {})
 if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) overlay = {}
-let calls: BigLiftCallEntry[] = readJson<BigLiftCallEntry[]>(CALLS_KEY, [])
-if (!Array.isArray(calls)) calls = []
+/** The call log lives on the team notes list, so every dispatcher sees the same calls. */
+let calls: BigLiftCallEntry[] = callsFromNotes<BigLiftCallEntry>(allTeamNotes(), 'big_lift_carrier')
 let load: BigLiftLoadDraft = cleanLoad(readJson<unknown>(LOAD_KEY, null))
 
 let version = 0
@@ -92,8 +99,17 @@ function emit(): void {
   for (const l of listeners) l()
 }
 
+// A call logged here or by another dispatcher lands on the team list first.
+onTeamNotesChange(({ kinds, subjects }) => {
+  if (!kinds.has('call_result') || !subjects.has('big_lift_carrier')) return
+  calls = callsFromNotes<BigLiftCallEntry>(allTeamNotes(), 'big_lift_carrier')
+  summaryCache = null
+  emit()
+})
+
 export function subscribeBigLift(fn: () => void): () => void {
   listeners.add(fn)
+  startTeamNotesSync()
   return () => {
     listeners.delete(fn)
   }
@@ -175,13 +191,6 @@ export type LogBigLiftCallInput = {
   load?: string
 }
 
-function saveCalls(next: BigLiftCallEntry[]): void {
-  calls = next
-  writeJson(CALLS_KEY, calls)
-  summaryCache = null
-  emit()
-}
-
 /** Record the outcome of one call or reply. Returns the saved entry. */
 export function logBigLiftCall(input: LogBigLiftCallInput): BigLiftCallEntry {
   const entry: BigLiftCallEntry = {
@@ -199,34 +208,31 @@ export function logBigLiftCall(input: LogBigLiftCallInput): BigLiftCallEntry {
     ...(input.dropoff ? { dropoff: input.dropoff } : {}),
     ...(input.load ? { load: input.load } : {}),
   }
-  saveCalls([...calls, entry].slice(-MAX_CALLS))
+  const note = bigLiftCallNote(entry)
+  if (note) saveTeamNote(note)
   return entry
 }
 
 /** Change the price or note on an entry that was already logged. */
 export function updateBigLiftCall(id: string, patch: { price?: number | null; note?: string }): void {
-  let changed = false
-  const next = calls.map((c) => {
-    if (c.id !== id) return c
-    changed = true
-    const row: BigLiftCallEntry = { ...c }
-    if (patch.price !== undefined) {
-      if (patch.price == null || !Number.isFinite(patch.price)) delete row.price
-      else row.price = patch.price
-    }
-    if (patch.note !== undefined) {
-      if (patch.note.trim()) row.note = patch.note.trim()
-      else delete row.note
-    }
-    return row
-  })
-  if (changed) saveCalls(next)
+  const current = calls.find((c) => c.id === id)
+  if (!current) return
+  const row: BigLiftCallEntry = { ...current }
+  if (patch.price !== undefined) {
+    if (patch.price == null || !Number.isFinite(patch.price)) delete row.price
+    else row.price = patch.price
+  }
+  if (patch.note !== undefined) {
+    if (patch.note.trim()) row.note = patch.note.trim()
+    else delete row.note
+  }
+  const note = bigLiftCallNote(row)
+  if (note) saveTeamNote(note)
 }
 
-/** Remove an entry logged by mistake. */
+/** Take an entry logged by mistake off the log. It is kept on file, marked hidden. */
 export function removeBigLiftCall(id: string): void {
-  const next = calls.filter((c) => c.id !== id)
-  if (next.length !== calls.length) saveCalls(next)
+  hideNote(bigLiftCallNoteId(id))
 }
 
 // ---------------------------------------------------------------------------
@@ -262,13 +268,13 @@ export function __resetBigLiftForTests(): void {
   carriers = BIG_LIFT_CARRIERS
   overlay = {}
   calls = []
+  __dropTeamNotesForTests((n) => n.kind === 'call_result' && n.subjectKind === 'big_lift_carrier')
   load = cleanLoad(null)
   cardsCache = null
   summaryCache = null
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(OWNER_KEY)
-      localStorage.removeItem(CALLS_KEY)
       localStorage.removeItem(LOAD_KEY)
     }
   } catch {

@@ -29,6 +29,7 @@ import {
   type GroundPoint,
 } from '@/domain/groundCarriers'
 import type { GroundCarrierSeed } from '@/domain/groundImport'
+import { callsFromNotes, groundCallNote, groundCallNoteId } from '@/domain/teamNoteEntries'
 import {
   listGroundCouriers,
   resolveGroundHomeBase,
@@ -37,12 +38,17 @@ import {
   type GroundCourier,
 } from '@/lib/groundCourierStore'
 import { getSession } from '@/lib/staffStore'
+import {
+  __dropTeamNotesForTests,
+  allTeamNotes,
+  hideNote,
+  onTeamNotesChange,
+  saveTeamNote,
+  startTeamNotesSync,
+} from '@/lib/teamNotesStore'
 
 const FACTS_KEY = 'onfly.groundCarrierFacts.v1'
 const LINKS_KEY = 'onfly.groundCarrierLinks.v1'
-const CALLS_KEY = 'onfly.groundCalls.v1'
-/** Keep the log bounded — plenty for a call history, small enough for browser storage. */
-const MAX_CALLS = 5000
 
 const listeners = new Set<() => void>()
 
@@ -76,10 +82,8 @@ let packState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
 let packPromise: Promise<void> | null = null
 let staffFacts: Record<string, Partial<GroundCarrierFacts>> = plainRecord(readJson(FACTS_KEY, {}))
 let links: Record<string, string> = plainRecord(readJson(LINKS_KEY, {}))
-let calls: GroundCallEntry[] = (() => {
-  const raw = readJson<unknown>(CALLS_KEY, [])
-  return Array.isArray(raw) ? (raw as GroundCallEntry[]).filter((c) => c && c.id && c.carrierKey) : []
-})()
+/** The call log lives on the team notes list, so every dispatcher sees the same calls. */
+let calls: GroundCallEntry[] = callsFromNotes<GroundCallEntry>(allTeamNotes(), 'ground_carrier')
 
 let listingsCache: GroundListing[] | null = null
 let callSummaryCache: Map<string, GroundCallSummary> | null = null
@@ -92,8 +96,17 @@ function emit(): void {
 // A courier added, approved or removed on the Ground tab changes the one list.
 subscribeGroundCouriers(() => emit())
 
+// A call logged here or by another dispatcher lands on the team list first.
+onTeamNotesChange(({ kinds, subjects }) => {
+  if (!kinds.has('call_result') || !subjects.has('ground_carrier')) return
+  calls = callsFromNotes<GroundCallEntry>(allTeamNotes(), 'ground_carrier')
+  callSummaryCache = null
+  emit()
+})
+
 export function subscribeGroundDirectory(fn: () => void): () => void {
   listeners.add(fn)
+  startTeamNotesSync()
   return () => {
     listeners.delete(fn)
   }
@@ -228,43 +241,31 @@ export function logGroundCall(input: LogGroundCallInput): GroundCallEntry {
     ...(input.pickup ? { pickup: input.pickup } : {}),
     ...(input.dropoff ? { dropoff: input.dropoff } : {}),
   }
-  calls = [...calls, entry].slice(-MAX_CALLS)
-  writeJson(CALLS_KEY, calls)
-  callSummaryCache = null
-  emit()
+  const note = groundCallNote(entry)
+  if (note) saveTeamNote(note)
   return entry
 }
 
 /** Change the price or note on a call that was already logged. */
 export function updateGroundCall(id: string, patch: { price?: number | null; note?: string }): void {
-  let changed = false
-  calls = calls.map((c) => {
-    if (c.id !== id) return c
-    changed = true
-    const next: GroundCallEntry = { ...c }
-    if (patch.price !== undefined) {
-      if (patch.price == null || !Number.isFinite(patch.price)) delete next.price
-      else next.price = patch.price
-    }
-    if (patch.note !== undefined) {
-      if (patch.note.trim()) next.note = patch.note.trim()
-      else delete next.note
-    }
-    return next
-  })
-  if (!changed) return
-  writeJson(CALLS_KEY, calls)
-  callSummaryCache = null
-  emit()
+  const current = calls.find((c) => c.id === id)
+  if (!current) return
+  const next: GroundCallEntry = { ...current }
+  if (patch.price !== undefined) {
+    if (patch.price == null || !Number.isFinite(patch.price)) delete next.price
+    else next.price = patch.price
+  }
+  if (patch.note !== undefined) {
+    if (patch.note.trim()) next.note = patch.note.trim()
+    else delete next.note
+  }
+  const note = groundCallNote(next)
+  if (note) saveTeamNote(note)
 }
 
+/** Take a call logged by mistake off the log. It is kept on file, marked hidden. */
 export function removeGroundCall(id: string): void {
-  const next = calls.filter((c) => c.id !== id)
-  if (next.length === calls.length) return
-  calls = next
-  writeJson(CALLS_KEY, calls)
-  callSummaryCache = null
-  emit()
+  hideNote(groundCallNoteId(id))
 }
 
 // ---------------------------------------------------------------------------
@@ -315,11 +316,11 @@ export function __resetGroundDirectoryForTests(opts?: {
   links = {}
   calls = []
   callSummaryCache = null
+  __dropTeamNotesForTests((n) => n.kind === 'call_result' && n.subjectKind === 'ground_carrier')
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(FACTS_KEY)
       localStorage.removeItem(LINKS_KEY)
-      localStorage.removeItem(CALLS_KEY)
     }
   } catch {
     /* ignore */
