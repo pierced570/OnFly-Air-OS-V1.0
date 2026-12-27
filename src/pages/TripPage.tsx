@@ -8,7 +8,12 @@ import {
   listTripsStable,
   safeTransitionTrip,
   subscribeTrips,
+  tripLoadingGate,
 } from '@/lib/tripStore'
+import { LoadingPlanCard } from '@/components/ground/LoadingPlanCard'
+import { VanOptions } from '@/components/ground/VanOptions'
+import { isLoadingPlanRequiredError, loadingEndAirports } from '@/domain/loadingPlan'
+import { serviceTypeOfTrip } from '@/domain/newJob'
 import { clientRuleChips } from '@/lib/clientStore'
 import { canTransition } from '@/domain/stateMachine'
 import { exclusiveDrawerForTrip } from '@/domain/dispatchCenter'
@@ -37,6 +42,9 @@ export default function TripPage() {
   )
   const trip = id ? getTrip(id) : null
   const [invoiceBusy, setInvoiceBusy] = useState(false)
+  // Loading plan: why a release was refused, and a nudge to open the plan card.
+  const [loadBlock, setLoadBlock] = useState<string | null>(null)
+  const [planOpen, setPlanOpen] = useState(0)
   const tripChecks = useMemo(
     () =>
       allChecks.filter(
@@ -80,6 +88,18 @@ export default function TripPage() {
   const nextStates = (
     ['in_progress', 'delivered', 'invoiced', 'closed', 'cancelled', 'lost'] as const
   ).filter((to) => canTransition(trip.state, to))
+  // Heavy pieces need a loading plan at both ends before the job goes out.
+  const loadGate = tripLoadingGate(trip)
+  const showLoadingPlan =
+    trip.state === 'booked' ||
+    trip.state === 'in_progress' ||
+    (loadGate.required && !['lost', 'cancelled', 'closed'].includes(trip.state))
+  const groundJob = serviceTypeOfTrip(trip) === 'ground'
+  const groundEnds = loadingEndAirports({
+    legs: q?.legs,
+    roundtrip: q?.roundtrip,
+    lane: trip.lane,
+  })
   const quoteHistory = listSubmittedQuotes(trip.offers, {
     // After book, only the winning operator stays on the waterfall.
     includeStoodDown: !['booked', 'in_progress', 'delivered', 'invoiced', 'closed'].includes(
@@ -140,8 +160,10 @@ export default function TripPage() {
                 onClick={() => {
                   try {
                     safeTransitionTrip(trip.id, to, 'dispatcher')
-                  } catch {
-                    /* illegal */
+                    setLoadBlock(null)
+                  } catch (e) {
+                    // Illegal moves stay silent; a missing loading plan is explained.
+                    if (isLoadingPlanRequiredError(e)) setLoadBlock(e.message)
                   }
                 }}
               >
@@ -173,6 +195,30 @@ export default function TripPage() {
           </button>
         </div>
       )}
+
+      {loadBlock && !loadGate.ok ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-late/50 bg-late/10 px-4 py-3"
+          role="alert"
+          data-testid="loading-block"
+        >
+          <p className="min-w-0 flex-1 text-sm text-cream">{loadBlock}</p>
+          <button
+            type="button"
+            className="min-h-11 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink"
+            onClick={() => setPlanOpen((n) => n + 1)}
+            data-testid="loading-block-open"
+          >
+            Open the loading plan
+          </button>
+        </div>
+      ) : null}
+
+      {showLoadingPlan ? <LoadingPlanCard trip={trip} openRequest={planOpen} /> : null}
+
+      {groundJob && groundEnds.pickup && ['booked', 'in_progress'].includes(trip.state) ? (
+        <VanOptions pickupCode={groundEnds.pickup} dropoffCode={groundEnds.drop} always />
+      ) : null}
 
       <EtaSheetPanel trip={trip} />
 

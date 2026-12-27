@@ -10,6 +10,7 @@
  */
 
 import { parseDims } from './dimsParser'
+import { parseLaneAirports } from './offerMissionDisplay'
 
 /** A piece heavier than this needs a plan at both ends. */
 export const LOADING_PLAN_OVER_LB = 150
@@ -296,6 +297,31 @@ export function releaseBlockedByLoading(
   if (!isReleaseStep(from, to) || gate.ok) return 'clear'
   const fromField = payload.via === 'one_tap' || actor === 'system'
   return fromField ? 'flag' : 'blocked'
+}
+
+/**
+ * The airport at each end of a job: where the freight is picked up and where
+ * it comes off. A round trip drops at the far end, not back at the start.
+ */
+export function loadingEndAirports(input: {
+  legs?: Array<{ origin_icao?: string | null; dest_icao?: string | null }> | null
+  roundtrip?: boolean | null
+  lane?: string | null
+}): Record<LoadingEnd, string> {
+  const legs = (input.legs ?? []).filter((l) => l && (l.origin_icao || l.dest_icao))
+  const code = (v: string | null | undefined) => String(v ?? '').trim().toUpperCase()
+  if (legs.length) {
+    const first = legs[0]!
+    const last = legs[legs.length - 1]!
+    const outAndBack =
+      legs.length > 1 && (input.roundtrip === true || code(last.dest_icao) === code(first.origin_icao))
+    return {
+      pickup: code(first.origin_icao),
+      drop: code(outAndBack ? first.dest_icao : last.dest_icao),
+    }
+  }
+  const lane = parseLaneAirports(String(input.lane ?? ''))
+  return { pickup: lane?.origin ?? '', drop: lane?.dest ?? '' }
 }
 
 /** One line for a card: "FBO forklift with its operator · Avflight · $250". */

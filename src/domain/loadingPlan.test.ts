@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { loadingEndAirports } from './loadingPlan'
 import { canTransition } from './stateMachine'
 import {
   FORKLIFT_OPERATOR_RULE,
@@ -213,5 +214,33 @@ describe('plan shape', () => {
 
   it('writes one line for a card', () => {
     expect(loadingPlanLine(plan())).toBe('FBO forklift with its operator · Avflight Akron-Canton · $250')
+  })
+})
+
+describe('loadingEndAirports', () => {
+  it('takes pickup from the first leg and drop-off from the last', () => {
+    expect(
+      loadingEndAirports({
+        legs: [
+          { origin_icao: 'kcak', dest_icao: 'KDAY' },
+          { origin_icao: 'KDAY', dest_icao: 'KCVG' },
+        ],
+      }),
+    ).toEqual({ pickup: 'KCAK', drop: 'KCVG' })
+  })
+
+  it('drops a round trip at the far end, not back at the start', () => {
+    const legs = [
+      { origin_icao: 'KCAK', dest_icao: 'KDAY' },
+      { origin_icao: 'KDAY', dest_icao: 'KCAK' },
+    ]
+    expect(loadingEndAirports({ legs, roundtrip: true })).toEqual({ pickup: 'KCAK', drop: 'KDAY' })
+    expect(loadingEndAirports({ legs })).toEqual({ pickup: 'KCAK', drop: 'KDAY' })
+  })
+
+  it('falls back to the lane text, and to blanks when nothing is known', () => {
+    expect(loadingEndAirports({ lane: 'KCAK → KDAY · 400 lb' })).toEqual({ pickup: 'KCAK', drop: 'KDAY' })
+    expect(loadingEndAirports({ legs: [], lane: 'somewhere' })).toEqual({ pickup: '', drop: '' })
+    expect(loadingEndAirports({})).toEqual({ pickup: '', drop: '' })
   })
 })
