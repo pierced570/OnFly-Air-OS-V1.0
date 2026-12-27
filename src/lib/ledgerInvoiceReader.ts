@@ -1,61 +1,56 @@
 /**
  * Read an uploaded operator invoice into the six fields the inbox needs.
  *
- * 1. If the LLM adapter offers `extractOperatorInvoice`, use it.
- * 2. Otherwise read the text out of the file and look for labelled fields.
- * 3. Whatever cannot be read stays blank and is typed once in the inbox.
+ * 1. A photo, or a PDF with next to no text in it (a scan), goes to the
+ *    assistant as the file itself.
+ * 2. A file with text in it goes to the assistant as text.
+ * 3. The local reader (labelled fields in the text and the file name) fills
+ *    whatever the assistant left blank, and does the whole job when the
+ *    assistant is off, fails, or the file is too big to send.
+ * 4. Whatever is still blank is typed once in the inbox.
  */
 
-import { createLlmAdapter } from '@/adapters/llm'
+import { createLlmAdapter, type LlmAdapter } from '@/adapters/llm'
 import {
   EMPTY_PARSED_INVOICE,
   fillParsedBlanks,
-  parseCents,
+  invoiceFileType,
+  invoiceReadRoute,
   parsedFieldCount,
-  parseLooseDate,
+  parsedFromAssistant,
   readInvoiceText,
-  type InvoiceTextHints,
+  type InvoiceReadRoute,
   type ParsedOperatorInvoice,
 } from '@/domain/ledger'
 import { pdfText } from '@/lib/ledgerPdfText'
 
 export type InvoiceRead = {
   parsed: ParsedOperatorInvoice
-  /** How the fields were read. */
+  /**
+   * How the fields were read: `assistant` when the assistant supplied at
+   * least one of them, `text` when only the local reader found any, `none`
+   * when every field is blank.
+   */
   how: 'assistant' | 'text' | 'none'
   text: string
 }
 
-type InvoiceExtractor = {
-  extractOperatorInvoice: (text: string) => Promise<unknown>
+/** The part of the LLM adapter the reader uses. */
+export type InvoiceAssistant = Pick<
+  LlmAdapter,
+  'extractOperatorInvoice' | 'extractOperatorInvoiceFile'
+>
+
+export type InvoiceReadOptions = {
+  /**
+   * Who does the assistant read. Left out, it is the configured LLM adapter;
+   * tests pass a stand-in so nothing goes over the network.
+   */
+  assistant?: InvoiceAssistant
 }
 
-function hasExtractor(adapter: unknown): adapter is InvoiceExtractor {
-  return (
-    typeof adapter === 'object' &&
-    adapter !== null &&
-    typeof (adapter as { extractOperatorInvoice?: unknown }).extractOperatorInvoice === 'function'
-  )
-}
-
-function fromAssistant(raw: unknown): ParsedOperatorInvoice {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const text = (v: unknown) => {
-    const s = v == null ? '' : String(v).trim()
-    return s || null
-  }
-  return {
-    operator_name: text(r.operator_name),
-    po_text: text(r.po_text ?? r.po ?? r.po_number),
-    tail: text(r.tail ?? r.tail_number),
-    invoice_number: text(r.invoice_number),
-    amount_cents:
-      r.amount_cents != null && Number.isFinite(Number(r.amount_cents))
-        ? Math.round(Number(r.amount_cents))
-        : parseCents(r.amount as string | number | null | undefined),
-    due_date: parseLooseDate(text(r.due_date)),
-  }
-}
+/** How much text is sent to the assistant. An invoice is far shorter. */
+const ASSISTANT_TEXT_MAX_CHARS = 20_000
 
 /** The readable text of a file: PDFs and plain text. Pictures have none. */
 export async function fileText(file: File): Promise<string> {
@@ -71,29 +66,37 @@ export async function fileText(file: File): Promise<string> {
   return ''
 }
 
-export async function readInvoiceFields(
+/**
+ * Ask the assistant for the fields. Null when there is nothing to send, when
+ * it read nothing, or when it failed: the local reader carries on alone.
+ */
+async function askAssistant(
+  route: InvoiceReadRoute,
+  file: File,
   text: string,
-  hints: InvoiceTextHints,
-): Promise<{ parsed: ParsedOperatorInvoice; how: InvoiceRead['how'] }> {
-  const local = readInvoiceText(text, hints)
-  if (text.trim()) {
-    try {
-      const adapter: unknown = createLlmAdapter()
-      if (hasExtractor(adapter)) {
-        const viaAssistant = fromAssistant(await adapter.extractOperatorInvoice(text.slice(0, 20_000)))
-        if (parsedFieldCount(viaAssistant) > 0) {
-          return { parsed: fillParsedBlanks(viaAssistant, local), how: 'assistant' }
-        }
-      }
-    } catch (e) {
-      console.warn('[ledger] invoice extraction failed — using the text reader', e)
-    }
+  options: InvoiceReadOptions,
+): Promise<ParsedOperatorInvoice | null> {
+  if (route === 'local') return null
+  try {
+    const assistant = options.assistant ?? createLlmAdapter()
+    const reply =
+      route === 'file'
+        ? await assistant.extractOperatorInvoiceFile(file, file.name)
+        : await assistant.extractOperatorInvoice(text.slice(0, ASSISTANT_TEXT_MAX_CHARS))
+    // Checked again here, whoever the assistant is.
+    const read = parsedFromAssistant(reply)
+    return parsedFieldCount(read) > 0 ? read : null
+  } catch (e) {
+    console.warn('[ledger] the assistant could not read the invoice, using the local reader', e)
+    return null
   }
-  return { parsed: local, how: parsedFieldCount(local) > 0 ? 'text' : 'none' }
 }
 
 /** Read an uploaded file. Never throws: an unreadable file gives blank fields. */
-export async function readInvoiceFile(file: File): Promise<InvoiceRead> {
+export async function readInvoiceFile(
+  file: File,
+  options: InvoiceReadOptions = {},
+): Promise<InvoiceRead> {
   let text = ''
   try {
     text = await fileText(file)
@@ -101,8 +104,17 @@ export async function readInvoiceFile(file: File): Promise<InvoiceRead> {
     console.warn('[ledger] could not read the file', e)
   }
   try {
-    const { parsed, how } = await readInvoiceFields(text, { file_name: file.name })
-    return { parsed, how, text }
+    const local = readInvoiceText(text, { file_name: file.name })
+    const route = invoiceReadRoute({
+      type: invoiceFileType(file.type, file.name),
+      size_bytes: file.size,
+      text,
+    })
+    const viaAssistant = await askAssistant(route, file, text, options)
+    if (viaAssistant) {
+      return { parsed: fillParsedBlanks(viaAssistant, local), how: 'assistant', text }
+    }
+    return { parsed: local, how: parsedFieldCount(local) > 0 ? 'text' : 'none', text }
   } catch {
     return { parsed: { ...EMPTY_PARSED_INVOICE }, how: 'none', text }
   }
@@ -119,14 +131,15 @@ export type EmailedInvoice = {
 }
 
 /**
- * Read a forwarded email: first its attached file (most operator invoices
- * are a PDF), then the subject, the body and the file name for anything the
+ * Read a forwarded email: first its attached file (a PDF, a scan or a
+ * photo), then the subject, the body and the file name for anything the
  * file did not say. `loadFile` fetches the attachment, or gives null when
  * there is none. Never throws.
  */
 export async function readEmailedInvoice(
   item: EmailedInvoice,
   loadFile: () => Promise<Blob | null>,
+  options: InvoiceReadOptions = {},
 ): Promise<{ parsed: ParsedOperatorInvoice; text: string }> {
   let parsed = { ...item.parsed }
   let fileBody = ''
@@ -135,6 +148,7 @@ export async function readEmailedInvoice(
     if (blob) {
       const read = await readInvoiceFile(
         new File([blob], item.file_name ?? 'invoice', { type: item.mime_type ?? blob.type }),
+        options,
       )
       parsed = fillParsedBlanks(parsed, read.parsed)
       fileBody = read.text

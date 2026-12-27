@@ -15,7 +15,7 @@ All examples below are invented.
 | --- | --- |
 | Rules and maths (pure TypeScript, tested) | `src/domain/ledger/` |
 | Store, database helpers, books reader | `src/lib/ledgerStore.ts`, `src/lib/db/ledgerDb.ts`, `src/lib/ledgerBooks.ts` |
-| Reading an invoice file | `src/lib/ledgerInvoiceReader.ts`, `src/lib/ledgerPdfText.ts` |
+| Reading an invoice file | `src/lib/ledgerInvoiceReader.ts`, `src/lib/ledgerPdfText.ts`, `supabase/functions/llm-extract/invoice.ts` |
 | Screens | `src/pages/ledger/`, `src/styles/ledger.css` |
 | Tables | `supabase/migrations/0046_trip_ledger.sql`, `supabase/migrations/0052_ledger_vendor_tax.sql` |
 | QuickBooks, read-only | `supabase/functions/quickbooks-api/index.ts` (actions `ledger_*`, `post_plan`) |
@@ -113,8 +113,15 @@ Invoices arrive three ways and land in one inbox:
 3. **Operator app**: a trip document of kind `operator_invoice`.
 
 The ledger reads the PO, amount, operator, invoice number, due date and tail
-where it can (text PDFs and email text today; photos and scans are typed once
-on the card). Then it decides:
+off the invoice. Photos, scans and PDFs are read by the assistant
+(`llm-extract`, mode `extract_invoice`): a photo or a scan is sent as the
+file, a PDF with text in it as its text. It returns only what is printed and
+never guesses a PO. Labelled fields in the text, the file name and the email
+fill anything it leaves blank, and do the whole job when the assistant is
+off or fails. A file over 8 MB (7 MB for a photo) or of a kind it cannot
+read, such as HEIC, is not sent. Whatever is still blank is typed once on
+the card. Reading a file needs `ANTHROPIC_API_KEY` on `llm-extract`; with
+only `OPENAI_API_KEY`, text is still read. Then it decides:
 
 1. Same invoice number already on the ledger → duplicate, wait.
 2. Find the trip by PO → none or more than one, wait.

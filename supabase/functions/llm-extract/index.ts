@@ -3,8 +3,14 @@
  * Secrets: ANTHROPIC_API_KEY (preferred), OPENAI_API_KEY (legacy fallback)
  * Optional: ANTHROPIC_MODEL (default claude-sonnet-4-5-20250929)
  *
+ * Modes: extract_trip, plain_english, extract_d085 (all take `text`), and
+ * extract_invoice (takes `text`, a `file`, or both; see ./invoice.ts, which
+ * has its own default model for when ANTHROPIC_MODEL is not set).
+ *
  * Deploy: npm run deploy:vendors
  */
+
+import { extractInvoice, type InvoiceRequest } from './invoice.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -34,7 +40,19 @@ Deno.serve(async (req) => {
       return json({ error: 'ANTHROPIC_API_KEY not configured' }, 500)
     }
 
-    const body = (await req.json()) as Body
+    const body = (await req.json()) as Body | InvoiceRequest
+    if (body.mode === 'extract_invoice') {
+      const out = await extractInvoice(body, {
+        anthropic: anthropicKey
+          ? { apiKey: anthropicKey, model: Deno.env.get('ANTHROPIC_MODEL') }
+          : null,
+        openaiJson: openaiKey
+          ? (system, user) => openaiChat(openaiKey, system, user, true)
+          : null,
+        fetch: (url, init) => fetch(url, init),
+      })
+      return json(out.body, out.status)
+    }
     const text = String(body.text ?? '').trim()
     if (!text) return json({ error: 'text required' }, 400)
     const mode = body.mode ?? 'extract_trip'

@@ -131,7 +131,7 @@ function UploadBox({ canEdit }: { canEdit: boolean }) {
           role="status"
         >
           <span>
-            <b>{r.name}</b> — {r.result.message}
+            <b>{r.name}</b>: {r.result.message}
           </span>
         </div>
       ))}
