@@ -1,11 +1,22 @@
 /**
- * Seed last-known + toggle FlightAware movement alerts from Radar.
+ * Seed last-known + toggle movement tracking from Radar.
+ *
+ * On the free open-data feed a "seed" only reads what the server already
+ * remembers (it never asks the feed), so a single-tail lookup follows up with
+ * one live ask. Paid providers answer the seed itself and are not asked twice.
  */
 
-import { createAdsbAdapter, isRealAdsbEnabled, type AdsbPosition } from '@/adapters/adsb'
+import {
+  createAdsbAdapter,
+  isRealAdsbEnabled,
+  lastAdsbProvider,
+  type AdsbPosition,
+} from '@/adapters/adsb'
+import { FEED_SOURCE } from '@/domain/adsbFeed'
 import { lookupAirport } from '@/domain/airports'
 import {
   chunkTails,
+  hasPositionFix,
   trackingSummary,
   type RadarLastKnown,
 } from '@/domain/radarTracking'
@@ -45,7 +56,7 @@ function resolveSeedKnown(
   provider: AdsbPosition,
   baseIcao: string | null,
 ): RadarLastKnown {
-  if (!provider.laddBlocked && (provider.lat !== 0 || provider.lon !== 0)) {
+  if (hasPositionFix(provider)) {
     return positionToKnown(provider)
   }
   const ap = baseIcao ? lookupAirport(baseIcao) : null
@@ -170,8 +181,10 @@ export async function seedRadarLastKnown(
       }
       const known = resolveSeedKnown(tail, provider, w?.base_icao ?? null)
       upsertRadarLastKnown(tail, known)
-      if (known.laddBlocked && known.lat === 0 && known.lon === 0) noData += 1
-      else seeded += 1
+      // "Not blocked" alone is not a position: the feed answers a tail it has
+      // never seen with nothing at 0/0.
+      if (hasPositionFix(known)) seeded += 1
+      else noData += 1
     }
   }
 
@@ -235,7 +248,11 @@ export type LookupRadarTailResult = {
   error?: string
 }
 
-/** One-shot FlightAware-style lookup: seed last-known for a single tail. */
+/**
+ * One-shot lookup of a single tail: what is remembered, then (free feed only)
+ * one live ask so a tail nobody has looked at yet still gets an answer. The
+ * server asks the feed at most once a minute per tail.
+ */
 export async function lookupRadarTail(
   rawTail: string,
 ): Promise<LookupRadarTailResult> {
@@ -256,6 +273,12 @@ export async function lookupRadarTail(
     (w) => w.tail.toUpperCase() === tail,
   )
   await seedRadarLastKnown([tail])
+  if (isRealAdsbEnabled() && lastAdsbProvider() === FEED_SOURCE) {
+    const [fresh] = await createAdsbAdapter().positions([tail])
+    if (fresh && hasPositionFix(fresh)) {
+      upsertRadarLastKnown(tail, positionToKnown(fresh))
+    }
+  }
   const track = getRadarTrack(tail)
   return {
     tail,

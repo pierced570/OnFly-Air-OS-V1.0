@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/adapters/adsb', () => ({
   isRealAdsbEnabled: () => false,
+  lastAdsbProvider: () => null,
   createAdsbAdapter: () => ({
     positions: async (tails: string[]) =>
       tails.map((tail) => ({

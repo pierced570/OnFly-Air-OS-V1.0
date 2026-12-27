@@ -5,7 +5,9 @@ import {
   applySeedHit,
   chunkTails,
   emptyTrack,
+  hasPositionFix,
   mergeLastKnown,
+  seededCount,
   trackingSummary,
 } from './radarTracking'
 
@@ -56,5 +58,44 @@ describe('radarTracking', () => {
       alertOn: 1,
     })
     expect(alertEnabledTails([a, b, c])).toEqual(['N2'])
+  })
+})
+
+describe('a real place to draw', () => {
+  // What the free feed (and a paid provider's empty board) sends for a tail it
+  // has never seen: not blocked, but nowhere.
+  const neverSeen = {
+    ...known,
+    lat: 0,
+    lon: 0,
+    seenAt: new Date(0).toISOString(),
+    phase: 'no_data' as const,
+    laddBlocked: false,
+    lastLandingAt: null,
+  }
+
+  it('needs more than "not blocked"', () => {
+    expect(hasPositionFix(known)).toBe(true)
+    expect(hasPositionFix(neverSeen)).toBe(false)
+    expect(hasPositionFix({ ...known, laddBlocked: true })).toBe(false)
+    expect(hasPositionFix({ ...known, phase: 'no_data' })).toBe(false)
+    expect(hasPositionFix({ ...known, lat: 0, lon: 0 })).toBe(false)
+    expect(hasPositionFix({ ...known, lat: Number.NaN })).toBe(false)
+    expect(hasPositionFix(null)).toBe(false)
+    expect(hasPositionFix(undefined)).toBe(false)
+    // On the equator or the prime meridian is still a place.
+    expect(hasPositionFix({ lat: 0, lon: -50 })).toBe(true)
+    expect(hasPositionFix({ lat: 51.5, lon: 0 })).toBe(true)
+  })
+
+  it('a tail the feed has never seen is not counted as having a last-known', () => {
+    const seen = applySeedHit(emptyTrack('N1'), known)
+    const unseen = applySeedHit(emptyTrack('N2'), neverSeen)
+    expect(seededCount([seen, unseen])).toBe(1)
+    expect(trackingSummary([seen, unseen]).seeded).toBe(1)
+  })
+
+  it('"never seen" does not replace a place it was seen before', () => {
+    expect(mergeLastKnown(known, neverSeen)).toBe(known)
   })
 })

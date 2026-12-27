@@ -1,6 +1,7 @@
 import { createAdsbAdapter, type AdsbPosition } from '@/adapters/adsb'
 import { deriveFleetStatus, type FleetStatus } from '@/domain/fleetStatus'
 import { lookupAirport } from '@/domain/airports'
+import { hasPositionFix } from '@/domain/radarTracking'
 import {
   getRadarTrack,
   hydrateRadarTracks,
@@ -40,8 +41,10 @@ function statusForTail(
   const track = getRadarTrack(w.tail)
   const livePos = liveByTail.get(w.tail.toUpperCase())
   const cached = knownToPosition(w.tail, track?.lastKnown ?? null)
+  // A live answer wins only when it says where the aircraft is. "Nothing seen"
+  // must not wipe the last place it was seen (flag, don't exclude).
   const pos =
-    livePos && !livePos.laddBlocked
+    livePos && hasPositionFix(livePos)
       ? livePos
       : cached ??
         livePos ?? {
