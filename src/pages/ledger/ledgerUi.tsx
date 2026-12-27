@@ -1,7 +1,7 @@
 /**
  * Small shared pieces for the ledger screens: the store hook, the status
- * stepper, chips, date and money helpers. Words here are for dispatchers and
- * an owner, not accountants.
+ * stepper, chips, date and money helpers, and the W-9 hold on a funding
+ * choice. Words here are for dispatchers and an owner, not accountants.
  */
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -9,11 +9,14 @@ import {
   STATUS_LABELS,
   buildTripRows,
   formatCents,
+  fundingHold,
   parseCents,
   statusHeadline,
   type Cents,
   type DerivedStatus,
+  type FundingGate,
   type IsoDate,
+  type LedgerBundle,
   type MissingItem,
   type StatusStep,
   type TripRow,
@@ -21,6 +24,7 @@ import {
 import {
   ensureLedgerStarted,
   getLedgerState,
+  markW9,
   subscribeLedger,
   todayUtc,
   type ActionResult,
@@ -198,5 +202,114 @@ export function ResultNote({ result }: { result: ActionResult | null }) {
     <div className={`lgr-notice ${result.ok ? 'lgr-notice--good' : 'lgr-notice--bad'}`} role="status">
       {result.message}
     </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// W-9 before the first payment
+
+/** A funding choice that is on hold, with the reason in plain words. */
+export type FundingHeld = Extract<FundingGate, { ok: false }>
+
+/** Why the funding choice for this bill is on hold, or null when it is open. */
+export function fundingHeld(
+  state: LedgerState,
+  bundle: LedgerBundle | null | undefined,
+  assignmentId: string,
+): FundingHeld | null {
+  if (!state.w9_ready || !bundle) return null
+  const gate = fundingHold(bundle, assignmentId, state.vendor_tax)
+  return gate.ok ? null : gate
+}
+
+/**
+ * One tap to say an operator's W-9 is on file: it asks the date it came in
+ * (today unless changed) and saves. `onSaved` hears the good news, because
+ * the screen around this usually changes the moment it is saved.
+ */
+export function W9Action({
+  state,
+  operatorName,
+  onSaved,
+}: {
+  state: LedgerState
+  operatorName: string
+  onSaved?: (result: ActionResult) => void
+}) {
+  const today = todayUtc()
+  const [open, setOpen] = useState(false)
+  const [date, setDate] = useState(today)
+  const action = useAction()
+
+  async function save() {
+    const out = await action.run(() => markW9({ operatorName, onFile: true, receivedOn: date }))
+    if (out.ok) {
+      setOpen(false)
+      onSaved?.(out)
+    }
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <div className="lgr-row-btns">
+        <button
+          type="button"
+          className={`lgr-btn lgr-btn--solid ${open ? 'is-on' : ''}`}
+          disabled={!state.can_edit}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          W-9 is on file
+        </button>
+      </div>
+      {open ? (
+        <div className="lgr-form">
+          <label className="lgr-field">
+            <span>Date received</span>
+            <input
+              className="lgr-input"
+              type="date"
+              max={today}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="lgr-btn lgr-btn--solid"
+            style={{ alignSelf: 'end', minHeight: 46 }}
+            disabled={action.busy || !date}
+            onClick={() => void save()}
+          >
+            {action.busy ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      ) : null}
+      {action.result && !action.result.ok ? <ResultNote result={action.result} /> : null}
+    </div>
+  )
+}
+
+/** Shown in place of the funding buttons while the choice is on hold. */
+export function W9Hold({
+  state,
+  hold,
+  onSaved,
+}: {
+  state: LedgerState
+  hold: FundingHeld
+  onSaved?: (result: ActionResult) => void
+}) {
+  return (
+    <>
+      <div className="lgr-notice" role="note">
+        <span>
+          <b>On hold.</b> {hold.reason}
+        </span>
+      </div>
+      {hold.operator_name ? (
+        <W9Action key={hold.operator_name} state={state} operatorName={hold.operator_name} onSaved={onSaved} />
+      ) : null}
+    </>
   )
 }

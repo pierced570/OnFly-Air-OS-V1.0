@@ -1,8 +1,9 @@
 /**
  * Money → Cash. For every operator bill not yet paid: pay it from our own
- * account or use the funder — with the fee that choice saves or costs. Plus
- * what must stay in the bank, who owes us and when to remind them, and what
- * the owners have taken out this year.
+ * account or use the funder — with the fee that choice saves or costs. The
+ * choice waits while the operator has no W-9 on file. Plus what must stay in
+ * the bank, who owes us and when to remind them, what the owners have taken
+ * out this year, and what each operator was paid for the year-end 1099s.
  */
 
 import { useMemo, useState } from 'react'
@@ -13,27 +14,34 @@ import {
   funderOpenBalance,
   ownerDrawsYtd,
   receivablesAgeing,
-  vendorPaidTotals,
+  reportableThresholdCents,
+  thresholdNeedsChecking,
+  totals1099,
   type FundingSource,
   type FundingSuggestion,
   type LedgerSettings,
   type OpenBill,
+  type Vendor1099Total,
 } from '@/domain/ledger'
 import {
   chooseFunding,
+  markW9,
   setTypedCash,
   todayUtc,
   updateLedgerSettings,
+  type ActionResult,
   type LedgerState,
 } from '@/lib/ledgerStore'
 import {
   Line,
   Money,
   ResultNote,
+  W9Hold,
   centsFromInput,
   centsToInput,
   formatDay,
   formatMonth,
+  fundingHeld,
   useAction,
 } from '@/pages/ledger/ledgerUi'
 
@@ -58,6 +66,14 @@ function BillCard({
   onOpenTrip: (id: string) => void
 }) {
   const action = useAction()
+  const [w9Saved, setW9Saved] = useState<ActionResult | null>(null)
+  const hold = fundingHeld(
+    state,
+    state.bundles.find((b) => b.trip.id === bill.ledger_trip_id),
+    bill.assignment_id,
+  )
+  const chosenWords =
+    bill.chosen === 'own_cash' ? 'our cash' : bill.chosen === 'funder' ? (bill.chosen_funder ?? funder) : 'card'
   const pick = (source: FundingSource) =>
     void action.run(() =>
       chooseFunding({
@@ -90,7 +106,16 @@ function BillCard({
           <div className="k">{bill.amount_is_final ? 'final invoice' : 'quote so far'}</div>
         </div>
       </button>
-      {suggestion ? (
+      {hold ? (
+        <>
+          {bill.chosen !== 'undecided' ? (
+            <div className="lgr-meta" style={{ marginTop: 0 }}>
+              Chosen: <b>{chosenWords}</b>.
+            </div>
+          ) : null}
+          <W9Hold state={state} hold={hold} onSaved={setW9Saved} />
+        </>
+      ) : suggestion ? (
         <div className={`lgr-notice ${suggested === 'own_cash' ? 'lgr-notice--good' : ''}`}>
           <span>
             {suggested === 'own_cash' ? (
@@ -107,37 +132,207 @@ function BillCard({
         </div>
       ) : (
         <div className="lgr-meta" style={{ marginTop: 0 }}>
-          Chosen: <b>{bill.chosen === 'own_cash' ? 'our cash' : bill.chosen === 'funder' ? (bill.chosen_funder ?? funder) : 'card'}</b>. Change it below if that is wrong.
+          Chosen: <b>{chosenWords}</b>. Change it below if that is wrong.
         </div>
       )}
-      <div className="lgr-row-btns">
+      {hold ? null : (
+        <div className="lgr-row-btns">
+          <button
+            type="button"
+            className={`lgr-btn ${suggested === 'own_cash' ? 'lgr-btn--solid' : ''} ${bill.chosen === 'own_cash' ? 'is-on' : ''}`}
+            disabled={!state.can_edit || action.busy}
+            onClick={() => pick('own_cash')}
+          >
+            Our cash
+          </button>
+          <button
+            type="button"
+            className={`lgr-btn ${suggested === 'funder' ? 'lgr-btn--solid' : ''} ${bill.chosen === 'funder' ? 'is-on' : ''}`}
+            disabled={!state.can_edit || action.busy}
+            onClick={() => pick('funder')}
+          >
+            {funder}
+          </button>
+          <button
+            type="button"
+            className={`lgr-btn ${bill.chosen === 'card' ? 'is-on' : ''}`}
+            disabled={!state.can_edit || action.busy}
+            onClick={() => pick('card')}
+          >
+            Card
+          </button>
+        </div>
+      )}
+      <ResultNote result={action.result ?? w9Saved} />
+    </div>
+  )
+}
+
+const TAX_PAGE = 10
+
+/**
+ * What each operator was paid in a year, for the year-end 1099s: who has a
+ * W-9 on file, who gets a 1099, and a tick box for operators that are exempt.
+ */
+function Totals1099({ state, thisYear }: { state: LedgerState; thisYear: number }) {
+  const [year, setYear] = useState(thisYear)
+  const [showAll, setShowAll] = useState(false)
+  const action = useAction()
+  const rows = useMemo(
+    () => totals1099(state.bundles, state.vendor_tax, year),
+    [state.bundles, state.vendor_tax, year],
+  )
+  const firstYear = useMemo(() => {
+    let first = thisYear - 1
+    for (const b of state.bundles) {
+      const y = Number(b.trip.flight_date?.slice(0, 4))
+      if (Number.isInteger(y) && y > 1990 && y < first) first = y
+    }
+    return first
+  }, [state.bundles, thisYear])
+
+  const threshold = reportableThresholdCents(year)
+  const reportable = rows.filter((r) => r.reportable)
+  const missing = reportable.filter((r) => !r.w9_on_file).length
+  const undated = rows.reduce((sum, r) => sum + r.undated_cents, 0)
+  const visible = showAll ? rows : rows.slice(0, TAX_PAGE)
+  const people = (n: number) => `${n} ${n === 1 ? 'operator' : 'operators'}`
+  const step = (to: number) => {
+    setYear(to)
+    setShowAll(false)
+    action.clear()
+  }
+
+  function toggleExempt(row: Vendor1099Total) {
+    void action.run(() =>
+      markW9({ operatorName: row.operator_name, onFile: row.w9_on_file, exempt: !row.exempt }),
+    )
+  }
+
+  return (
+    <section className="lgr-glass lgr-card">
+      <h3>
+        1099 totals
+        <small>
+          {rows.length === 0
+            ? `No operator payments in ${year}.`
+            : `${people(rows.length)} paid in ${year}. ${people(reportable.length)} ${reportable.length === 1 ? 'gets' : 'get'} a 1099${
+                state.w9_ready && reportable.length ? `, ${missing} of them with no W-9 on file` : ''
+              }.`}{' '}
+          For {year}, a 1099 goes to anyone paid {formatCents(threshold)} or more, unless they are exempt.
+        </small>
+      </h3>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} role="group" aria-label="Year">
         <button
           type="button"
-          className={`lgr-btn ${suggested === 'own_cash' ? 'lgr-btn--solid' : ''} ${bill.chosen === 'own_cash' ? 'is-on' : ''}`}
-          disabled={!state.can_edit || action.busy}
-          onClick={() => pick('own_cash')}
+          className="lgr-chipbtn"
+          disabled={year <= firstYear}
+          aria-label={`Show ${year - 1}`}
+          onClick={() => step(year - 1)}
         >
-          Our cash
+          ‹ {year - 1}
         </button>
+        <b className="lgr-mono" aria-live="polite">
+          {year}
+        </b>
         <button
           type="button"
-          className={`lgr-btn ${suggested === 'funder' ? 'lgr-btn--solid' : ''} ${bill.chosen === 'funder' ? 'is-on' : ''}`}
-          disabled={!state.can_edit || action.busy}
-          onClick={() => pick('funder')}
+          className="lgr-chipbtn"
+          disabled={year >= thisYear}
+          aria-label={`Show ${year + 1}`}
+          onClick={() => step(year + 1)}
         >
-          {funder}
-        </button>
-        <button
-          type="button"
-          className={`lgr-btn ${bill.chosen === 'card' ? 'is-on' : ''}`}
-          disabled={!state.can_edit || action.busy}
-          onClick={() => pick('card')}
-        >
-          Card
+          {year + 1} ›
         </button>
       </div>
+      {thresholdNeedsChecking(year) ? (
+        <div className="lgr-meta" style={{ marginTop: 0 }}>
+          From 2027 the {formatCents(threshold)} rises with inflation. Check the figure for {year} with the
+          accountant.
+        </div>
+      ) : null}
+      {undated > 0 ? (
+        <div className="lgr-meta" style={{ marginTop: 0 }}>
+          {formatCents(undated)} of this comes from the old sheet, which kept no payment dates. Those payments are
+          counted in the year the trip flew until QuickBooks shows the date.
+        </div>
+      ) : null}
+      {rows.length ? (
+        <div className="lgr-tax" role="table" aria-label={`1099 totals for ${year}`}>
+          <div className="lgr-tax-row lgr-tax-head" role="row">
+            <div className="name" role="columnheader">Operator</div>
+            <div className="paid" role="columnheader">Paid</div>
+            <div className="pay" role="columnheader">Payments</div>
+            <div className="w9" role="columnheader">W-9 on file</div>
+            <div className="form" role="columnheader">Gets a 1099</div>
+            <div className="ex" role="columnheader">Exempt</div>
+          </div>
+          {visible.map((row) => {
+            const name = row.operator_name || 'No operator name'
+            return (
+              <div className="lgr-tax-row" role="row" key={row.vendor_key || 'no-name'}>
+                <div className="name" role="cell">
+                  {name}
+                  {row.undated_cents > 0 ? (
+                    <small>
+                      {row.undated_cents >= row.paid_cents
+                        ? 'No payment dates yet'
+                        : `${formatCents(row.undated_cents)} has no payment date`}
+                    </small>
+                  ) : null}
+                </div>
+                <div className="paid" role="cell">
+                  {formatCents(row.paid_cents)}
+                </div>
+                <div className="pay" role="cell">
+                  <span className="k">Payments</span>
+                  <span className="lgr-mono">{row.payments}</span>
+                </div>
+                <div className="w9" role="cell">
+                  <span className="k">W-9 on file</span>
+                  {!state.w9_ready ? (
+                    <span className="lgr-mute">—</span>
+                  ) : row.w9_on_file ? (
+                    'Yes'
+                  ) : (
+                    <span className={row.reportable ? 'lgr-bad' : ''}>No</span>
+                  )}
+                </div>
+                <div className="form" role="cell">
+                  <span className="k">Gets a 1099</span>
+                  {row.exempt ? <span className="lgr-mute">Exempt</span> : row.reportable ? <b>Yes</b> : 'No'}
+                </div>
+                <div className="ex" role="cell">
+                  <label className="lgr-check">
+                    <input
+                      type="checkbox"
+                      checked={row.exempt}
+                      disabled={!state.can_edit || !state.w9_ready || !row.vendor_key || action.busy}
+                      aria-label={`${name} is exempt from a 1099`}
+                      onChange={() => toggleExempt(row)}
+                    />
+                    <span>Exempt</span>
+                  </label>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+      {rows.length > TAX_PAGE ? (
+        <button type="button" className="lgr-btn" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Show fewer' : `Show all ${rows.length}`}
+        </button>
+      ) : null}
+      <div className="lgr-meta" style={{ marginTop: 0 }}>
+        Corporations and some freight payments usually do not get a 1099, so the accountant decides who is
+        exempt.{' '}
+        {state.w9_ready
+          ? 'Tick Exempt for those. A W-9 is still needed before they are paid.'
+          : 'W-9 checks are not switched on yet, so W-9 and Exempt cannot be recorded here.'}
+      </div>
       <ResultNote result={action.result} />
-    </div>
+    </section>
   )
 }
 
@@ -242,7 +437,6 @@ export function CashTab({ state, onOpenTrip }: { state: LedgerState; onOpenTrip:
     () => ownerDrawsYtd(state.loose_events, today, state.settings.owner_draw_accounts.map((a) => a.partner)),
     [state.loose_events, state.settings.owner_draw_accounts, today],
   )
-  const vendors = useMemo(() => vendorPaidTotals(state.bundles, today.slice(0, 4)), [state.bundles, today])
   const funderOpen = useMemo(() => funderOpenBalance(state.bundles, state.settings), [state.bundles, state.settings])
   const [showAllOwed, setShowAllOwed] = useState(false)
   const owed = showAllOwed ? ageing.rows : ageing.rows.slice(0, 8)
@@ -379,51 +573,30 @@ export function CashTab({ state, onOpenTrip }: { state: LedgerState; onOpenTrip:
         ) : null}
       </section>
 
-      <div className="lgr-two">
-        <section className="lgr-glass lgr-card">
-          <h3>
-            Owner draws this year
-            <small>Money the owners took out. Read from QuickBooks; not part of any trip.</small>
-          </h3>
-          {draws.length === 0 ? (
-            <div className="lgr-meta">
-              None read yet. Run the check on the Check screen once the draw accounts are set.
-            </div>
-          ) : (
-            <div className="lgr-rows">
-              {draws.map((d) => (
-                <Line
-                  key={d.partner}
-                  label={d.partner}
-                  hint={`${d.count} draws${d.last_on ? ` · last ${formatDay(d.last_on)}` : ''}`}
-                  value={<Money cents={d.total_cents} />}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+      <section className="lgr-glass lgr-card">
+        <h3>
+          Owner draws this year
+          <small>Money the owners took out. Read from QuickBooks; not part of any trip.</small>
+        </h3>
+        {draws.length === 0 ? (
+          <div className="lgr-meta">
+            None read yet. Run the check on the Check screen once the draw accounts are set.
+          </div>
+        ) : (
+          <div className="lgr-rows">
+            {draws.map((d) => (
+              <Line
+                key={d.partner}
+                label={d.partner}
+                hint={`${d.count} draws${d.last_on ? ` · last ${formatDay(d.last_on)}` : ''}`}
+                value={<Money cents={d.total_cents} />}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
-        <section className="lgr-glass lgr-card">
-          <h3>
-            Paid to each operator this year
-            <small>For year-end 1099s. Top ten shown.</small>
-          </h3>
-          {vendors.length === 0 ? (
-            <div className="lgr-meta">No operator payments this year yet.</div>
-          ) : (
-            <div className="lgr-rows">
-              {vendors.slice(0, 10).map((v) => (
-                <Line
-                  key={v.operator_name}
-                  label={v.operator_name || 'Unnamed operator'}
-                  hint={`${v.payments} payments${v.confirmed ? '' : ' · some not confirmed in QuickBooks'}`}
-                  value={<Money cents={v.paid_cents} />}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+      <Totals1099 state={state} thisYear={Number(today.slice(0, 4))} />
 
       <Rules state={state} />
     </>

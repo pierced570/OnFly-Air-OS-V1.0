@@ -17,7 +17,7 @@ All examples below are invented.
 | Store, database helpers, books reader | `src/lib/ledgerStore.ts`, `src/lib/db/ledgerDb.ts`, `src/lib/ledgerBooks.ts` |
 | Reading an invoice file | `src/lib/ledgerInvoiceReader.ts`, `src/lib/ledgerPdfText.ts` |
 | Screens | `src/pages/ledger/`, `src/styles/ledger.css` |
-| Tables | `supabase/migrations/0046_trip_ledger.sql` |
+| Tables | `supabase/migrations/0046_trip_ledger.sql`, `supabase/migrations/0052_ledger_vendor_tax.sql` |
 | QuickBooks, read-only | `supabase/functions/quickbooks-api/index.ts` (actions `ledger_*`, `post_plan`) |
 | Invoices by email | `supabase/functions/operator-invoice-inbound/index.ts` |
 | Import of the old sheet | `scripts/ledger-seed-sql.ts` |
@@ -38,6 +38,7 @@ Money is whole cents. Rates are basis points (100 = 1%). Dates are UTC.
 | `ledger_sync_findings` | one disagreement with QuickBooks | Keyed so a re-run updates the same row. |
 | `ledger_settings` | the rules (single row) | Funder fee, allowed invoice variance, tax set-aside, reserve window, reminder days, locked-through date, account names, funder names, owner draw accounts. |
 | `ledger_audit_log` | who changed what | Written by triggers. Cannot be edited or deleted. |
+| `ledger_vendor_tax` | one vendor's W-9 and 1099 record | Added by migration 0052. Keyed by the vendor's name with case, punctuation and company endings taken off. See "W-9 and 1099". |
 
 Every table has row-level security: only signed-in staff with the Financials
 section (`staff_can('financials')`) can read or write. The migration refuses
@@ -215,10 +216,67 @@ then also tested against free cash. Set "Hold cash for bills due in (days)"
 to 0 to turn the bill cushion off. The bank balance is typed on the screen
 until QuickBooks supplies it (set the checking account name in settings).
 
+## W-9 and 1099
+
+The rule: a W-9 is on file before a vendor's first payment, and what each
+vendor was paid in a year is added up for the 1099.
+
+The ledger never makes a payment, so the rule is held where a person acts:
+
+- **Exceptions tab.** "W-9 needed before paying" lists every operator with
+  no W-9 on file. Operators with a bill waiting come first (how many bills,
+  how much, the earliest due date). Operators already paid with no W-9 are
+  listed after them and marked "Paid without a W-9". One button, "W-9 is on
+  file", asks the date it was received (today unless changed) and saves. The
+  count is part of the number on the Exceptions tab.
+- **Funding choice.** On the Cash tab and on a trip, the buttons for who pays
+  an operator are replaced by the reason ("No W-9 on file for Example Air
+  LLC…") and the same "W-9 is on file" button until that operator's W-9 is
+  recorded. When one funding choice covers a whole trip, every operator on
+  the trip needs a W-9. The store refuses the choice as well, so it cannot be
+  made another way.
+- **Cash tab, "1099 totals".** For a chosen year (this year to start with):
+  each operator, what they were paid, how many payments, whether a W-9 is on
+  file, and whether they get a 1099. A tick box marks an operator exempt.
+
+How the numbers are worked out:
+
+- A vendor is known by name. `Example Air LLC`, `example air` and
+  `Example Air, Inc.` are one vendor. A shorter or longer name
+  (`Example Air Charter`) is a different vendor; the screen points out the
+  likeness and a person decides.
+- Only money that moved counts: payments of an operator's bill. A bill, a
+  quote or a funder's advance is not a payment. Money an operator sent back
+  is not taken off.
+- A payment counts in the year of its payment date (UTC). The old sheet kept
+  no payment dates, so its "paid" ticks count in the year the trip flew, and
+  the screen says how much of a total rests on that. Once QuickBooks shows
+  the payment, its date is used instead.
+- An operator gets a 1099 when the year's total reaches the amount for that
+  year and they are not marked exempt: $600 for payments made through 2025,
+  $2,000 for payments made in 2026. From 2027 the $2,000 rises with
+  inflation; the ledger keeps using $2,000 and the screen says to check the
+  figure with the accountant. The amounts are in one place,
+  `reportableThresholdCents(year)` in `src/domain/ledger/vendorTax.ts`. The
+  screen shows the amount used for the chosen year.
+- Corporations and some freight payments usually do not get a 1099. The
+  accountant decides who is exempt; the tick box records it.
+- Exempt only changes the 1099 column. A W-9 is still wanted before paying.
+
+`ledger_vendor_tax` holds one row per vendor: the name key, the name as
+written, whether a W-9 is on file, the day it was received, exempt, who
+changed it and when. Same access as the rest of the ledger (staff with
+Financials only), and every change is written to the audit log.
+
+Until migration 0052 is applied the rule is off: the ledger loads and the
+funding choice works as before, and the Exceptions tab says W-9 checks are
+not switched on.
+
 ## Switching it on
 
 1. Apply the staff sign-in migration (0045), then
-   `supabase/migrations/0046_trip_ledger.sql`.
+   `supabase/migrations/0046_trip_ledger.sql`, then
+   `supabase/migrations/0052_ledger_vendor_tax.sql` (W-9 and 1099 records).
 2. Import the old sheet. The script writes SQL to a path **outside** the
    repository; review it, then run it once:
 
@@ -236,3 +294,5 @@ until QuickBooks supplies it (set the checking account name in settings).
 5. Leave `QB_WRITES_ENABLED` unset.
 6. On the Cash tab, open "Rules the ledger uses" and check the funder name,
    fee, and locked-through date.
+7. On the Exceptions tab, work through "W-9 needed before paying". Until an
+   operator's W-9 is recorded, the funding choice for their bills is held.

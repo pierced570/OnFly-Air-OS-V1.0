@@ -94,6 +94,7 @@ html[data-appearance="light"] .lgr{
 .lgr-chipbtn{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--lgr-line);background:var(--lgr-fill);color:var(--lgr-mute);font:500 13px/1 var(--ofa-font);cursor:pointer;white-space:nowrap}
 .lgr-chipbtn.is-on{color:var(--lgr-ink);border-color:var(--lgr-line-strong);background:var(--lgr-fill-2)}
 .lgr-chipbtn .n{font-family:var(--ofa-mono);opacity:.65}
+.lgr-chipbtn:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---- Chips ---- */
 .lgr-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -173,6 +174,27 @@ html[data-appearance="light"] .lgr{
 .lgr-finding:last-child{border-bottom:0;padding-bottom:0}
 .lgr-finding .t{font:600 14px/1.3 var(--ofa-font);color:var(--lgr-ink);overflow-wrap:anywhere}
 .lgr-finding .d{font:400 13px/1.45 var(--ofa-font);color:var(--lgr-mute);overflow-wrap:anywhere}
+
+/* ---- 1099 totals: a table on a desk, two lines per operator on a phone ---- */
+.lgr-tax{display:flex;flex-direction:column;min-width:0}
+.lgr-tax-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;grid-template-areas:"name name paid paid" "pay w9 form ex";gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--lgr-line-soft);font:400 13.5px/1.35 var(--ofa-font);color:var(--lgr-ink);min-width:0}
+.lgr-tax-row:last-child{border-bottom:0}
+.lgr-tax-row > *{min-width:0}
+.lgr-tax-row .name{grid-area:name;font-weight:600;overflow-wrap:anywhere}
+.lgr-tax-row .name small{display:block;margin-top:2px;font-weight:400;font-size:12px;color:var(--lgr-mute)}
+.lgr-tax-row .paid{grid-area:paid;text-align:right;font:600 14px/1.3 var(--ofa-mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lgr-tax-row .pay{grid-area:pay}.lgr-tax-row .w9{grid-area:w9}.lgr-tax-row .form{grid-area:form}.lgr-tax-row .ex{grid-area:ex}
+.lgr-tax-row .k{display:block;margin-bottom:3px;font:600 10px/1.2 var(--ofa-font);letter-spacing:.1em;text-transform:uppercase;color:var(--lgr-mute)}
+.lgr-tax-row.lgr-tax-head{display:none}
+.lgr-check{display:inline-flex;align-items:center;gap:8px;min-width:44px;min-height:44px;font:500 13px/1 var(--ofa-font);color:var(--lgr-mute);cursor:pointer}
+.lgr-check input{flex-shrink:0;width:22px;height:22px;margin:0;accent-color:#C9A227;color-scheme:var(--lgr-scheme);cursor:pointer}
+.lgr-check input:disabled{cursor:not-allowed}
+@media (min-width:760px){
+  .lgr-tax-row{grid-template-columns:minmax(0,1fr) 130px 84px 96px 96px 64px;grid-template-areas:"name paid pay w9 form ex";gap:14px;padding:6px 0}
+  .lgr-tax-row .k,.lgr-check span{display:none}
+  .lgr-tax-row.lgr-tax-head{display:grid;padding:0 0 8px;font:600 10px/1.2 var(--ofa-font);letter-spacing:.1em;text-transform:uppercase;color:var(--lgr-mute)}
+  .lgr-tax-head .name,.lgr-tax-head .paid{font:inherit}
+}
 
 /* ---- Upload box ---- */
 .lgr-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px;padding:16px;border-radius:16px;border:1.5px dashed var(--lgr-line-strong);background:var(--lgr-fill);text-align:center;cursor:pointer;font:400 13px/1.45 var(--ofa-font);color:var(--lgr-mute)}
