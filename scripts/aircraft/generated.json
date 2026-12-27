@@ -1,1 +1,107 @@
-[]
+[
+  {
+    "file": "generated/freighter-boxy-turboprop.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical box-shaped twin turboprop freighter with its rear door open"
+  },
+  {
+    "file": "generated/freighter-classic-prop.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical four-engine propeller freighter with its cargo door open"
+  },
+  {
+    "file": "generated/freighter-narrow-body.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical narrow-body jet freighter with its main cargo door open"
+  },
+  {
+    "file": "generated/freighter-outsized.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical outsized-cargo freighter with its nose raised and its ramp down"
+  },
+  {
+    "file": "generated/freighter-ramp-turboprop.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical four-engine turboprop freighter with its rear ramp down"
+  },
+  {
+    "file": "generated/freighter-rear-engine.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical rear-engine jet freighter with its main cargo door open"
+  },
+  {
+    "file": "generated/freighter-small-jet.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical small jet freighter with its cargo door open"
+  },
+  {
+    "file": "generated/freighter-trijet.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical three-engine jet freighter with its main cargo door open"
+  },
+  {
+    "file": "generated/freighter-wide-body.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical four-engine wide-body freighter with its nose door open"
+  },
+  {
+    "file": "generated/freighter-wide-twin.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical wide-body twin-engine freighter with its main cargo door open"
+  },
+  {
+    "file": "generated/job-techs-and-part.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A twin turboprop with its door open, with tool cases and a boxed part on the ramp"
+  },
+  {
+    "file": "generated/loading-forklift.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A forklift lifting a crate to an aircraft cargo door"
+  },
+  {
+    "file": "generated/loading-pallet-jack.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A crate on a pallet jack behind a cargo van"
+  },
+  {
+    "file": "generated/single-piston.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical single-engine piston aircraft on a ramp"
+  },
+  {
+    "file": "generated/single-turboprop.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical single-engine turboprop with its cargo door open"
+  },
+  {
+    "file": "generated/truck-box.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical box truck with its liftgate down"
+  },
+  {
+    "file": "generated/truck-flatbed.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical flatbed truck carrying a strapped crate"
+  },
+  {
+    "file": "generated/truck-hotshot.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical hotshot pickup with a gooseneck trailer carrying a crate"
+  },
+  {
+    "file": "generated/twin-piston.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical twin-engine piston aircraft on a ramp"
+  },
+  {
+    "file": "generated/van-cargo.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical cargo van with its rear doors open"
+  },
+  {
+    "file": "generated/van-high-roof.webp",
+    "from": "Generated (Higgsfield)",
+    "shows": "A typical high-roof cargo van with its side door open"
+  }
+]

@@ -107,6 +107,28 @@ shape of the class only and are not to scale.
 
 ## Generated pictures (`generated/`)
 
-None yet. `scripts/aircraft/pull-generated.mjs` fetches a generated picture (Higgsfield) into
-`generated/` and records it in `scripts/aircraft/generated.json`; re-running this build lists it here.
-It needs one image host allowed first — the script names it.
+Made with an image generator. Pictures only: never used for door, cabin or fit sizes.
+
+| File | From | Shows |
+| --- | --- | --- |
+| `generated/freighter-boxy-turboprop.webp` | Generated (Higgsfield) | A typical box-shaped twin turboprop freighter with its rear door open |
+| `generated/freighter-classic-prop.webp` | Generated (Higgsfield) | A typical four-engine propeller freighter with its cargo door open |
+| `generated/freighter-narrow-body.webp` | Generated (Higgsfield) | A typical narrow-body jet freighter with its main cargo door open |
+| `generated/freighter-outsized.webp` | Generated (Higgsfield) | A typical outsized-cargo freighter with its nose raised and its ramp down |
+| `generated/freighter-ramp-turboprop.webp` | Generated (Higgsfield) | A typical four-engine turboprop freighter with its rear ramp down |
+| `generated/freighter-rear-engine.webp` | Generated (Higgsfield) | A typical rear-engine jet freighter with its main cargo door open |
+| `generated/freighter-small-jet.webp` | Generated (Higgsfield) | A typical small jet freighter with its cargo door open |
+| `generated/freighter-trijet.webp` | Generated (Higgsfield) | A typical three-engine jet freighter with its main cargo door open |
+| `generated/freighter-wide-body.webp` | Generated (Higgsfield) | A typical four-engine wide-body freighter with its nose door open |
+| `generated/freighter-wide-twin.webp` | Generated (Higgsfield) | A typical wide-body twin-engine freighter with its main cargo door open |
+| `generated/job-techs-and-part.webp` | Generated (Higgsfield) | A twin turboprop with its door open, with tool cases and a boxed part on the ramp |
+| `generated/loading-forklift.webp` | Generated (Higgsfield) | A forklift lifting a crate to an aircraft cargo door |
+| `generated/loading-pallet-jack.webp` | Generated (Higgsfield) | A crate on a pallet jack behind a cargo van |
+| `generated/single-piston.webp` | Generated (Higgsfield) | A typical single-engine piston aircraft on a ramp |
+| `generated/single-turboprop.webp` | Generated (Higgsfield) | A typical single-engine turboprop with its cargo door open |
+| `generated/truck-box.webp` | Generated (Higgsfield) | A typical box truck with its liftgate down |
+| `generated/truck-flatbed.webp` | Generated (Higgsfield) | A typical flatbed truck carrying a strapped crate |
+| `generated/truck-hotshot.webp` | Generated (Higgsfield) | A typical hotshot pickup with a gooseneck trailer carrying a crate |
+| `generated/twin-piston.webp` | Generated (Higgsfield) | A typical twin-engine piston aircraft on a ramp |
+| `generated/van-cargo.webp` | Generated (Higgsfield) | A typical cargo van with its rear doors open |
+| `generated/van-high-roof.webp` | Generated (Higgsfield) | A typical high-roof cargo van with its side door open |
