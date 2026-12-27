@@ -2,6 +2,9 @@
  * Staff view of a trip's proof of delivery: photo, who received it, their
  * phone (tap to call), UTC time, leg and note. Legacy text-only stubs are
  * shown as such instead of being dressed up as a real POD.
+ *
+ * The hand-over logged at pickup (photo, who handed it over, their phone) is
+ * listed underneath when there is one.
  */
 
 import { useState } from 'react'
@@ -9,6 +12,7 @@ import { Link } from 'react-router-dom'
 import {
   formatPodPhone,
   formatPodTimeUtc,
+  listPickupProofs,
   listProofsOfDelivery,
   podLegId,
   podTelHref,
@@ -29,6 +33,7 @@ function legLabel(trip: TripStoreRow, pod: ProofOfDelivery): string | null {
 
 function PodEntry(props: { trip: TripStoreRow; pod: ProofOfDelivery }) {
   const { trip, pod } = props
+  const pickup = pod.kind === 'pickup'
   const [zoom, setZoom] = useState(false)
   const when = formatPodTimeUtc(pod.delivered_at)
   const leg = legLabel(trip, pod)
@@ -62,12 +67,20 @@ function PodEntry(props: { trip: TripStoreRow; pod: ProofOfDelivery }) {
         alignItems: 'flex-start',
         flexWrap: 'wrap',
       }}
-      data-testid="pod-entry"
+      data-testid={pickup ? 'pickup-entry' : 'pod-entry'}
     >
       <button
         type="button"
         onClick={() => setZoom((z) => !z)}
-        aria-label={zoom ? 'Shrink delivery photo' : 'Enlarge delivery photo'}
+        aria-label={
+          pickup
+            ? zoom
+              ? 'Shrink pickup photo'
+              : 'Enlarge pickup photo'
+            : zoom
+              ? 'Shrink delivery photo'
+              : 'Enlarge delivery photo'
+        }
         style={{
           padding: 0,
           border: 0,
@@ -78,7 +91,11 @@ function PodEntry(props: { trip: TripStoreRow; pod: ProofOfDelivery }) {
       >
         <PodPhoto
           photo={pod.photo}
-          alt={`Delivery photo — received by ${pod.recipient_name}`}
+          alt={
+            pickup
+              ? `Pickup photo — handed over by ${pod.recipient_name}`
+              : `Delivery photo — received by ${pod.recipient_name}`
+          }
           style={{
             width: zoom ? '100%' : 112,
             height: zoom ? 'auto' : 112,
@@ -94,8 +111,11 @@ function PodEntry(props: { trip: TripStoreRow; pod: ProofOfDelivery }) {
         />
       </button>
       <div className="g-row-txt" style={{ minWidth: 180 }}>
-        <span className="g-label">Received by</span>
-        <span className="g-row-t" data-testid="pod-recipient">
+        <span className="g-label">{pickup ? 'Handed over by' : 'Received by'}</span>
+        <span
+          className="g-row-t"
+          data-testid={pickup ? 'pickup-giver' : 'pod-recipient'}
+        >
           {pod.recipient_name || 'Name not recorded'}
         </span>
         {pod.recipient_phone ? (
@@ -103,7 +123,7 @@ function PodEntry(props: { trip: TripStoreRow; pod: ProofOfDelivery }) {
             href={podTelHref(pod.recipient_phone)}
             className="g-mono"
             style={{ color: 'var(--ofa-gold-2)', textDecoration: 'none' }}
-            data-testid="pod-phone"
+            data-testid={pickup ? 'pickup-phone' : 'pod-phone'}
           >
             {formatPodPhone(pod.recipient_phone)}
           </a>
@@ -127,6 +147,7 @@ function PodEntry(props: { trip: TripStoreRow; pod: ProofOfDelivery }) {
 export function ProofOfDeliveryCard(props: { trip: TripStoreRow }) {
   const { trip } = props
   const pods = listProofsOfDelivery(trip)
+  const pickups = listPickupProofs(trip)
   const hasReal = pods.some((p) => !p.legacy)
   const delivered = DELIVERED_STATES.has(trip.state)
   const legId = podLegId(trip.legs)
@@ -192,6 +213,25 @@ export function ProofOfDeliveryCard(props: { trip: TripStoreRow }) {
         >
           Open delivery check-in
         </Link>
+      ) : null}
+
+      {pickups.length ? (
+        <div style={{ marginTop: 16 }} data-testid="pickup-proofs">
+          <h3 className="g-kicker">Pickup hand-over</h3>
+          <ul
+            style={{
+              listStyle: 'none',
+              margin: '10px 0 0',
+              padding: 0,
+              display: 'grid',
+              gap: 8,
+            }}
+          >
+            {pickups.map((p) => (
+              <PodEntry key={p.id} trip={trip} pod={p} />
+            ))}
+          </ul>
+        </div>
       ) : null}
     </section>
   )

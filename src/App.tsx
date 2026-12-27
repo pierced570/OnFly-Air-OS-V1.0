@@ -38,6 +38,10 @@ const OnboardPage = lazy(() => import('@/pages/OnboardPage'))
 const ClientOnboardPage = lazy(() => import('@/pages/ClientOnboardPage'))
 const VendorPacketPage = lazy(() => import('@/pages/VendorPacketPage'))
 const GroundJoinPage = lazy(() => import('@/pages/GroundJoinPage'))
+// Operator app: trip offer at a set rate, operator home, dispatcher's ask page.
+const RateAskAnswerPage = lazy(() => import('@/pages/operator/RateAskAnswerPage'))
+const OperatorHomePage = lazy(() => import('@/pages/operator/OperatorHomePage'))
+const RateAskDeskPage = lazy(() => import('@/pages/operator/RateAskDeskPage'))
 const DispatchCenterPage = lazy(() => import('@/pages/DispatchCenterPage'))
 const OperatorPacketPage = lazy(() => import('@/pages/OperatorPacketPage'))
 const StaffLoginPage = lazy(() => import('@/pages/StaffLoginPage'))
@@ -72,6 +76,8 @@ function isPublic(pathname: string) {
     pathname.startsWith('/offer/') ||
     pathname.startsWith('/accept/') ||
     pathname.startsWith('/t/') ||
+    pathname.startsWith('/ask/') ||
+    pathname.startsWith('/op/') ||
     pathname.startsWith('/portal') ||
     pathname === '/portal/login' ||
     pathname === '/portal/auth' ||
@@ -172,6 +178,7 @@ export function App() {
         <Route path="/intake/:id" element={<Navigate to="/dispatch" replace />} />
         <Route path="/trips/:id/offers" element={<LegacyIntake />} />
         <Route path="/trips/:id/manifest" element={<ManifestPage />} />
+        <Route path="/trips/:id/ask" element={<RateAskDeskPage />} />
         <Route path="/trips/:id" element={<TripPage />} />
         <Route path="/quotes/preview" element={<LegacyIntake />} />
         <Route path="/network" element={<NetworkHubPage />} />
@@ -194,6 +201,8 @@ export function App() {
         <Route path="/offer/:token" element={<OfferPublicPage />} />
         <Route path="/accept/:token" element={<AcceptPage />} />
         <Route path="/t/:legToken" element={<OneTapPage />} />
+        <Route path="/ask/:token" element={<RateAskAnswerPage />} />
+        <Route path="/op/:token" element={<OperatorHomePage />} />
         {/* Short guest URLs — fast rough estimate vs traditional book form */}
         <Route path="/quote" element={<PortalFastQuotePage />} />
         <Route

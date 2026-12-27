@@ -1,8 +1,9 @@
 /**
  * One-tap leg check-in (no login) — built for one hand on a phone.
  *
- * Every leg is a single tap except the delivery leg, which needs a proof of
- * delivery: a photo, the receiver's name and their phone number.
+ * Every leg is a single tap except the two hand-overs. The pickup leg needs a
+ * photo plus the name and phone of the person handing the load over; the
+ * delivery leg needs the same from the person receiving it.
  */
 import {
   useEffect,
@@ -11,24 +12,27 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type FormEvent,
-  type ReactNode,
 } from 'react'
 import { useParams } from 'react-router-dom'
-import { BrandLockup } from '@/components/BrandLockup'
 import { PodPhoto } from '@/components/PodPhoto'
 import { BRAND_PHONE, BRAND_PHONE_E164 } from '@/domain/brand'
 import {
   formatPodTimeUtc,
+  legRequiresPickupProof,
   legRequiresPod,
+  listPickupProofs,
   listProofsOfDelivery,
+  pickupFieldErrors,
   validatePodDraft,
   type PodFieldErrors,
 } from '@/domain/proofOfDelivery'
 import {
+  recordPickupProof,
   resolveLegToken,
   storePodPhoto,
   type StoredPodPhoto,
 } from '@/lib/podCapture'
+import { OperatorShell } from '@/pages/operator/OperatorShell'
 import {
   completeLegCheckIn,
   flushPersistTrip,
@@ -39,53 +43,31 @@ import {
 
 const SAVE_WAIT_MS = 8000
 
-function Shell(props: { children: ReactNode }) {
-  return (
-    <div
-      className="ofa-glass"
-      data-theme="dispatcher"
-      style={{
-        minHeight: '100dvh',
-        background: 'var(--ofa-bg)',
-        color: 'var(--ofa-ink)',
-        display: 'flex',
-        justifyContent: 'center',
-        padding: '20px 16px calc(20px + env(safe-area-inset-bottom))',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div style={{ width: '100%', maxWidth: 420 }}>{props.children}</div>
-    </div>
-  )
-}
-
-function Header(props: { kicker: string; title?: string; sub?: string }) {
-  return (
-    <header
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        marginBottom: 16,
-      }}
-    >
-      <BrandLockup variant="mark" className="!h-10 !w-10" />
-      <div style={{ minWidth: 0 }}>
-        <div className="g-kicker">{props.kicker}</div>
-        {props.title ? (
-          <div className="g-title" style={{ marginTop: 2 }}>
-            {props.title}
-          </div>
-        ) : null}
-        {props.sub ? (
-          <div className="g-mono" style={{ color: 'var(--ofa-mute)', marginTop: 2 }}>
-            {props.sub}
-          </div>
-        ) : null}
-      </div>
-    </header>
-  )
-}
+/** Words for the two hand-overs — same form, different ends of the trip. */
+const PROOF_COPY = {
+  delivery: {
+    kicker: 'Delivery check-in',
+    photo: 'Take a photo of the delivery',
+    photoAlt: 'Delivery photo',
+    nameLabel: 'Received by',
+    namePlaceholder: 'Name of the person who took it',
+    notePlaceholder: 'Dock 4, left with receiving…',
+    submit: 'Confirm delivered',
+    done: 'Delivery logged. Thank you.',
+    failed: 'Could not log this delivery. Call dispatch.',
+  },
+  pickup: {
+    kicker: 'Pickup check-in',
+    photo: 'Take a photo of the load',
+    photoAlt: 'Pickup photo',
+    nameLabel: 'Handed over by',
+    namePlaceholder: 'Name of the person handing it over',
+    notePlaceholder: 'Hangar 2, two boxes…',
+    submit: 'Confirm picked up',
+    done: 'Pickup logged. Thank you.',
+    failed: 'Could not log this pickup. Call dispatch.',
+  },
+} as const
 
 function FieldError(props: { id: string; text?: string }) {
   if (!props.text) return null
@@ -137,8 +119,7 @@ export default function OneTapPage() {
   if (!legToken || !hit) {
     const looking = Boolean(legToken) && lookedUp !== legToken
     return (
-      <Shell>
-        <Header kicker="Check-in" />
+      <OperatorShell kicker="Check-in" callBar={false}>
         <div className="g-panel g-panel--dense" style={{ padding: 20 }}>
           {looking ? (
             <p className="g-detail" data-testid="one-tap-loading">
@@ -167,14 +148,17 @@ export default function OneTapPage() {
             </>
           )}
         </div>
-      </Shell>
+      </OperatorShell>
     )
   }
 
   const { trip, leg } = hit
   const needsPod = legRequiresPod(trip.legs, leg.id)
+  const needsPickup = !needsPod && legRequiresPickupProof(trip.legs, leg.id)
+  const proofKind = needsPod ? 'delivery' : needsPickup ? 'pickup' : null
+  const copy = PROOF_COPY[proofKind ?? 'delivery']
   const isDone = leg.status === 'done'
-  const pod = listProofsOfDelivery(trip)
+  const pod = (needsPickup ? listPickupProofs(trip) : listProofsOfDelivery(trip))
     .filter((p) => !p.legacy && p.leg_id === leg.id)
     .at(-1)
   const tripLabel = `T-${trip.ref}`
@@ -220,8 +204,30 @@ export default function OneTapPage() {
       recipientPhone: phone,
       note,
     })
-    setErrors(checked.errors)
+    setErrors(needsPickup ? pickupFieldErrors(checked.errors) : checked.errors)
     if (!checked.ok || !photo) return
+    if (needsPickup) {
+      // Hand-over first, then the leg — the proof is kept even if the tap fails.
+      const saved = recordPickupProof(legToken, {
+        photo: photo.photo,
+        giver_name: checked.value.recipient_name,
+        giver_phone: checked.value.recipient_phone,
+        note: checked.value.note,
+      })
+      if (!saved.ok) {
+        if (saved.reason === 'invalid') {
+          setErrors(pickupFieldErrors(saved.errors ?? {}))
+        } else setSubmitError(copy.failed)
+        return
+      }
+      const tapped = completeLegCheckIn(legToken, 'field')
+      if (!tapped.ok) {
+        setSubmitError(copy.failed)
+        return
+      }
+      void waitForSave(trip.id)
+      return
+    }
     const result = completeLegCheckIn(legToken, 'field', {
       photo: photo.photo,
       recipient_name: checked.value.recipient_name,
@@ -230,7 +236,7 @@ export default function OneTapPage() {
     })
     if (!result.ok) {
       if (result.reason === 'pod_required') setErrors(result.errors ?? {})
-      else setSubmitError('Could not log this delivery. Call dispatch.')
+      else setSubmitError(copy.failed)
       return
     }
     void waitForSave(trip.id)
@@ -249,8 +255,7 @@ export default function OneTapPage() {
 
   if (isDone) {
     return (
-      <Shell>
-        <Header kicker="Check-in" title={leg.label} sub={tripLabel} />
+      <OperatorShell kicker="Check-in" title={leg.label} sub={tripLabel}>
         <div
           className="g-panel g-panel--dense"
           style={{ padding: 20 }}
@@ -260,17 +265,17 @@ export default function OneTapPage() {
             {saving ? 'Saving…' : 'Logged'}
           </span>
           <p className="g-title" style={{ marginTop: 12 }}>
-            {needsPod ? 'Delivery logged. Thank you.' : 'Checked in. Thank you.'}
+            {proofKind ? copy.done : 'Checked in. Thank you.'}
           </p>
           {pod ? (
             <div style={{ marginTop: 14, display: 'flex', gap: 12 }}>
               <PodPhoto
                 photo={pod.photo}
-                alt="Delivery photo"
+                alt={copy.photoAlt}
                 style={{ width: 84, height: 84, borderRadius: 12, flexShrink: 0 }}
               />
               <div style={{ minWidth: 0 }}>
-                <div className="g-label">Received by</div>
+                <div className="g-label">{copy.nameLabel}</div>
                 <div className="g-detail" style={{ marginTop: 3 }}>
                   {pod.recipient_name}
                 </div>
@@ -289,16 +294,15 @@ export default function OneTapPage() {
               : 'Dispatch has it. You can close this page.'}
           </p>
         </div>
-      </Shell>
+      </OperatorShell>
     )
   }
 
-  if (!needsPod) {
+  if (!proofKind) {
     const label =
       leg.type === 'position' ? 'Arrived / in position' : leg.label
     return (
-      <Shell>
-        <Header kicker="Check-in" title={leg.label} sub={tripLabel} />
+      <OperatorShell kicker="Check-in" title={leg.label} sub={tripLabel}>
         <div className="g-panel g-panel--dense" style={{ padding: 20 }}>
           <p className="g-body">One tap logs the time for dispatch.</p>
           <button
@@ -314,20 +318,25 @@ export default function OneTapPage() {
             <FieldError id={`${ids}-err`} text={submitError} />
           ) : null}
         </div>
-      </Shell>
+      </OperatorShell>
     )
   }
 
   const photoId = `${ids}-photo`
   return (
-    <Shell>
-      <Header kicker="Delivery check-in" title={leg.label} sub={tripLabel} />
+    <OperatorShell
+      kicker={copy.kicker}
+      title={leg.label}
+      sub={tripLabel}
+      callBar={false}
+    >
       <form
         onSubmit={onSubmitPod}
         noValidate
         className="g-panel g-panel--dense"
         style={{ padding: 16, display: 'grid', gap: 14 }}
         data-testid="pod-form"
+        data-proof-kind={proofKind}
       >
         <div>
           <input
@@ -350,7 +359,7 @@ export default function OneTapPage() {
             <div>
               <img
                 src={photo.previewUrl}
-                alt="Delivery photo preview"
+                alt={`${copy.photoAlt} preview`}
                 data-testid="pod-photo-preview"
                 style={{
                   width: '100%',
@@ -406,7 +415,7 @@ export default function OneTapPage() {
                 <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
                 <circle cx="12" cy="13" r="3.4" />
               </svg>
-              {photoBusy ? 'Processing photo…' : 'Take a photo of the delivery'}
+              {photoBusy ? 'Processing photo…' : copy.photo}
               <span className="g-label">Required</span>
             </label>
           )}
@@ -415,7 +424,7 @@ export default function OneTapPage() {
 
         <div>
           <label className="g-label" htmlFor={`${ids}-name`}>
-            Received by
+            {copy.nameLabel}
           </label>
           <div
             className="g-field"
@@ -435,7 +444,7 @@ export default function OneTapPage() {
                   setErrors((prev) => ({ ...prev, recipient_name: undefined }))
                 }
               }}
-              placeholder="Name of the person who took it"
+              placeholder={copy.namePlaceholder}
               autoComplete="off"
               autoCapitalize="words"
               enterKeyHint="next"
@@ -496,7 +505,7 @@ export default function OneTapPage() {
               id={`${ids}-note`}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Dock 4, left with receiving…"
+              placeholder={copy.notePlaceholder}
               autoComplete="off"
               data-testid="pod-note"
               style={{ fontSize: 16 }}
@@ -523,11 +532,11 @@ export default function OneTapPage() {
             }}
             data-testid="pod-submit"
           >
-            Confirm delivered
+            {copy.submit}
           </button>
           <FieldError id={`${ids}-e-submit`} text={submitError ?? undefined} />
         </div>
       </form>
-    </Shell>
+    </OperatorShell>
   )
 }
