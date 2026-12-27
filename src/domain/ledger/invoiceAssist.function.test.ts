@@ -141,6 +141,17 @@ describe('extract_invoice: what is sent', () => {
     expect(call.headers).not.toHaveProperty('anthropic-beta')
   })
 
+  it('reads with its own model when the one named in ANTHROPIC_MODEL no longer exists', async () => {
+    const net = network(
+      { status: 404, json: { error: { message: 'model: made-up-model-1 was not found' } } },
+      message(JSON.stringify(GOOD_REPLY)),
+    )
+    const out = await extractInvoice({ mode: 'extract_invoice', file: PDF }, withAnthropic(net.fetchFn, 'made-up-model-1'))
+    expect(out.status).toBe(200)
+    expect(net.calls.map((c) => c.body.model)).toEqual(['made-up-model-1', INVOICE_DEFAULT_MODEL])
+    expect(net.calls[1]!.body.fallbacks).toBe('default')
+  })
+
   it('asks again without its extra settings when they are what was turned down', async () => {
     const net = network(
       { status: 400, json: { error: { message: 'fallbacks: not available' } } },

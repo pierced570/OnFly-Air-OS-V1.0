@@ -12,6 +12,9 @@
 
 import { extractInvoice, type InvoiceRequest } from './invoice.ts'
 
+/** Used when ANTHROPIC_MODEL is not set, or names a model that no longer exists. */
+const DEFAULT_MODEL = 'claude-sonnet-5-6'
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
@@ -149,25 +152,31 @@ async function anthropicChat(
   user: string,
   jsonMode: boolean,
 ): Promise<string> {
-  const model =
-    Deno.env.get('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-5-6'
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      // Current models always think first, and thinking shares this budget.
-      max_tokens: 8000,
-      system: jsonMode
-        ? `${system}\n\nRespond with a single JSON object only.`
-        : system,
-      messages: [{ role: 'user', content: user }],
-    }),
-  })
+  const override = Deno.env.get('ANTHROPIC_MODEL')?.trim()
+  const ask = (model: string) =>
+    fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        // Current models always think first, and thinking shares this budget.
+        max_tokens: 8000,
+        system: jsonMode
+          ? `${system}\n\nRespond with a single JSON object only.`
+          : system,
+        messages: [{ role: 'user', content: user }],
+      }),
+    })
+  let res = await ask(override || DEFAULT_MODEL)
+  // The model named in ANTHROPIC_MODEL is gone (retired, or mistyped): use the
+  // built-in one instead of failing every read.
+  if (override && override !== DEFAULT_MODEL && res.status === 404) {
+    res = await ask(DEFAULT_MODEL)
+  }
   const payload = await res.json().catch(() => ({}))
   if (!res.ok) {
     throw new Error(

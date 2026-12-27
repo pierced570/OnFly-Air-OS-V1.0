@@ -224,27 +224,11 @@ async function readWithAnthropic(
   content.push({ type: 'text', text: askFor(text, Boolean(file)) })
 
   const override = anthropic.model?.trim()
-  const model = override || INVOICE_DEFAULT_MODEL
-  const plain = {
-    model,
-    max_tokens: MAX_TOKENS,
-    system: INVOICE_PROMPT,
-    messages: [{ role: 'user', content }],
-  }
   const headers = {
     'x-api-key': anthropic.apiKey,
     'anthropic-version': ANTHROPIC_VERSION,
     'content-type': 'application/json',
   }
-  // A model named in ANTHROPIC_MODEL gets the plain request, which any model
-  // takes. The built-in model also gets its own settings: how hard to think,
-  // and a second model to pass the invoice to if the first declines it.
-  const tuned = override
-    ? null
-    : {
-        body: { ...plain, output_config: { effort: 'medium' }, fallbacks: 'default' },
-        headers: { ...headers, 'anthropic-beta': FALLBACK_BETA },
-      }
 
   const send = async (body: unknown, head: Record<string, string>) => {
     const res = await fetchFn(ANTHROPIC_URL, {
@@ -257,11 +241,38 @@ async function readWithAnthropic(
     return { res, data }
   }
 
+  // A model named in ANTHROPIC_MODEL gets the plain request, which any model
+  // takes. The built-in model also gets its own settings: how hard to think,
+  // and a second model to pass the invoice to if the first declines it.
+  const ask = async (name: string, builtIn: boolean) => {
+    const plain = {
+      model: name,
+      max_tokens: MAX_TOKENS,
+      system: INVOICE_PROMPT,
+      messages: [{ role: 'user', content }],
+    }
+    if (!builtIn) return send(plain, headers)
+    const first = await send(
+      { ...plain, output_config: { effort: 'medium' }, fallbacks: 'default' },
+      { ...headers, 'anthropic-beta': FALLBACK_BETA },
+    )
+    // If the extra settings are what was refused, the plain request still reads the invoice.
+    return first.res.status === 400 ? send(plain, headers) : first
+  }
+
+  let model = override || INVOICE_DEFAULT_MODEL
   let out: Awaited<ReturnType<typeof send>>
   try {
-    out = tuned ? await send(tuned.body, tuned.headers) : await send(plain, headers)
-    // If the extra settings are what was refused, the plain request still reads the invoice.
-    if (tuned && out.res.status === 400) out = await send(plain, headers)
+    out = await ask(model, !override)
+    // The model named in ANTHROPIC_MODEL is gone (retired, or mistyped): the
+    // built-in one reads the invoice instead of every read failing.
+    if (override && override !== INVOICE_DEFAULT_MODEL && out.res.status === 404) {
+      const second = await ask(INVOICE_DEFAULT_MODEL, true)
+      if (second.res.status !== 404) {
+        out = second
+        model = INVOICE_DEFAULT_MODEL
+      }
+    }
   } catch (e) {
     const name = (e as { name?: unknown } | null)?.name
     return name === 'TimeoutError' || name === 'AbortError'
