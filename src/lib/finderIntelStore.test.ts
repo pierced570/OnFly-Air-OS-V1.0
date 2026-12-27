@@ -40,7 +40,12 @@ const ready = (over: Partial<ReadyAircraft> = {}): ReadyAircraft => ({
   ...over,
 })
 
-describe('finderIntelStore', () => {
+// Every test here loads the stores afresh, and the first one to run also loads the
+// bundled directory, tips and routes for the first time: about 2 s on its own on a quiet
+// machine, more than the default 5 s when the machine is busy. When that test ran out of time
+// its load carried on into the next test and took that one down too. Nothing in here
+// waits on a clock, so the tests get room to finish instead of failing on a slow day.
+describe('finderIntelStore', { timeout: 30_000 }, () => {
   beforeEach(() => store.clear())
 
   it('serves the tips and routes packs joined to the directory', async () => {
