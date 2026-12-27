@@ -409,6 +409,7 @@ export function PortalDesktopApp(props: {
       })
       if (s.nextLabel) built.nextEvent = s.nextLabel.toUpperCase()
       built.pod = view?.proofOfDelivery ?? null
+      built.positionCredit = aircraftPos?.attribution ?? null
       byId.set(s.id, built)
     }
 
@@ -843,6 +844,10 @@ export function PortalDesktopApp(props: {
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
         />
       </div>
+      {/* The trip card carries the feed credit; when a quote card replaces it, the map does. */}
+      {selected && qb && selected.status === 'live' && selected.positionCredit ? (
+        <div className="ofa-map-credit">{selected.positionCredit}</div>
+      ) : null}
 
       {/* Top bar */}
       <header className="ofa-portal-top g-panel g-panel--dense">
@@ -2520,6 +2525,12 @@ function DetailCard(props: {
           })}
         </div>
       </div>
+
+      {t.status === 'live' && t.positionCredit ? (
+        <p className="m-credit" style={{ margin: '10px 16px 0' }}>
+          {t.positionCredit}
+        </p>
+      ) : null}
 
       {t.pod ? (
         <div style={{ padding: '0 16px', marginTop: 12 }}>
