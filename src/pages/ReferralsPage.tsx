@@ -236,7 +236,8 @@ export default function ReferralsPage() {
           <>
             <button
               type="button"
-              className="tap text-sm text-gold hover:text-gold-lt lg:hidden"
+              // lg:hidden! — see the same button on the Clients page.
+              className="tap text-sm text-gold hover:text-gold-lt lg:hidden!"
               onClick={() => {
                 setSelectedId(null)
                 setSelectedMonth(null)

@@ -225,6 +225,9 @@ export default function ClientsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const clients = useSyncExternalStore(subscribeClients, listClients, listClients)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Phone only: the list and the open client take turns on screen. A wide screen
+  // shows both side by side and always has a client open, so this is ignored there.
+  const [phoneOpen, setPhoneOpen] = useState(false)
   const [q, setQ] = useState('')
   const [newName, setNewName] = useState('')
   const [seedNote, setSeedNote] = useState<string | null>(null)
@@ -344,7 +347,11 @@ export default function ClientsPage() {
         <aside className="w-full shrink-0 space-y-3 lg:w-80">
           <input
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value)
+              // Searching on a phone brings the list back, so the matches can be seen.
+              setPhoneOpen(false)
+            }}
             placeholder="Search client or email…"
             className={input}
           />
@@ -364,6 +371,7 @@ export default function ClientsPage() {
                 const c = addClient({ name: newName })
                 setNewName('')
                 setSelectedId(c.id)
+                setPhoneOpen(true)
               }}
             >
               Add
@@ -374,7 +382,7 @@ export default function ClientsPage() {
             className={[
               'space-y-1 overflow-auto',
               selected
-                ? 'hidden max-h-[40vh] lg:block lg:max-h-[calc(100vh-14rem)]'
+                ? `${phoneOpen ? 'hidden' : 'max-h-[60vh]'} lg:block lg:max-h-[calc(100vh-14rem)]`
                 : 'max-h-[60vh]',
             ].join(' ')}
           >
@@ -397,7 +405,10 @@ export default function ClientsPage() {
                 <li key={c.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(c.id)}
+                    onClick={() => {
+                      setSelectedId(c.id)
+                      setPhoneOpen(true)
+                    }}
                     className={[
                       'w-full rounded-md border px-3 py-3 text-left text-sm sm:py-2',
                       selected?.id === c.id
@@ -427,7 +438,12 @@ export default function ClientsPage() {
           </ul>
         </aside>
 
-        <main className="min-w-0 flex-1">
+        <main
+          className={[
+            'min-w-0 flex-1',
+            selected && !phoneOpen ? 'hidden lg:block' : '',
+          ].join(' ')}
+        >
           {!selected ? (
             <p className="text-sm text-muted">
               <span className="lg:hidden">Tap a client above, or add one.</span>
@@ -436,7 +452,7 @@ export default function ClientsPage() {
           ) : (
             <ClientDetailPanel
               client={selected}
-              onBack={() => setSelectedId(null)}
+              onBack={() => setPhoneOpen(false)}
             />
           )}
         </main>

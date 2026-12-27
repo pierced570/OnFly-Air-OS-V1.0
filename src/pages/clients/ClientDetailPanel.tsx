@@ -126,7 +126,9 @@ export function ClientDetailPanel({
         <button
           type="button"
           onClick={onBack}
-          className="tap -ml-2 text-sm text-gold lg:hidden"
+          // lg:hidden! — the plain .tap rule sets display and would otherwise win,
+          // leaving a back button on wide screens where the list is always showing.
+          className="tap -ml-2 text-sm text-gold lg:hidden!"
         >
           ← Clients
         </button>
