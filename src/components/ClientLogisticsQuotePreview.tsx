@@ -15,6 +15,7 @@ import type {
   LogisticsQuoteOptionView,
 } from '@/domain/clientLogisticsQuote'
 import { CLIENT_QUOTE_TAXES_NOTE, PORTAL_ACCEPT_CTA } from '@/domain/clientLogisticsQuote'
+import { QuoteAircraftPicture } from '@/components/aircraft/QuoteAircraftPicture'
 
 function money(n: number): string {
   return `$${Math.round(n).toLocaleString('en-US')}`
@@ -156,6 +157,9 @@ export function ClientLogisticsQuotePreview({
                       </div>
                     </div>
                   </div>
+
+                  {/* A typical aircraft of the quoted type — never the operator's own. */}
+                  <QuoteAircraftPicture typeName={opt.aircraft_type} />
 
                   {opt.milestones.length ? (
                     <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">

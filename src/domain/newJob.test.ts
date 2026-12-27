@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { exclusiveDrawerForTrip } from '@/domain/dispatchCenter'
+import { parseDims } from '@/domain/dimsParser'
 import {
+  cargoPieceForFit,
+  cargoRowLine,
+  emptyCargoRow,
+  notesWithCargoRow,
+  type CargoRow,
   isRetiredDispatchTool,
   legacyIntakeRedirect,
   newJobHref,
@@ -161,5 +167,53 @@ describe('where unsent trips sit on Dispatch', () => {
     expect(exclusiveDrawerForTrip({ state: 'quoted_hard', offers: [] })).toBe('quotes')
     expect(exclusiveDrawerForTrip({ state: 'offers_out', offers: [] })).toBe('offers')
     expect(exclusiveDrawerForTrip({ state: 'booked', offers: [] })).toBe('approved')
+  })
+})
+
+describe('what are we moving — the cargo row', () => {
+  const row = (over: Partial<CargoRow> = {}): CargoRow => ({ ...emptyCargoRow(), ...over })
+  const skid = row({ length: '48', width: '40', height: '36', weight: '400' })
+
+  it('stays empty until all three sizes are in', () => {
+    expect(cargoRowLine(row())).toBe('')
+    expect(cargoRowLine(row({ length: '48', width: '40' }))).toBe('')
+    expect(notesWithCargoRow('  call the dock first ', row({ length: '48' }))).toBe('call the dock first')
+  })
+
+  it('writes a line the dims parser reads back', () => {
+    expect(cargoRowLine(skid)).toBe('48x40x36 @ 400ea')
+    expect(cargoRowLine(row({ length: '48', width: '40', height: '36' }))).toBe('48x40x36')
+    const line = cargoRowLine({ ...skid, keepUpright: true })
+    expect(line).toBe('48x40x36 @ 400ea keep upright')
+    const back = parseDims(line).pieces
+    expect(back).toHaveLength(1)
+    expect(back[0]).toMatchObject({ l_in: 48, w_in: 40, h_in: 36, weight_lbs: 400, count: 1 })
+  })
+
+  it('puts the cargo line on top of the notes, once', () => {
+    expect(notesWithCargoRow('', skid)).toBe('48x40x36 @ 400ea')
+    expect(notesWithCargoRow('Dock closes at 5', skid)).toBe('48x40x36 @ 400ea\nDock closes at 5')
+    // The notes already give this size — do not say it twice.
+    expect(notesWithCargoRow('1 skid 48x40x36 @ 400', skid)).toBe('1 skid 48x40x36 @ 400')
+  })
+
+  it('checks the typed row first, then the biggest piece in the notes', () => {
+    expect(cargoPieceForFit(skid, '2 skids 60x48x50 @ 900')).toEqual({
+      piece: { lengthIn: 48, widthIn: 40, heightIn: 36, weightLb: 400 },
+      from: 'row',
+      summary: '',
+    })
+    const fromNotes = cargoPieceForFit(row(), '1 skid 48x40x48 @ 400; keep upright')
+    expect(fromNotes.from).toBe('notes')
+    expect(fromNotes.piece).toEqual({ lengthIn: 48, widthIn: 40, heightIn: 48, weightLb: 400, keepUpright: true })
+    expect(fromNotes.summary).toBe('48 × 40 × 48 in, 400 lb')
+    const two = cargoPieceForFit(row(), '2 skids 48x40x48 @ 400')
+    expect(two.piece).toMatchObject({ count: 2, weightLb: 400 })
+    expect(two.summary).toBe('48 × 40 × 48 in, 800 lb in all, 2 pieces')
+    expect(cargoPieceForFit(row(), 'Call the dock at the back gate')).toEqual({
+      piece: null,
+      from: null,
+      summary: '',
+    })
   })
 })

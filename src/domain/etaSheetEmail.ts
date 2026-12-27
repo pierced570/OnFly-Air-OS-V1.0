@@ -5,10 +5,12 @@
  * Layout and glass styling come from the shared shell (`emailShell.ts`).
  */
 
+import { emailPictureFor } from '@/domain/aircraftProfiles'
 import { BRAND_EMAIL, BRAND_PHONE } from '@/domain/brand'
 import {
   EMAIL_TOKENS as T,
   type EmailStop,
+  emailAircraftPicture,
   emailButton,
   emailCard,
   emailDisplayUrl,
@@ -54,6 +56,11 @@ export type EtaSheetEmailTemplate = {
   supportEmail?: string | null
   /** Shown under trip stages — ETAs may move. */
   etaDisclosure?: string | null
+  /**
+   * Where the aircraft picture loads from: any https address on the public app.
+   * Left out, the tracking link's site is used. Pass null for no picture.
+   */
+  pictureSiteUrl?: string | null
 }
 
 export const DEFAULT_ETA_DISCLOSURE =
@@ -164,10 +171,17 @@ export function renderEtaSheetEmailHtml(tpl: EtaSheetEmailTemplate): string {
                 Track aircraft position and live stage progress in your portal.
               </div>`
 
+  // A typical aircraft of this type — not a photo of the one assigned.
+  const pic = emailPictureFor(
+    tpl.aircraftType,
+    tpl.pictureSiteUrl === undefined ? portal : tpl.pictureSiteUrl,
+  )
+  const picture = pic ? emailAircraftPicture(pic) : ''
+
   const aircraftCard = `${emailEyebrow('Aircraft')}
                     <div class="of-tail" style="margin-top:10px;font-family:${T.mono};font-size:32px;font-weight:600;letter-spacing:0.04em;line-height:1.1;color:${T.goldLt};word-break:break-word">${tail}</div>
                     <div style="margin-top:8px;font-size:14px;font-weight:500;color:${T.text};line-height:1.35">${aircraft}</div>
-                    <div style="margin-top:4px;font-size:12px;color:${T.muted};line-height:1.4">${aircraftBlurb} &middot; ${lane}</div>`
+                    <div style="margin-top:4px;font-size:12px;color:${T.muted};line-height:1.4">${aircraftBlurb} &middot; ${lane}</div>${picture}`
 
   // Stages as a list with ETAs — no progress dots (email is static; portal fills stages).
   const stageRows = tpl.milestones.length

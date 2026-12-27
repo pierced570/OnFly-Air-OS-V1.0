@@ -148,3 +148,40 @@ describe('etaSheetEmail', () => {
     expect(text).not.toContain('Actual vs forecast')
   })
 })
+
+describe('etaSheetEmail — a picture of the aircraft type', () => {
+  const stop = (kind: 'pickup' | 'dropoff') => ({
+    kind,
+    placeBadge: 'FBO',
+    title: 'Ramp',
+    addressLines: [],
+    footer: '',
+  })
+  const tpl = (over: Partial<Parameters<typeof renderEtaSheetEmailHtml>[0]> = {}) => ({
+    poNumber: '12345',
+    laneShort: 'CAK → HPN',
+    preparedLabel: 'Prepared Tue Jul 29 · 15:40 EST',
+    patternLabel: 'Airport to airport',
+    aircraftType: 'King Air 200',
+    tail: 'TBD',
+    pickup: stop('pickup'),
+    dropoff: stop('dropoff'),
+    milestones: [],
+    portalUrl: 'https://ofaops.onflyair.com/portal/track/tok',
+    ...over,
+  })
+
+  it('shows a typical aircraft of the type under the aircraft card', () => {
+    const html = renderEtaSheetEmailHtml(tpl())
+    expect(html).toContain('src="https://ofaops.onflyair.com/aircraft/email/be20.png"')
+    expect(html).toContain('Typical Beechcraft King Air 200 / 250 — the actual aircraft may differ')
+  })
+
+  it('leaves it out for an unknown type, a local address, or when told to', () => {
+    expect(renderEtaSheetEmailHtml(tpl({ aircraftType: 'Aircraft TBD' }))).not.toContain('/aircraft/email/')
+    expect(
+      renderEtaSheetEmailHtml(tpl({ portalUrl: 'http://localhost:5173/portal/track/tok' })),
+    ).not.toContain('/aircraft/email/')
+    expect(renderEtaSheetEmailHtml(tpl({ pictureSiteUrl: null }))).not.toContain('/aircraft/email/')
+  })
+})

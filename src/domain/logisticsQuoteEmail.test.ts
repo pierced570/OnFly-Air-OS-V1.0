@@ -128,3 +128,71 @@ describe('logisticsQuoteEmail', () => {
     expect(text).toMatch(/At Pickup Location \(CAK\):/i)
   })
 })
+
+describe('logisticsQuoteEmail — a picture of the quoted aircraft type', () => {
+  const base = {
+    title: 'Charter Quote',
+    originLabel: 'Akron CAK',
+    destLabel: 'White Plains HPN',
+    options: sampleOptions(),
+  }
+
+  it('shows a typical aircraft of each quoted type, loaded from the public app', () => {
+    const html = renderLogisticsQuoteEmailHtml({
+      ...base,
+      acceptUrl: 'https://ofaops.onflyair.com/accept/abc',
+    })
+    // Piston twins share one drawn side view; the caption still names the type.
+    expect(html.split('src="https://ofaops.onflyair.com/aircraft/email/schematic-piston-twin.png"')).toHaveLength(3)
+    expect(html).toContain('Typical Cessna 310 — the actual aircraft may differ')
+    expect(html).toContain('Typical Piper Aerostar — the actual aircraft may differ')
+    expect(html).toContain('alt="Side view of a typical Cessna 310"')
+  })
+
+  it('leaves the picture out when a mail app could not load it', () => {
+    for (const acceptUrl of ['http://localhost:5173/accept/abc', '', null]) {
+      const html = renderLogisticsQuoteEmailHtml({ ...base, acceptUrl })
+      expect(html, String(acceptUrl)).not.toContain('/aircraft/email/')
+      expect(html, String(acceptUrl)).not.toContain('the actual aircraft may differ')
+    }
+  })
+
+  it('can be told where pictures load from, or to send none', () => {
+    const elsewhere = renderLogisticsQuoteEmailHtml({
+      ...base,
+      acceptUrl: 'http://localhost:5173/accept/abc',
+      pictureSiteUrl: 'https://ofaops.onflyair.com',
+    })
+    expect(elsewhere).toContain('https://ofaops.onflyair.com/aircraft/email/schematic-piston-twin.png')
+    const none = renderLogisticsQuoteEmailHtml({
+      ...base,
+      acceptUrl: 'https://ofaops.onflyair.com/accept/abc',
+      pictureSiteUrl: null,
+    })
+    expect(none).not.toContain('/aircraft/email/')
+  })
+
+  it('shows no picture for a type we have no profile for', () => {
+    const options = finalizeLogisticsQuoteOptions([
+      buildLogisticsQuoteOption({
+        offer_id: 'o9',
+        label: 'Option A',
+        option_index: 0,
+        type_name: 'Airship',
+        time_to_position_min: 90,
+        quick_turn_min: 40,
+        live_leg_min: 75,
+        client_total: 9000,
+        lane: 'KCAK → KHPN',
+        goAtIso: '2026-07-26T13:00:00.000Z',
+      }),
+    ])
+    const html = renderLogisticsQuoteEmailHtml({
+      ...base,
+      options,
+      acceptUrl: 'https://ofaops.onflyair.com/accept/abc',
+    })
+    expect(html).toContain('Airship')
+    expect(html).not.toContain('/aircraft/email/')
+  })
+})

@@ -27,6 +27,8 @@ const nav: {
   { to: '/leads', label: 'Leads', section: 'leads' },
   // FBOs + Radar + recommend-by-ICAO + couriers live under Network hub tabs.
   { to: '/network', label: 'Network', section: 'network' },
+  // Pictures, door and cabin sizes, and the "will it fit" checker.
+  { to: '/aircraft', label: 'Aircraft guide', section: 'network' },
   { to: '/admin', label: 'Admin', section: 'admin' },
   { to: '/admin/staff', label: 'Staff access', section: 'staff_access' },
   { to: '/admin/keys', label: 'Logins & keys', section: 'vault_keys' },
