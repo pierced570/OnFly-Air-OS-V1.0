@@ -1,14 +1,46 @@
 /**
- * Live positions / seed / FlightAware alerts via AeroAPI (preferred) or RapidAPI ADSBX.
+ * Aircraft positions for the app.
+ *
+ * Default source is the free open-data feed (adsb.lol, ODbL): no per-request
+ * charge, a daily allowance enforced in feed/adsbFeedService.ts. FlightAware
+ * AeroAPI and RapidAPI ADSBX stay available but are only used when
+ * ADSB_PROVIDER names them explicitly, so no paid lookups happen by accident.
+ *
+ * Actions (POST JSON):
+ *   positions  { tails }            live positions; asks the feed at most once a minute per tail
+ *   seed       { tails }            last remembered positions only (free feed: never asks upstream)
+ *   fleet      { center?, radiusNm?, refresh? }  last-seen directory aircraft, for the finder
+ *   usage      {}                   requests used in the last 24 h and what is left
+ *   tick       {}                   background beat: watched tails + nationwide sweep when due
+ *   alert_set / alert_clear { tail } watch a dispatched tail while no screen is open
  *
  * Secrets (never VITE_*):
- *   FLIGHTAWARE_AEROAPI_KEY  — AeroAPI Standard+
- *   ADSB_ALERT_WEBHOOK_URL   — public URL for PUT /alerts/endpoint (optional until alerts)
- *   ADSB_RAPIDAPI_KEY        — legacy fallback only
- *   ADSB_PROVIDER            — flightaware | adsbx (default: flightaware if FA key present)
+ *   ADSB_PROVIDER            adsblol (default) | flightaware | adsbx
+ *   ADSBLOL_API_KEY          optional free key from adsb.lol; raises the daily allowance
+ *   ADSB_DAILY_BUDGET        optional; requests per 24 h (default 450, use ~950 with a key)
+ *   ADSB_MIN_INTERVAL_S      optional; per-tail floor in seconds (default 60)
+ *   ADSB_SWEEP_INTERVAL_S    optional; nationwide sweep cadence (default 300)
+ *   FLIGHTAWARE_AEROAPI_KEY  only read when ADSB_PROVIDER=flightaware
+ *   ADSB_ALERT_WEBHOOK_URL   FlightAware alerts only
+ *   ADSB_RAPIDAPI_KEY        only read when ADSB_PROVIDER=adsbx
  *
  * Deploy: npx supabase functions deploy adsb-positions --project-ref <ref>
  */
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
+import { FEED_ATTRIBUTION, FEED_SOURCE } from './feed/adsbFeed.ts'
+import {
+  DEFAULT_FEED_CONFIG,
+  feedFleet,
+  feedPositions,
+  feedSeed,
+  feedSetWatch,
+  feedTick,
+  feedUsage,
+  type FeedDeps,
+} from './feed/adsbFeedService.ts'
+import { isDirectoryTail } from './feed/directoryTails.ts'
+import { createFeedStore, feedFetch } from './feed/store.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -75,13 +107,24 @@ Deno.serve(async (req) => {
       return json({ error: 'Missing Authorization' }, 401)
     }
 
-    const body = (await req.json()) as {
+    const body = (await req.json().catch(() => ({}))) as {
       action?: string
       tails?: string[]
       tail?: string
       liveLock?: boolean
+      center?: { lat?: number; lon?: number } | null
+      radiusNm?: number | null
+      refresh?: boolean
     }
     const action = String(body.action ?? 'positions').toLowerCase()
+
+    if (providerName() === 'adsblol') {
+      return json(await handleFeed(action, body))
+    }
+    if (action === 'fleet' || action === 'usage' || action === 'tick') {
+      // Paid providers are looked up per tail only; there is no fleet picture.
+      return json({ fleet: [], provider: providerName(), unsupported: true })
+    }
 
     if (action === 'alert_set' || action === 'alert_clear') {
       const tail = String(body.tail ?? '')
@@ -119,13 +162,91 @@ Deno.serve(async (req) => {
   }
 })
 
-function providerName(): 'flightaware' | 'adsbx' {
-  const forced = (Deno.env.get('ADSB_PROVIDER') ?? '').toLowerCase()
+/**
+ * The free feed unless a paid provider is named outright. A FlightAware key
+ * sitting in the secrets is NOT enough to switch it on.
+ */
+function providerName(): 'adsblol' | 'flightaware' | 'adsbx' {
+  const forced = (Deno.env.get('ADSB_PROVIDER') ?? '').trim().toLowerCase()
   if (forced === 'adsbx') return 'adsbx'
   if (forced === 'flightaware') return 'flightaware'
-  if (Deno.env.get('FLIGHTAWARE_AEROAPI_KEY')) return 'flightaware'
-  if (Deno.env.get('ADSB_RAPIDAPI_KEY')) return 'adsbx'
-  return 'flightaware'
+  return 'adsblol'
+}
+
+function envInt(name: string, fallback: number, min: number, max: number): number {
+  const n = Number(Deno.env.get(name))
+  if (!Number.isFinite(n) || n <= 0) return fallback
+  return Math.max(min, Math.min(max, Math.round(n)))
+}
+
+function feedDeps(): FeedDeps {
+  const url = Deno.env.get('SUPABASE_URL') ?? ''
+  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  if (!url || !service) throw new Error('Supabase env missing')
+  const sb = createClient(url, service, { auth: { persistSession: false } })
+  const hasKey = Boolean(Deno.env.get('ADSBLOL_API_KEY')?.trim())
+  return {
+    store: createFeedStore(sb),
+    fetchJson: feedFetch,
+    now: () => Date.now(),
+    config: {
+      ...DEFAULT_FEED_CONFIG,
+      dailyBudget: envInt('ADSB_DAILY_BUDGET', hasKey ? 950 : 450, 10, 400_000),
+      minIntervalS: envInt('ADSB_MIN_INTERVAL_S', 60, 20, 3600),
+      sweepIntervalS: envInt('ADSB_SWEEP_INTERVAL_S', 300, 120, 86_400),
+      isDirectoryTail,
+    },
+  }
+}
+
+async function handleFeed(
+  action: string,
+  body: {
+    tails?: string[]
+    tail?: string
+    center?: { lat?: number; lon?: number } | null
+    radiusNm?: number | null
+    refresh?: boolean
+  },
+) {
+  const deps = feedDeps()
+  const tails = (body.tails ?? []).map((t) => String(t))
+  switch (action) {
+    case 'alert_set':
+    case 'alert_clear': {
+      const tail = String(body.tail ?? '').trim()
+      if (!tail) return { ok: false, error: 'tail required' }
+      return await feedSetWatch(deps, tail, action === 'alert_set')
+    }
+    case 'seed':
+      return await feedSeed(deps, tails)
+    case 'fleet': {
+      const lat = Number(body.center?.lat)
+      const lon = Number(body.center?.lon)
+      const res = await feedFleet(deps, {
+        center: Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null,
+        radiusNm: body.radiusNm == null ? null : Number(body.radiusNm),
+        refresh: body.refresh === true,
+      })
+      return { ...res, provider: FEED_SOURCE, attribution: FEED_ATTRIBUTION }
+    }
+    case 'usage':
+      return await feedUsage(deps)
+    case 'tick': {
+      const res = await feedTick(deps)
+      // Housekeeping rides along; a failure here must not fail the beat.
+      await deps.store.claimSlot('prune', 24 * 3600).then(async (due) => {
+        if (!due) return
+        const url = Deno.env.get('SUPABASE_URL') ?? ''
+        const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+        const sb = createClient(url, service, { auth: { persistSession: false } })
+        await sb.rpc('adsb_prune_feed_calls')
+      }).catch((e) => console.error('[adsb-feed] prune failed', e))
+      return { ok: true, ...res, provider: FEED_SOURCE }
+    }
+    default:
+      return await feedPositions(deps, tails)
+  }
 }
 
 function faKey(): string | null {
