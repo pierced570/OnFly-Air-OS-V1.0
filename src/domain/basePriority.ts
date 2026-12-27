@@ -44,6 +44,13 @@ export type BasePriorityEntry = {
   aircraft_locations_csv: string
 }
 
+/** An operator taken off a list: kept on file, never shown on the list. */
+export type RemovedPriorityEntry = BasePriorityEntry & {
+  /** ISO UTC; '' when not known. */
+  removed_at: string
+  removed_by: string
+}
+
 export type BasePriorityList = {
   id: string
   client_name: string
@@ -51,6 +58,8 @@ export type BasePriorityList = {
   base_icao: string | null
   base_label: string
   entries: BasePriorityEntry[]
+  /** Operators taken off this list. Nothing is deleted. */
+  removed?: RemovedPriorityEntry[]
 }
 
 const CORP_SUFFIX =

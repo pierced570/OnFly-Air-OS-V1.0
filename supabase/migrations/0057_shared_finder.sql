@@ -1,7 +1,8 @@
 -- OnFly Air OS — migration 0057
--- Shared "Who to call": what the team knows about an operator, kept in one
--- place instead of one browser.
+-- Shared "Who to call": what the team knows about an operator, and the
+-- per-airport call lists, kept in one place instead of one browser.
 --
+--   public.finder_call_lists       the call lists (section 3, at the end)
 --   public.finder_operator_marks
 --     operator_key                 the finder's key for the operator (the FAA
 --                                  certificate designator, or x:... when there
@@ -29,9 +30,9 @@
 -- The trigger below refuses a status change that breaks the switch, so the
 -- rule holds even for a request that does not come from the app's screens.
 --
--- Access: signed-in active staff may read, add and change. The anonymous key,
--- the client portal and operator links get nothing. There is no delete grant
--- and no delete policy: a row is changed, never removed.
+-- Access, both tables: signed-in active staff may read, add and change. The
+-- anonymous key, the client portal and operator links get nothing. There is
+-- no delete grant and no delete policy: a row is changed, never removed.
 --
 -- Additive and safe to run twice. Brand-new objects only: nothing existing is
 -- dropped or altered, and no row is added to any existing table.
@@ -53,7 +54,7 @@ begin
 end
 $$;
 
--- A table with this name that is not this one would be skipped by
+-- A table with one of these names that is not this file's would be skipped by
 -- "create table if not exists" and then given this file's rules. Stop instead.
 do $$
 begin
@@ -66,6 +67,16 @@ begin
           and column_name = 'status_changed_at'
      ) then
     raise exception 'public.finder_operator_marks already exists and is not the table this migration makes';
+  end if;
+  if to_regclass('public.finder_call_lists') is not null
+     and not exists (
+       select 1
+         from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'finder_call_lists'
+          and column_name = 'removed'
+     ) then
+    raise exception 'public.finder_call_lists already exists and is not the table this migration makes';
   end if;
 end
 $$;
@@ -320,3 +331,159 @@ grant select, insert, update on public.finder_operator_marks to authenticated;
 
 revoke all on function public.finder_operator_marks_guard() from public;
 revoke all on function public.finder_operator_marks_guard() from anon;
+
+-- ---------------------------------------------------------------------------
+-- 3. Call lists
+-- ---------------------------------------------------------------------------
+-- One row is one whole list ("who to call first" for one group at one
+-- airport). The app saves a list all at once, so when two people change the
+-- same list the later save is the one that stays.
+--
+--   id            the app's own id for the list, e.g. "test-group__KXYZ"
+--   entries       the operators on the list, in calling order
+--   removed       operators taken off the list: kept on file, never shown
+--   updated_by / _name / _at   who last changed the list, and when
+--
+-- An operator on a list is a lead to call. Nothing here is the booking
+-- approval, and nothing here reads or writes public.operators.
+create table if not exists public.finder_call_lists (
+  id text primary key,
+  client_name text not null default '',
+  base_icao text,
+  base_label text not null default '',
+  entries jsonb not null default '[]'::jsonb,
+  removed jsonb not null default '[]'::jsonb,
+  updated_by text,
+  updated_by_name text,
+  updated_at timestamptz not null default now(),
+  constraint finder_call_lists_id_len check (char_length(id) between 1 and 200),
+  constraint finder_call_lists_client_len check (char_length(client_name) <= 200),
+  constraint finder_call_lists_base_len check (base_icao is null or char_length(base_icao) <= 12),
+  constraint finder_call_lists_label_len check (char_length(base_label) <= 200),
+  constraint finder_call_lists_entries check (
+    jsonb_typeof(entries) = 'array' and octet_length(entries::text) <= 500000
+  ),
+  constraint finder_call_lists_removed check (
+    jsonb_typeof(removed) = 'array' and octet_length(removed::text) <= 2000000
+  )
+);
+
+comment on table public.finder_call_lists is
+  'The per-airport call lists in Who to call, one row per list. Staff only. Rows are changed, never deleted, and an operator taken off a list is kept under removed.';
+
+create index if not exists finder_call_lists_updated_idx
+  on public.finder_call_lists (updated_at, id);
+
+-- Before every insert and update:
+--   * the "last changed" stamps come from the database, never from the request
+--   * nothing drops off a list unseen: an operator that was on the list (or
+--     already under removed) and is in neither place in the new version is
+--     put under removed, with who and when. So a save from a device holding
+--     an older copy cannot lose an operator someone else added meanwhile.
+create or replace function public.finder_call_lists_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  me text;
+  my_name text;
+  carried jsonb;
+begin
+  select f.staff_id, f.staff_name
+    into me, my_name
+    from public.finder_current_staff() f;
+
+  if tg_op = 'UPDATE' then
+    new.id := old.id;
+    if jsonb_typeof(new.entries) = 'array' and jsonb_typeof(new.removed) = 'array' then
+      select coalesce(jsonb_agg(was.item), '[]'::jsonb)
+        into carried
+        from (
+          select item
+                 || jsonb_build_object(
+                      'removed_at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                      'removed_by', coalesce(my_name, '')
+                    ) as item,
+                 item ->> 'id' as item_id
+            from jsonb_array_elements(old.entries) as item
+          union all
+          select item, item ->> 'id'
+            from jsonb_array_elements(old.removed) as item
+        ) was
+       where was.item_id is not null
+         and not exists (select 1 from jsonb_array_elements(new.entries) n where n ->> 'id' = was.item_id)
+         and not exists (select 1 from jsonb_array_elements(new.removed) n where n ->> 'id' = was.item_id);
+      new.removed := new.removed || carried;
+    end if;
+  end if;
+
+  new.updated_at := now();
+  if me is not null then
+    new.updated_by := me;
+    new.updated_by_name := my_name;
+  end if;
+  return new;
+end
+$$;
+
+do $$
+begin
+  if not exists (
+    select 1
+      from pg_trigger
+     where tgname = 'finder_call_lists_guard'
+       and tgrelid = 'public.finder_call_lists'::regclass
+       and not tgisinternal
+  ) then
+    create trigger finder_call_lists_guard
+      before insert or update on public.finder_call_lists
+      for each row execute function public.finder_call_lists_guard();
+  end if;
+end
+$$;
+
+alter table public.finder_call_lists enable row level security;
+
+-- Read, add and change for active staff. No policy for delete.
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+     where schemaname = 'public' and tablename = 'finder_call_lists'
+       and policyname = 'finder_call_lists_staff_read'
+  ) then
+    create policy finder_call_lists_staff_read on public.finder_call_lists
+      for select to authenticated
+      using (public.is_staff());
+  end if;
+  if not exists (
+    select 1 from pg_policies
+     where schemaname = 'public' and tablename = 'finder_call_lists'
+       and policyname = 'finder_call_lists_staff_add'
+  ) then
+    create policy finder_call_lists_staff_add on public.finder_call_lists
+      for insert to authenticated
+      with check (public.is_staff());
+  end if;
+  if not exists (
+    select 1 from pg_policies
+     where schemaname = 'public' and tablename = 'finder_call_lists'
+       and policyname = 'finder_call_lists_staff_change'
+  ) then
+    create policy finder_call_lists_staff_change on public.finder_call_lists
+      for update to authenticated
+      using (public.is_staff())
+      with check (public.is_staff());
+  end if;
+end
+$$;
+
+revoke all on public.finder_call_lists from anon;
+revoke all on public.finder_call_lists from public;
+revoke all on public.finder_call_lists from authenticated;
+grant select, insert, update on public.finder_call_lists to authenticated;
+
+revoke all on function public.finder_call_lists_guard() from public;
+revoke all on function public.finder_call_lists_guard() from anon;

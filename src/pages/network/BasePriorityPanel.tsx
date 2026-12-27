@@ -10,6 +10,9 @@ import { formatAirportShort, lookupAirport } from '@/domain/airports'
 import { haversineNm } from '@/domain/geo'
 import {
   addPriorityEntry,
+  basePriorityListStamp,
+  basePriorityStatus,
+  basePriorityVersion,
   confirmPriorityMatch,
   dismissPriorityMatch,
   ensureBasePriorityList,
@@ -67,12 +70,26 @@ function shortPhoneLabel(label: string): string {
   return t.length > 10 ? `${t.slice(0, 9)}…` : t
 }
 
+/** Who last changed this list and when, or that it is waiting to be shared. */
+function ListStamp({ listId }: { listId: string }) {
+  const line = basePriorityListStamp(listId, new Date().toISOString())
+  if (!line) return null
+  return (
+    <p className="mt-0.5 text-xs text-muted" data-testid="call-list-stamp">
+      {line}
+    </p>
+  )
+}
+
 export function BasePriorityPanel() {
   const lists = useSyncExternalStore(
     subscribeBasePriority,
     listBasePriorityLists,
     listBasePriorityLists,
   )
+  // Also redraws when only the "saved here / shared" line changes.
+  useSyncExternalStore(subscribeBasePriority, basePriorityVersion, basePriorityVersion)
+  const shareLine = basePriorityStatus().line
   const groups = useMemo(() => listBasePriorityGroups(), [lists])
   const [group, setGroup] = useState<string | null>(null)
   const [listId, setListId] = useState<string | null>(null)
@@ -166,6 +183,15 @@ export function BasePriorityPanel() {
             Sorted by airport. Top of each list is first to call — confirm
             fuzzy matches before they link to network fleet.
           </p>
+          {shareLine && (
+            <p
+              className="mt-1 text-xs text-muted"
+              role="note"
+              data-testid="call-lists-share-line"
+            >
+              {shareLine}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -324,6 +350,7 @@ export function BasePriorityPanel() {
                   {' · '}
                   ranked first
                 </p>
+                <ListStamp listId={selected.id} />
               </div>
             </header>
 

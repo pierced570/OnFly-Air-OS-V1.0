@@ -1,16 +1,86 @@
 /**
- * Client+base priority lists — fixture seed + localStorage overrides.
- * UI calls these "groups" (clients or useful buckets like Heavy Cargo).
+ * Call lists — the per-airport "who to call first" lists. UI calls the owners
+ * of a list "groups" (clients or useful buckets like Heavy Cargo).
+ *
+ * What staff see is three layers: the starting lists that ship with the app,
+ * then the team's shared lists, then the lists this device changed and has
+ * not sent yet. It keeps working everywhere the same way team notes do:
+ *   - A change is saved on this device first, so the screen never waits.
+ *   - When a dispatcher is signed in with a code, the lists changed here are
+ *     sent to the shared list (once each) and everyone else's are read back:
+ *     on load, when the tab comes back, when the network returns and about
+ *     once a minute.
+ *   - When nobody is signed in, or the shared list cannot be reached, it keeps
+ *     working on this device exactly as before and says so in one line.
+ *
+ * A whole list is saved at once. When two people change the same list, the
+ * later save stays for the operators both hold, an operator either of them
+ * added is kept and an operator either of them took off stays off. A list is
+ * never deleted, and an operator taken off a list is kept on file. Internal
+ * only: nothing here reaches the client portal or an operator, and nothing
+ * here calls, texts or emails anyone.
  */
 
 import fixture from '@/fixtures/basePriority.json'
 import type { BasePriorityEntry, BasePriorityList } from '@/domain/basePriority'
 import { listIdFor } from '@/domain/basePriority'
+import {
+  callListStampLine,
+  changedCallLists,
+  layerCallLists,
+  mergeTeamCallList,
+  normalizeCallList,
+  normalizeSharedCallList,
+  planCallListSync,
+  removeCallListEntry,
+  sameCallList,
+  type SharedCallList,
+} from '@/domain/callListShare'
+import { teamShareStatus, type TeamShareMode, type TeamShareStatus } from '@/domain/teamShare'
+import { getSession } from '@/lib/staffStore'
 
-const KEY = 'onfly.basePriority.v1'
+/** Where every list lived before call lists were shared. Read once, never written. */
+const OLD_KEY = 'onfly.basePriority.v1'
+/** Set once this browser's old lists were moved in. */
+const MOVED_KEY = 'onfly.callLists.moved.v1'
+/** The lists changed here that the shared list does not have yet. */
+const UNSENT_KEY = 'onfly.callLists.unsent.v1'
+/** The team's lists as this device last read them, so they show without a network. */
+const SHARED_KEY = 'onfly.callLists.v1'
+/** The newest change this device has seen on the shared list. */
+const SEEN_KEY = 'onfly.callLists.seen.v1'
+
+const POLL_MS = 60_000
+const SEND_DELAY_MS = 400
+
+/** The outside world, so tests can stand in for the sign-in and the database. */
+export type CallListsRemote = {
+  authState(): 'checking' | 'off' | 'signed_out' | 'signed_in'
+  onAuthChange(fn: () => void): () => void
+  /** Lists changed since `sinceIso` (all when null); null when out of reach. */
+  pull(sinceIso: string | null): Promise<SharedCallList[] | null>
+  /** Save one whole list. The row as the shared list now holds it; null when out of reach. */
+  push(list: BasePriorityList): Promise<SharedCallList | null>
+}
+
 const listeners = new Set<() => void>()
-let lists: BasePriorityList[] = load()
-let snapshot: BasePriorityList[] = sortLists(lists)
+
+function bundledLists(): BasePriorityList[] {
+  return (fixture as { lists: BasePriorityList[] }).lists ?? []
+}
+
+let starting: BasePriorityList[] = bundledLists()
+let shared = new Map<string, SharedCallList>()
+/** Ids of the lists changed here and not sent yet. */
+let unsent = new Set<string>()
+/** Counts the changes to each list, to tell whether one changed again while it was being sent. */
+const revs = new Map<string, number>()
+let seen: string | null = null
+let lists: BasePriorityList[] = []
+let snapshot: BasePriorityList[] = []
+let version = 0
+let mode: TeamShareMode = 'checking'
+let status: TeamShareStatus = teamShareStatus(mode)
 
 function sortLists(rows: BasePriorityList[]): BasePriorityList[] {
   return [...rows].sort((a, b) => {
@@ -21,41 +91,126 @@ function sortLists(rows: BasePriorityList[]): BasePriorityList[] {
   })
 }
 
-function load(): BasePriorityList[] {
-  const seeded = (fixture as { lists: BasePriorityList[] }).lists ?? []
+function readJson(key: string): unknown {
   try {
-    if (typeof localStorage === 'undefined') return structuredClone(seeded)
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return structuredClone(seeded)
-    const parsed = JSON.parse(raw) as BasePriorityList[]
-    if (!Array.isArray(parsed) || !parsed.length) return structuredClone(seeded)
-    return parsed
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as unknown) : null
   } catch {
-    return structuredClone(seeded)
+    return null
   }
 }
 
-function persist() {
-  snapshot = sortLists(lists)
+function writeJson(key: string, value: unknown): void {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(KEY, JSON.stringify(lists))
-    }
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    /* ignore */
+    /* storage full or blocked — the in-memory copy still works this session */
   }
+}
+
+function writeUnsent(): void {
+  writeJson(UNSENT_KEY, lists.filter((l) => unsent.has(l.id)))
+}
+
+function writeShared(): void {
+  writeJson(SHARED_KEY, [...shared.values()])
+}
+
+/** Starting lists, then the team's, then this device's unsent ones. */
+function loadDevice(): void {
+  shared = new Map()
+  const savedShared = readJson(SHARED_KEY)
+  if (Array.isArray(savedShared)) {
+    for (const raw of savedShared) {
+      const row = normalizeSharedCallList(raw)
+      if (row) shared.set(row.list.id, row)
+    }
+  }
+  // Without the saved copy there is nothing to add changes to: read it all again.
+  const cursor = Array.isArray(savedShared) ? readJson(SEEN_KEY) : null
+  seen = typeof cursor === 'string' && Number.isFinite(Date.parse(cursor)) ? cursor : null
+
+  const mine: BasePriorityList[] = []
+  const savedUnsent = readJson(UNSENT_KEY)
+  if (Array.isArray(savedUnsent)) {
+    for (const raw of savedUnsent) {
+      const list = normalizeCallList(raw)
+      if (list && !mine.some((m) => m.id === list.id)) mine.push(list)
+    }
+  }
+  // Move this browser's old lists in, once: the ones it really changed.
+  if (typeof localStorage !== 'undefined' && readJson(MOVED_KEY) !== 1) {
+    let added = false
+    for (const list of changedCallLists(readJson(OLD_KEY), starting)) {
+      if (mine.some((m) => m.id === list.id)) continue
+      mine.push(list)
+      added = true
+    }
+    if (added) writeJson(UNSENT_KEY, mine)
+    writeJson(MOVED_KEY, 1)
+  }
+
+  unsent = new Set(mine.map((l) => l.id))
+  revs.clear()
+  lists = layerCallLists(
+    starting.map((l) => structuredClone(l)),
+    [...shared.values()].map((row) => structuredClone(row.list)),
+    mine,
+  )
+  snapshot = sortLists(lists)
+}
+
+function notify(): void {
+  version++
   for (const l of listeners) l()
 }
+
+/** A list was changed on this device: keep it, show it, and send it when possible. */
+function changedHere(listId: string): void {
+  unsent.add(listId)
+  revs.set(listId, (revs.get(listId) ?? 0) + 1)
+  writeUnsent()
+  snapshot = sortLists(lists)
+  notify()
+  queueSend()
+}
+
+function setMode(next: TeamShareMode): void {
+  if (next === mode) return
+  mode = next
+  status = teamShareStatus(next)
+  notify()
+}
+
+loadDevice()
 
 function findList(listId: string): BasePriorityList | undefined {
   return lists.find((l) => l.id === listId)
 }
 
+/** For screens. Starts keeping up with the team list the first time it is used. */
 export function subscribeBasePriority(fn: () => void): () => void {
   listeners.add(fn)
+  startBasePrioritySync()
   return () => {
     listeners.delete(fn)
   }
+}
+
+/** Changes whenever a list, or a line about one, changes. */
+export function basePriorityVersion(): number {
+  return version
+}
+
+/** Saved on this device only, or shared with the team: one plain line. */
+export function basePriorityStatus(): TeamShareStatus {
+  return status
+}
+
+/** Under one list: who last changed it and when, or that it is waiting to be shared. */
+export function basePriorityListStamp(listId: string, nowIso: string): string {
+  return callListStampLine(shared.get(listId) ?? null, unsent.has(listId), nowIso)
 }
 
 export function listBasePriorityLists(): BasePriorityList[] {
@@ -89,7 +244,7 @@ export function confirmPriorityMatch(
   e.match_status = 'confirmed'
   e.match_candidate_name = operatorName
   e.suggested_operator_id = operatorId
-  persist()
+  changedHere(list.id)
 }
 
 export function dismissPriorityMatch(listId: string, entryId: string): void {
@@ -102,7 +257,7 @@ export function dismissPriorityMatch(listId: string, entryId: string): void {
   e.suggested_operator_id = null
   e.match_candidate_name = undefined
   e.match_score = undefined
-  persist()
+  changedHere(list.id)
 }
 
 export function movePriorityEntry(
@@ -121,17 +276,16 @@ export function movePriorityEntry(
   list.entries.forEach((e, idx) => {
     e.rank = idx + 1
   })
-  persist()
+  changedHere(list.id)
 }
 
+/** Take an operator off a list. It is kept on file, with who took it off and when. */
 export function removePriorityEntry(listId: string, entryId: string): void {
   const list = findList(listId)
   if (!list) return
-  list.entries = list.entries.filter((e) => e.id !== entryId)
-  list.entries.forEach((e, idx) => {
-    e.rank = idx + 1
-  })
-  persist()
+  const by = getSession()?.name ?? 'Dispatch'
+  if (!removeCallListEntry(list, entryId, by, new Date().toISOString())) return
+  changedHere(list.id)
 }
 
 export type PriorityEntryPatch = Partial<
@@ -187,7 +341,7 @@ export function updatePriorityEntry(
     e.aircraft_locations_csv = patch.aircraft_locations_csv.trim()
   }
   if (patch.caps != null) e.caps = { ...e.caps, ...patch.caps }
-  persist()
+  changedHere(list.id)
   return e
 }
 
@@ -225,7 +379,7 @@ export function addPriorityEntry(
     aircraft_locations_csv: '',
   }
   list.entries.push(entry)
-  persist()
+  changedHere(list.id)
   return entry
 }
 
@@ -248,23 +402,198 @@ export function ensureBasePriorityList(input: {
     entries: [],
   }
   lists = [...lists, row]
-  persist()
+  changedHere(row.id)
   return row
 }
 
+/** Put these lists in place of the ones with the same id. Other lists stay: nothing is deleted. */
 export function replaceBasePriorityFromFixture(next: BasePriorityList[]): void {
-  lists = structuredClone(next)
-  persist()
+  for (const list of structuredClone(next)) {
+    const i = lists.findIndex((l) => l.id === list.id)
+    if (i >= 0) lists[i] = list
+    else lists.push(list)
+    changedHere(list.id)
+  }
 }
 
-export function __resetBasePriorityForTests(seed?: BasePriorityList[]): void {
-  lists = seed ? structuredClone(seed) : structuredClone(
-    (fixture as { lists: BasePriorityList[] }).lists ?? [],
-  )
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(KEY)
-  } catch {
-    /* ignore */
+// ---------------------------------------------------------------------------
+// Keeping up with the team list
+// ---------------------------------------------------------------------------
+
+let remote: CallListsRemote | null = null
+let remoteLoading: Promise<CallListsRemote> | null = null
+let started = false
+let running: Promise<void> | null = null
+let runAgain = false
+let sendTimer: ReturnType<typeof setTimeout> | null = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+async function loadRemote(): Promise<CallListsRemote> {
+  if (remote) return remote
+  if (!remoteLoading) {
+    remoteLoading = Promise.all([import('@/lib/staffAuth'), import('@/lib/db/callListsDb')]).then(([auth, db]) => {
+      const live: CallListsRemote = {
+        authState() {
+          const snap = auth.getStaffAuth()
+          if (snap.state === 'off') return 'off'
+          if (!snap.ready) return 'checking'
+          return snap.state
+        },
+        onAuthChange: (fn) => auth.subscribeStaffAuth(fn),
+        pull: db.fetchCallLists,
+        push: db.persistCallList,
+      }
+      remote ??= live
+      return remote
+    })
   }
-  persist()
+  return remoteLoading
+}
+
+/** Begin keeping up with the team list. Safe to call many times. */
+export function startBasePrioritySync(): void {
+  if (started) return
+  // Only in a browser (or a test that hands in its own stand-in).
+  if (!remote && typeof window === 'undefined') return
+  started = true
+  void loadRemote().then((r) => {
+    r.onAuthChange(() => void syncBasePriority())
+    void syncBasePriority()
+  })
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void syncBasePriority()
+    })
+    pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && listeners.size > 0) void syncBasePriority()
+    }, POLL_MS)
+  }
+  if (typeof window !== 'undefined') window.addEventListener('online', () => void syncBasePriority())
+}
+
+function queueSend(): void {
+  if (!started || sendTimer) return
+  sendTimer = setTimeout(() => {
+    sendTimer = null
+    void syncBasePriority()
+  }, SEND_DELAY_MS)
+}
+
+/** Read what the team changed, then send the lists this device has not sent yet. */
+export function syncBasePriority(): Promise<void> {
+  if (running) {
+    runAgain = true
+    return running
+  }
+  running = (async () => {
+    do {
+      runAgain = false
+      await syncOnce()
+    } while (runAgain)
+  })().finally(() => {
+    running = null
+  })
+  return running
+}
+
+async function syncOnce(): Promise<void> {
+  const r = await loadRemote()
+  const auth = r.authState()
+  if (auth !== 'signed_in') {
+    setMode(auth)
+    return
+  }
+
+  const incoming = await r.pull(seen)
+  if (!incoming) {
+    setMode('unreachable')
+    return
+  }
+  const plan = planCallListSync(incoming, shared, unsent)
+  let merged = false
+  for (const row of plan.remember) {
+    shared.set(row.list.id, row)
+    // Changed here and there: take their change into this device's copy before sending it.
+    const mine = findList(row.list.id)
+    if (mine && mergeTeamCallList(mine, row.list)) merged = true
+  }
+  for (const row of plan.adopt) {
+    shared.set(row.list.id, row)
+    // The team's copy takes the place of the one on screen.
+    const copy = structuredClone(row.list)
+    const i = lists.findIndex((l) => l.id === copy.id)
+    if (i >= 0) lists[i] = copy
+    else lists.push(copy)
+  }
+  for (const row of incoming) if (!seen || row.updatedAt > seen) seen = row.updatedAt
+  writeJson(SEEN_KEY, seen)
+  const shown = plan.adopt.length > 0 || merged
+  let stored = shown || plan.remember.length > 0
+
+  let sentAll = true
+  for (const id of Array.from(unsent)) {
+    const list = findList(id)
+    const theirs = shared.get(id)
+    // Nothing to send when it already says what the team's says.
+    if (!list || (theirs && sameCallList(list, theirs.list))) {
+      unsent.delete(id)
+      stored = true
+      continue
+    }
+    const rev = revs.get(id) ?? 0
+    const saved = await r.push(structuredClone(list))
+    if (!saved) {
+      sentAll = false
+      break
+    }
+    shared.set(id, saved)
+    stored = true
+    // A list changed again while it was being sent stays on the list to send.
+    if ((revs.get(id) ?? 0) === rev) unsent.delete(id)
+  }
+
+  if (stored) {
+    writeShared()
+    writeUnsent()
+  }
+  if (shown) snapshot = sortLists(lists)
+  if (stored) notify()
+  setMode(sentAll ? 'shared' : 'unreachable')
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+/**
+ * Start again, optionally from other starting lists and with a stand-in for
+ * the outside world. `wipe: false` keeps what is in storage, as a reload does.
+ */
+export function __resetBasePriorityForTests(
+  seed?: BasePriorityList[],
+  opts?: { remote?: CallListsRemote; wipe?: boolean },
+): void {
+  if (sendTimer) clearTimeout(sendTimer)
+  if (pollTimer) clearInterval(pollTimer)
+  sendTimer = null
+  pollTimer = null
+  started = false
+  running = null
+  runAgain = false
+  remote = opts?.remote ?? null
+  remoteLoading = null
+  starting = seed ? structuredClone(seed) : bundledLists()
+  if (opts?.wipe !== false) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        for (const key of [OLD_KEY, MOVED_KEY, UNSENT_KEY, SHARED_KEY, SEEN_KEY]) localStorage.removeItem(key)
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  mode = 'checking'
+  status = teamShareStatus(mode)
+  loadDevice()
+  notify()
 }
