@@ -15,6 +15,7 @@ import { OperatorsSimplePanel } from '@/pages/network/OperatorsSimplePanel'
 
 const RadarPage = lazy(() => import('@/pages/RadarPage'))
 const FbosPage = lazy(() => import('@/pages/FbosPage'))
+const BigLiftPanel = lazy(() => import('@/pages/network/BigLiftPanel'))
 // Lazy: the operator directory is ~600 KB — only load it when the tab opens.
 const OperatorFinderPanel = lazy(() =>
   import('@/pages/network/OperatorFinderPanel').then((m) => ({
@@ -36,6 +37,7 @@ function TabBody({ tab }: { tab: NetworkHubTabId }) {
       return <FbosPage embedded />
     case 'couriers':
       return <GroundCouriersPanel />
+    case 'biglift': return <BigLiftPanel />
   }
 }
 
