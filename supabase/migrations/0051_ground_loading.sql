@@ -1,8 +1,8 @@
--- 0050_ground_loading.sql
+-- 0051_ground_loading.sql
 -- Ground division: forklifts by airport, and the one staff setting that
 -- decides whether ground transport may be shown to customers.
 --
--- NOT APPLIED by the build that wrote it. This file is the schema the app
+-- This file is the schema the app
 -- already knows how to talk to; until it is applied the app keeps both in the
 -- browser they were typed in and carries on.
 --
@@ -20,7 +20,7 @@ do $$
 begin
   if to_regprocedure('public.is_staff()') is null then
     raise exception
-      'public.is_staff() is missing. Apply 0045 (staff sign-in) before 0050.';
+      'public.is_staff() is missing. Apply 0045 (staff sign-in) before 0051.';
   end if;
 end $$;
 

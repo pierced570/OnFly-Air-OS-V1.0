@@ -12,6 +12,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
+import { AirportLoadingPanel } from '@/components/ground/AirportLoadingPanel'
 import { buildAirportPage } from '@/domain/airportPage'
 import { statusTier } from '@/domain/operatorDirectory'
 import { operatorContact } from '@/domain/operatorFinder'
@@ -150,11 +151,10 @@ export default function AirportPage() {
         )}
       </section>
 
-      {/*
-        Loading and forklift panel for this airport. Left empty on purpose:
-        another panel is mounted here by the app shell. Keep the attribute.
-      */}
-      <div data-slot="airport-loading" />
+      {/* Forklifts and loading help at this airport. Hidden while it has nothing to show. */}
+      <div data-slot="airport-loading">
+        <AirportLoadingPanel airportCode={finderFrom} />
+      </div>
 
       {/* ---- Who sits here ---- */}
       <section className="opf-glass opf-sec" aria-label="Who sits here">

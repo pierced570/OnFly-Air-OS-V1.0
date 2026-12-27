@@ -11,6 +11,7 @@
  * dispatcher's own dialer.
  */
 
+import { AircraftThumb } from '@/components/aircraft/AircraftThumb'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -61,6 +62,24 @@ import {
 export type CardTrip = { pickup?: string; dropoff?: string; people?: number }
 
 /** Class marker: ring = piston, dot = turboprop, ringed dot = jet. */
+/** The model most of a group's tails share — the one worth a picture. */
+function commonModel(tails: readonly { model?: string | null }[]): string | null {
+  const counts = new Map<string, number>()
+  for (const t of tails) {
+    const m = (t.model ?? '').trim()
+    if (m) counts.set(m, (counts.get(m) ?? 0) + 1)
+  }
+  let best: string | null = null
+  let n = 0
+  for (const [m, c] of counts) {
+    if (c > n) {
+      best = m
+      n = c
+    }
+  }
+  return best
+}
+
 export function ClassSwatch({ cls }: { cls: AircraftClass }) {
   const color = CLASS_COLOR[cls]
   const family = CLASS_FAMILY[cls]
@@ -214,6 +233,7 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
                     <ClassSwatch cls={g.cls} />
                     {g.cls} · {g.tails.length}
                   </div>
+                  <AircraftThumb model={commonModel(g.tails)} cls={g.cls} />
                   <div className="rows">
                     {g.tails.slice(0, 40).map((a, i) => (
                       <span key={a.tail} title={a.check || `${a.activity}${a.hours30d != null ? ` · ${a.hours30d} h in 30 days` : ''}${a.lastSeen ? ` · last seen ${a.lastSeen}${a.lastAirport ? ` at ${a.lastAirport}` : ''}` : ''}`}>

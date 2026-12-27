@@ -11,10 +11,14 @@
  * nothing here calls, texts or emails anyone.
  */
 
-import { Suspense, lazy, useMemo, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
 import { AirportSelect } from '@/components/AirportSelect'
+import { VanOptions } from '@/components/ground/VanOptions'
+import { SAMPLE_LABEL } from '@/domain/adsbFeedSample'
+import { liveHintsForPickup } from '@/domain/liveFleet'
+import { useLiveFleet } from '@/lib/liveFleetStore'
 import { lookupAirport } from '@/domain/airports'
 import { placeNm } from '@/domain/finderPlaces'
 import { groupTipsByOperator, TIP_RANGE_NM, viewTips } from '@/domain/operatorTips'
@@ -49,6 +53,7 @@ import {
 import {
   finderIntelVersion,
   getLiveHints,
+  setLiveHints,
   getPlaceLookup,
   getReadyNow,
   getRoutesByOperator,
@@ -72,6 +77,8 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'lookup', label: 'Look up' },
   { id: 'map', label: 'Map' },
 ]
+
+type BigLiftHit = { title: string; subtitle: string; phone: string; href: string }
 
 function placeOf(code: string): FinderPlace | null {
   const a = code ? lookupAirport(code) : null
@@ -169,6 +176,42 @@ export function OperatorFinderPanel() {
     [pickup, dropoff, people, weightLb, longestIn, readyAt],
   )
   const legNm = tripNm(trip)
+
+  // Where the directory's aircraft were last seen, turned into one line per
+  // operator ("N310KS landed at Addison about 1 h ago — 7 NM from your
+  // pickup"). The list re-ranks itself when the hints change.
+  const pickupLat = pickup?.lat ?? null
+  const pickupLon = pickup?.lon ?? null
+  const near = useMemo(
+    () => (pickupLat != null && pickupLon != null ? { lat: pickupLat, lon: pickupLon } : null),
+    [pickupLat, pickupLon],
+  )
+  const live = useLiveFleet({ near })
+  const liveHints = useMemo(
+    () => (pickup ? liveHintsForPickup(index, live.aircraft, pickup, Date.now()) : null),
+    [pickup, index, live.aircraft],
+  )
+  useEffect(() => {
+    setLiveHints(liveHints && liveHints.size ? liveHints : null)
+    return () => setLiveHints(null)
+  }, [liveHints])
+
+  // Oversized-freight carriers answer the same search box. Their pack is
+  // loaded only when someone types.
+  const [bigLiftHits, setBigLiftHits] = useState<BigLiftHit[]>([])
+  useEffect(() => {
+    if (view !== 'lookup' || q.trim().length < 2) {
+      setBigLiftHits([])
+      return
+    }
+    let off = false
+    void import('@/domain/bigLift').then((m) => {
+      if (!off) setBigLiftHits(m.searchBigLift(q).slice(0, 4))
+    })
+    return () => {
+      off = true
+    }
+  }, [view, q])
 
   const places = getPlaceLookup()
   // What people said and what tracking saw within 100 NM of the pickup.
@@ -453,6 +496,14 @@ export function OperatorFinderPanel() {
             </div>
           ) : (
             <>
+              {liveHints && liveHints.size > 0 && (
+                <div className="opf-note" role="note" data-testid="finder-live-line">
+                  {live.sample ? <b>{SAMPLE_LABEL} · </b> : null}
+                  {liveHints.size} operator{liveHints.size === 1 ? '' : 's'} with an aircraft seen near {shortCode(pickup.code)}. Seen there, not a promise it is free.{' '}
+                  <span className="opf-mute">{live.attribution}</span>
+                </div>
+              )}
+              <VanOptions pickupCode={pickup.code} dropoffCode={dropoff?.code ?? null} nm={legNm} />
               {closestKnown && closestKnown.nm > 100 && (
                 <div className="opf-note" role="note">
                   Thin coverage at {pickup.code.replace(/^K/, '')}: nobody you use is based within 100 NM. Closest is {closestKnown.operator.displayName} at {Math.round(closestKnown.nm)} NM.
@@ -593,7 +644,7 @@ export function OperatorFinderPanel() {
           </div>
           {q.trim().length < 2 && !st ? (
             <p className="opf-sub">Every tail on every certificate is here, including the DC-9s and 727s. Pick a state to browse.</p>
-          ) : hits.length === 0 && !airportHit ? (
+          ) : hits.length === 0 && !airportHit && bigLiftHits.length === 0 ? (
             <p className="opf-sub">Nothing matches “{q}”{st ? ` in ${st}` : ''}.</p>
           ) : (
             <div className="opf-list">
@@ -609,6 +660,21 @@ export function OperatorFinderPanel() {
                   <AirportLink code={airportHit.code}>Open</AirportLink>
                 </div>
               )}
+              {bigLiftHits.map((b) => (
+                <div key={b.href} className="opf-glass opf-hit" style={{ cursor: 'default' }} data-testid="finder-biglift-hit">
+                  <span className="tail">Big lift</span>
+                  <span className="body">
+                    <span className="t">{b.title}</span>
+                    <span className="s" style={{ display: 'block' }}>{b.subtitle}</span>
+                  </span>
+                  {b.phone ? (
+                    <a className="opf-mono" href={`tel:${b.phone.replace(/[^0-9+]/g, '')}`} style={{ whiteSpace: 'nowrap' }}>
+                      {b.phone}
+                    </a>
+                  ) : null}
+                  <Link to={b.href}>Open</Link>
+                </div>
+              ))}
               {hits.map((hit, i) => {
                 const key = hit.operator.key
                 const open = expandedKey === key && hits.findIndex((h) => h.operator.key === key) === i
