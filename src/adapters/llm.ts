@@ -4,10 +4,17 @@
  */
 
 import { adapterMode } from '@/adapters/types'
+import { EMPTY_PARSED_INVOICE, type ParsedOperatorInvoice } from '@/domain/ledger/intake'
+import {
+  invoiceFileMaxBytes,
+  invoiceFileType,
+  parsedFromAssistant,
+} from '@/domain/ledger/invoiceAssist'
 import {
   applyOperatorScratchDefaults,
   extractFromScratchNotes,
 } from '@/domain/scratchParse'
+import { messageFromEdgeInvoke } from '@/lib/edgeFunctionError'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 
 export type ExtractedRequest = {
@@ -43,6 +50,41 @@ export interface LlmAdapter {
   plainEnglish(text: string, context?: string): Promise<string>
   /** Parse D085 / ops specs listing → aircraft rows for human verify */
   extractD085(rawText: string): Promise<D085ExtractRow[]>
+  /**
+   * Read the six fields of an operator invoice from its text. Fields that
+   * are not printed come back null; nothing is ever made up.
+   */
+  extractOperatorInvoice(text: string): Promise<ParsedOperatorInvoice>
+  /** The same, from the file itself: a photo, a scan, or a PDF. */
+  extractOperatorInvoiceFile(file: Blob, fileName: string): Promise<ParsedOperatorInvoice>
+}
+
+/**
+ * A file as base64, built a slice at a time so a large photo neither
+ * overflows the call stack nor is held as one long binary string.
+ */
+export async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  // A multiple of three, so every slice but the last encodes without padding.
+  const SLICE = 3 * 8192
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += SLICE) {
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + SLICE))))
+  }
+  return parts.join('')
+}
+
+/**
+ * The six invoice fields out of an `extract_invoice` reply. The reply is
+ * checked field by field; a reply with no invoice in it reads as all blank.
+ */
+export function operatorInvoiceFromResponse(data: unknown): ParsedOperatorInvoice {
+  const body = (data && typeof data === 'object' ? data : {}) as {
+    invoice?: unknown
+    error?: unknown
+  }
+  if (typeof body.error === 'string' && body.error.trim()) throw new Error(body.error)
+  return parsedFromAssistant(body.invoice)
 }
 
 /** Fill blank LLM fields from local scratch heuristics (IATA lanes, ASAP, client). */
@@ -147,6 +189,18 @@ export class MockLlmAdapter implements LlmAdapter {
         i === 0 ? 'King Air 200' : i === 1 ? 'Cessna 208' : 'Unknown Type',
     }))
   }
+
+  /** The mock reads nothing: the local reader and the person fill the fields. */
+  async extractOperatorInvoice(_text: string): Promise<ParsedOperatorInvoice> {
+    return { ...EMPTY_PARSED_INVOICE }
+  }
+
+  async extractOperatorInvoiceFile(
+    _file: Blob,
+    _fileName: string,
+  ): Promise<ParsedOperatorInvoice> {
+    return { ...EMPTY_PARSED_INVOICE }
+  }
 }
 
 /** Real path → edge `llm-extract` (Claude when ANTHROPIC_API_KEY is set). */
@@ -207,6 +261,45 @@ export class ClaudeLlmAdapter implements LlmAdapter {
     }
     if (body?.error) throw new Error(body.error)
     return Array.isArray(body?.aircraft) ? body.aircraft : []
+  }
+
+  async extractOperatorInvoice(text: string): Promise<ParsedOperatorInvoice> {
+    return this.readInvoice({ text })
+  }
+
+  async extractOperatorInvoiceFile(
+    file: Blob,
+    fileName: string,
+  ): Promise<ParsedOperatorInvoice> {
+    const type = invoiceFileType(file.type, fileName)
+    if (!type) throw new Error('Only a PDF or a JPEG, PNG, WebP or GIF picture can be read.')
+    if (file.size > invoiceFileMaxBytes(type.kind)) {
+      throw new Error('This file is too big to be read.')
+    }
+    return this.readInvoice({
+      file: { content_type: type.content_type, data: await blobToBase64(file) },
+    })
+  }
+
+  private async readInvoice(
+    body:
+      | { text: string }
+      | { file: { content_type: string; data: string } },
+  ): Promise<ParsedOperatorInvoice> {
+    if (!supabase || !isSupabaseConfigured) {
+      throw new Error(
+        'LLM real mode needs VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY',
+      )
+    }
+    const { data, error } = await supabase.functions.invoke('llm-extract', {
+      body: { mode: 'extract_invoice', ...body },
+    })
+    if (error) {
+      throw new Error(
+        await messageFromEdgeInvoke({ data, error, fallback: 'llm-extract failed' }),
+      )
+    }
+    return operatorInvoiceFromResponse(data)
   }
 }
 

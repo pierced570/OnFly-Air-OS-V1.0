@@ -652,7 +652,7 @@ export async function addInboxUpload(file: File): Promise<ActionResult> {
       ok: true,
       message:
         read.how === 'none'
-          ? 'Added. The fields could not be read from this file — type them once below.'
+          ? 'Added. The fields could not be read from this file. Type them once below.'
           : 'Added to the queue. Check the fields below.',
     }
   } catch (e) {
