@@ -6,11 +6,17 @@
  * People touch two things here: the exceptions queue and the funding choice.
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef, type ChangeEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/ledger.css'
 import { vendorsNeedingW9 } from '@/domain/ledger'
-import { importOldSheetToLive, oldSheetTripCount, refreshLedger } from '@/lib/ledgerStore'
+import {
+  importOldSheetToLive,
+  importSheetFileToLive,
+  oldSheetTripCount,
+  refreshLedger,
+} from '@/lib/ledgerStore'
+import { readSheetFile } from '@/lib/sheetFile'
 import { CashTab } from '@/pages/ledger/CashTab'
 import { CheckTab } from '@/pages/ledger/CheckTab'
 import { ExceptionsTab } from '@/pages/ledger/ExceptionsTab'
@@ -57,6 +63,21 @@ export default function LedgerPage() {
   const openTrip = useCallback((id: string) => go({ trip: id }), [go])
   const closeTrip = useCallback(() => go({ trip: null }), [go])
 
+  // A fresh copy of the sheet, chosen by the signed-in person. It is read in the browser.
+  const sheetInput = useRef<HTMLInputElement>(null)
+  const onSheetFile = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    let text = ''
+    try {
+      text = await readSheetFile(file)
+    } catch {
+      text = ''
+    }
+    await importSheetFileToLive(text)
+  }, [])
+
   const waiting = state.inbox.filter((i) => i.status === 'new').length
   // Operators with no W-9 on file. They sit in the exceptions queue too.
   const w9 = useMemo(
@@ -81,9 +102,31 @@ export default function LedgerPage() {
             One record per trip. Statuses come from documents and QuickBooks, never from a typed box.
           </p>
         </div>
-        <Link className="lgr-link lgr-link--tap" to="/financials/sheet">
-          Old sheet
-        </Link>
+        <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
+          {state.mode === 'live' ? (
+            <>
+              <button
+                type="button"
+                className="lgr-link lgr-link--tap"
+                disabled={state.busy}
+                title="Choose the file from Lovable's Financials export. Only trips not here yet are added."
+                onClick={() => sheetInput.current?.click()}
+              >
+                Bring in a fresh sheet
+              </button>
+              <input
+                ref={sheetInput}
+                type="file"
+                accept=".csv,.zip,text/csv,application/zip"
+                style={{ display: 'none' }}
+                onChange={(e) => void onSheetFile(e)}
+              />
+            </>
+          ) : null}
+          <Link className="lgr-link lgr-link--tap" to="/financials/sheet">
+            Old sheet
+          </Link>
+        </div>
       </header>
 
       {state.notice ? (

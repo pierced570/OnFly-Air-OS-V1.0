@@ -257,6 +257,8 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
           awb_needed: trip.awb_needed ?? false,
           awb_cleared_at: trip.awb_cleared_at ?? null,
           eta_chain: portalSafeEtaChain(trip),
+          // A trip brought over from Lovable keeps its mark through every save.
+          ...(trip.lovable ? { lovable: trip.lovable } : {}),
         },
   }
   if (clientUuid) shellPatch.client_id = clientUuid
