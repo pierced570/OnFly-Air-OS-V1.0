@@ -20,6 +20,7 @@
     "import:fbos": "tsx scripts/import-fbos-csv.ts",
     "import:clients": "tsx scripts/import-clients-csv.ts",
     "import:operators": "tsx scripts/import-operator-directory.ts",
+    "import:ground": "tsx scripts/import-ground.ts",
     "build:feed": "tsx scripts/build-feed-function.ts",
     "deploy:send-email": "tsx scripts/deploy-send-email.ts",
     "deploy:send-sms": "tsx scripts/deploy-send-sms.ts",
