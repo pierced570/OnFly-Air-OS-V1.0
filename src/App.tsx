@@ -28,6 +28,7 @@ const PortalTripTrackPage = lazy(() =>
   })),
 )
 const FinancialsPage = lazy(() => import('@/pages/FinancialsPage'))
+const LedgerPage = lazy(() => import('@/pages/ledger/LedgerPage'))
 const AllTimeInfoPage = lazy(() => import('@/pages/AllTimeInfoPage'))
 const ReferralsPage = lazy(() => import('@/pages/ReferralsPage'))
 const ClientsPage = lazy(() => import('@/pages/ClientsPage'))
@@ -157,7 +158,8 @@ export function App() {
           path="/quick-dispatch"
           element={<Navigate to="/dispatch?tool=quick" replace />}
         />
-        <Route path="/financials" element={<FinancialsPage />} />
+        <Route path="/financials" element={<LedgerPage />} />
+        <Route path="/financials/sheet" element={<FinancialsPage />} />
         <Route path="/all-time" element={<AllTimeInfoPage />} />
         <Route path="/referrals" element={<ReferralsPage />} />
         <Route path="/clients" element={<ClientsPage />} />

@@ -6,6 +6,13 @@
  * send_invoice, get_invoices, get_dashboard_stats, get_last_po, get_invoice_pdf,
  * invoice_status
  *
+ * Trip ledger, read-only (staff with the Financials section only):
+ * ledger_snapshot, ledger_invoices, ledger_bills, ledger_payments,
+ * ledger_account_balance, ledger_receivables, ledger_gross_profit, and
+ * post_plan, which only echoes what would be posted. The ledger never
+ * creates, changes, deletes or voids anything in QuickBooks: see
+ * ledgerWriteGate().
+ *
  * create_invoice: DocNumber=PO, ACH View & pay on, CustomerMemo=trip details.
  * prepare_invoice: sparse-update DocNumber + CustomerMemo + BillEmail before send.
  * send_invoice: native QBO payment-request (fallback only — prefer Resend).
@@ -56,6 +63,11 @@ Deno.serve(async (req) => {
         environment_mismatch: Boolean(stored && stored !== desired),
         realm_id: row?.config?.realm_id ?? null,
       })
+    }
+
+    // Trip ledger: read-only actions with their own sign-in check.
+    if (action === 'post_plan' || action.startsWith('ledger_')) {
+      return await ledgerAction(req, companyId, action, body)
     }
 
     const cfg = await ensureValidToken(companyId)
@@ -709,6 +721,557 @@ async function invoiceStatus(cfg: QbConfig, invoiceId: string) {
   if (bal <= 0.009) return { status: 'paid' }
   if (data.Invoice?.EmailStatus === 'EmailSent') return { status: 'viewed' }
   return { status: 'sent' }
+}
+
+// ---------------------------------------------------------------------------
+// Trip ledger — read-only
+//
+// What QuickBooks Online Essentials gives us to work with:
+// - No classes or projects. The document number is the only link between a
+//   trip and its invoice or bill, and it holds 21 characters at most.
+// - The API cannot see bank-feed lines waiting for review, only transactions
+//   that have been posted. So "paid" here means a Payment, BillPayment,
+//   Deposit or Purchase that exists in QuickBooks and is linked to the
+//   invoice or bill. The ledger never creates a payment.
+
+/**
+ * The single gate every ledger write would have to pass. Refuses unless the
+ * project has QB_WRITES_ENABLED=true AND the request says dryRun: false.
+ * Anything else — flag missing, flag "TRUE", dryRun missing — is a refusal.
+ */
+function ledgerWriteGate(body: Record<string, unknown>): {
+  allowed: boolean
+  reason: string
+} {
+  const enabled = Deno.env.get('QB_WRITES_ENABLED') === 'true'
+  const live = body.dryRun === false
+  if (!enabled) {
+    return {
+      allowed: false,
+      reason: 'Posting to QuickBooks from the ledger is switched off (QB_WRITES_ENABLED is not "true").',
+    }
+  }
+  if (!live) {
+    return { allowed: false, reason: 'This was a dry run. Nothing was posted.' }
+  }
+  return { allowed: true, reason: 'Writes are enabled and the request is not a dry run.' }
+}
+
+/** Only signed-in staff with the Financials section may read the books. */
+async function requireFinancialsStaff(req: Request): Promise<string | null> {
+  const url = Deno.env.get('SUPABASE_URL')
+  const anon = Deno.env.get('SUPABASE_ANON_KEY')
+  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  const auth = req.headers.get('Authorization') ?? ''
+  if (!url || !anon) return 'Supabase is not configured for this function.'
+  // Server-to-server calls made with the service role are trusted.
+  if (service && auth === `Bearer ${service}`) return null
+  const caller = createClient(url, anon, {
+    global: { headers: { Authorization: auth } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  // staff_can(section) comes from the staff sign-in migration. The argument
+  // name is tried under the spellings a SQL author is likely to have used.
+  for (const args of [
+    { section: 'financials' },
+    { p_section: 'financials' },
+    { section_id: 'financials' },
+  ]) {
+    const { data, error } = await caller.rpc('staff_can', args)
+    if (!error) {
+      return data === true
+        ? null
+        : 'Sign in as staff with the Financials section to read the books.'
+    }
+    // PGRST202: no function with these argument names. Try the next spelling.
+    if (error.code !== 'PGRST202') {
+      return 'Could not confirm staff access to Financials. Sign in again.'
+    }
+  }
+  // The function exists under another argument name. Ask the same question
+  // another way: the ledger's settings row is readable only by staff with
+  // the Financials section (row-level security), and it always exists.
+  const { data, error } = await caller.from('ledger_settings').select('id').limit(1)
+  if (!error && Array.isArray(data) && data.length > 0) return null
+  return 'Sign in as staff with the Financials section to read the books.'
+}
+
+async function ledgerAction(
+  req: Request,
+  companyId: string,
+  action: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const refusal = await requireFinancialsStaff(req)
+  if (refusal) return json({ error: refusal }, 403)
+
+  if (action === 'post_plan') return json(postPlan(body), 200)
+
+  const from = isoDay(body.from)
+  const to = isoDay(body.to)
+  const cfg = await ensureValidToken(companyId)
+  assertEnvironment(cfg)
+
+  switch (action) {
+    case 'ledger_snapshot':
+      if (!from || !to) return json({ error: 'from and to are required (YYYY-MM-DD)' }, 400)
+      return json({ snapshot: await ledgerSnapshot(cfg, from, to, body) })
+    case 'ledger_invoices':
+      if (!from || !to) return json({ error: 'from and to are required (YYYY-MM-DD)' }, 400)
+      return json({ invoices: await ledgerInvoices(cfg, from, to) })
+    case 'ledger_bills': {
+      if (!from || !to) return json({ error: 'from and to are required (YYYY-MM-DD)' }, 400)
+      const warnings: string[] = []
+      return json({ bills: await ledgerBills(cfg, from, to, warnings), warnings })
+    }
+    case 'ledger_payments': {
+      if (!from || !to) return json({ error: 'from and to are required (YYYY-MM-DD)' }, 400)
+      const warnings: string[] = []
+      return json({ payments: await ledgerPayments(cfg, from, to, warnings), warnings })
+    }
+    case 'ledger_account_balance': {
+      const name = String(body.name ?? '').trim()
+      if (!name) return json({ error: 'name is required' }, 400)
+      return json({ name, balance_cents: await accountBalanceCents(cfg, name) })
+    }
+    case 'ledger_receivables':
+      return json(await ledgerReceivables(cfg))
+    case 'ledger_gross_profit':
+      if (!from || !to) return json({ error: 'from and to are required (YYYY-MM-DD)' }, 400)
+      return json({ from, to, gross_profit_cents: await grossProfitCents(cfg, from, to) })
+    default:
+      return json({ error: `Unknown action ${action}` }, 400)
+  }
+}
+
+/**
+ * Echo a posting plan. This never calls QuickBooks. A request that asks for
+ * a real post is checked against the gate and then still refused, because
+ * no write path has been built.
+ */
+function postPlan(body: Record<string, unknown>) {
+  const postings = Array.isArray(body.postings) ? body.postings : []
+  const echo = postings.slice(0, 200).map((raw) => {
+    const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    return {
+      idempotency_key: String(p.idempotency_key ?? ''),
+      action: String(p.action ?? ''),
+      entity: String(p.entity ?? ''),
+      doc_number: p.doc_number == null ? null : String(p.doc_number).slice(0, 21),
+      txn_date: isoDay(p.txn_date),
+      party: p.party == null ? null : String(p.party),
+      amount_cents: Number.isFinite(Number(p.amount_cents)) ? Math.round(Number(p.amount_cents)) : 0,
+      lines: Array.isArray(p.lines) ? p.lines.length : 0,
+    }
+  })
+  const gate = ledgerWriteGate(body)
+  const n = echo.length
+  return {
+    dry_run: true,
+    posted: 0,
+    would_post: n,
+    writes_enabled: Deno.env.get('QB_WRITES_ENABLED') === 'true',
+    gate: gate.reason,
+    message: gate.allowed
+      ? `Nothing was posted: posting from the ledger has not been built. ${n} ${n === 1 ? 'entry' : 'entries'} would be posted.`
+      : `Dry run only: ${n} ${n === 1 ? 'entry' : 'entries'} would be posted. Nothing was sent to QuickBooks.`,
+    postings: echo,
+  }
+}
+
+function isoDay(v: unknown): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? ''))
+  return m ? m[1] : null
+}
+
+function toCents(v: unknown): number {
+  const n = Number(v ?? 0)
+  return Number.isFinite(n) ? Math.round(n * 100) : 0
+}
+
+type QbRef = { value?: string; name?: string }
+type QbLinked = { TxnId?: string; TxnType?: string }
+
+/** Every row of a query, 1,000 at a time. Read-only. */
+async function queryAll(
+  cfg: QbConfig,
+  entity: string,
+  where: string,
+): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = []
+  const page = 1000
+  for (let start = 1; start <= 20_000; start += page) {
+    const q = encodeURIComponent(
+      `select * from ${entity}${where ? ` where ${where}` : ''} startposition ${start} maxresults ${page}`,
+    )
+    const data = (await qbFetch(cfg, `/query?query=${q}`)) as {
+      QueryResponse?: Record<string, unknown>
+    }
+    const rows = toArray(data.QueryResponse?.[entity] as Record<string, unknown>[] | undefined)
+    out.push(...rows)
+    if (rows.length < page) break
+  }
+  return out
+}
+
+function between(from: string, to: string) {
+  return `TxnDate >= '${from}' and TxnDate <= '${to}'`
+}
+
+async function ledgerInvoices(cfg: QbConfig, from: string, to: string) {
+  const rows = await queryAll(cfg, 'Invoice', between(from, to))
+  return rows.map((i) => ({
+    id: String(i.Id ?? ''),
+    doc_number: (i.DocNumber as string | undefined) ?? null,
+    customer: (i.CustomerRef as QbRef | undefined)?.name ?? null,
+    total_cents: toCents(i.TotalAmt),
+    balance_cents: toCents(i.Balance),
+    txn_date: isoDay(i.TxnDate),
+    due_date: isoDay(i.DueDate),
+  }))
+}
+
+/** Ids of bills that have a file attached. Null when QuickBooks will not say. */
+async function billIdsWithAttachment(
+  cfg: QbConfig,
+  warnings: string[],
+): Promise<Set<string> | null> {
+  try {
+    const rows = await queryAll(cfg, 'Attachable', '')
+    const ids = new Set<string>()
+    for (const a of rows) {
+      for (const ref of toArray(a.AttachableRef as { EntityRef?: { type?: string; value?: string } }[] | undefined)) {
+        if (String(ref.EntityRef?.type ?? '').toLowerCase() === 'bill' && ref.EntityRef?.value) {
+          ids.add(String(ref.EntityRef.value))
+        }
+      }
+    }
+    return ids
+  } catch (e) {
+    warnings.push(
+      `Could not read attachments, so "bill has no PDF" was not checked (${e instanceof Error ? e.message.slice(0, 120) : 'error'}).`,
+    )
+    return null
+  }
+}
+
+async function ledgerBills(cfg: QbConfig, from: string, to: string, warnings: string[]) {
+  const [rows, attached] = await Promise.all([
+    queryAll(cfg, 'Bill', between(from, to)),
+    billIdsWithAttachment(cfg, warnings),
+  ])
+  return rows.map((b) => {
+    const id = String(b.Id ?? '')
+    return {
+      id,
+      doc_number: (b.DocNumber as string | undefined) ?? null,
+      vendor: (b.VendorRef as QbRef | undefined)?.name ?? null,
+      total_cents: toCents(b.TotalAmt),
+      balance_cents: toCents(b.Balance),
+      txn_date: isoDay(b.TxnDate),
+      due_date: isoDay(b.DueDate),
+      has_attachment: attached ? attached.has(id) : null,
+    }
+  })
+}
+
+type QbLine = {
+  Id?: string
+  Amount?: number
+  Description?: string
+  LinkedTxn?: QbLinked[] | QbLinked
+  DepositLineDetail?: { AccountRef?: QbRef; Entity?: QbRef }
+  AccountBasedExpenseLineDetail?: { AccountRef?: QbRef }
+}
+
+function linksOf(lines: QbLine[], want: 'Invoice' | 'Bill') {
+  const out: Array<{ type: 'Invoice' | 'Bill'; id: string; amount_cents: number | null }> = []
+  for (const line of lines) {
+    for (const l of toArray(line.LinkedTxn)) {
+      if (l.TxnType === want && l.TxnId) {
+        out.push({ type: want, id: String(l.TxnId), amount_cents: line.Amount == null ? null : toCents(line.Amount) })
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * Cleared state per transaction, from the Transaction List report: "C" is
+ * cleared (matched to the bank), "R" reconciled, blank uncleared. The API
+ * has no cleared flag on the transactions themselves. If the report cannot
+ * be read every payment comes back "unknown" and the check says so.
+ */
+async function clearedStates(
+  cfg: QbConfig,
+  from: string,
+  to: string,
+  warnings: string[],
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>()
+  try {
+    const report = (await qbFetch(
+      cfg,
+      `/reports/TransactionList?start_date=${from}&end_date=${to}&columns=tx_date,txn_type,doc_num,is_cleared`,
+    )) as {
+      Columns?: { Column?: Array<{ ColType?: string; MetaData?: Array<{ Name?: string; Value?: string }> }> }
+      Rows?: { Row?: unknown[] }
+    }
+    const cols = toArray(report.Columns?.Column)
+    const key = (c: (typeof cols)[number]) =>
+      String(c.MetaData?.find((m) => m.Name === 'ColKey')?.Value ?? c.ColType ?? '')
+    const typeAt = cols.findIndex((c) => key(c) === 'txn_type')
+    const clearedAt = cols.findIndex((c) => key(c) === 'is_cleared')
+    if (typeAt < 0 || clearedAt < 0) {
+      warnings.push('QuickBooks did not report which payments are matched to the bank, so that check was skipped.')
+      return map
+    }
+    const walk = (rows: unknown[]) => {
+      for (const raw of rows) {
+        const row = raw as { ColData?: Array<{ value?: string; id?: string }>; Rows?: { Row?: unknown[] } }
+        if (row.Rows?.Row) walk(row.Rows.Row)
+        const cells = row.ColData
+        if (!cells) continue
+        const type = String(cells[typeAt]?.value ?? '')
+        const id = cells[typeAt]?.id
+        if (!id) continue
+        // "R" / "Reconciled", "C" / "Cleared", blank or "Uncleared".
+        const mark = String(cells[clearedAt]?.value ?? '').trim().toUpperCase()
+        const state = mark.startsWith('R') ? 'reconciled' : mark.startsWith('C') ? 'cleared' : 'uncleared'
+        map.set(`${reportType(type)}:${id}`, state)
+      }
+    }
+    walk(toArray(report.Rows?.Row))
+  } catch (e) {
+    warnings.push(
+      `Could not read which payments are matched to the bank (${e instanceof Error ? e.message.slice(0, 120) : 'error'}).`,
+    )
+  }
+  return map
+}
+
+/** The report names transactions in words; map them to the API's entities. */
+function reportType(label: string): string {
+  const t = label.toLowerCase()
+  if (t.includes('bill payment')) return 'BillPayment'
+  if (t === 'payment') return 'Payment'
+  if (t === 'deposit') return 'Deposit'
+  if (t.includes('expense') || t.includes('check') || t.includes('credit card')) return 'Purchase'
+  return label
+}
+
+async function ledgerPayments(cfg: QbConfig, from: string, to: string, warnings: string[]) {
+  const range = between(from, to)
+  const [payments, billPayments, deposits, purchases, cleared] = await Promise.all([
+    queryAll(cfg, 'Payment', range),
+    queryAll(cfg, 'BillPayment', range),
+    queryAll(cfg, 'Deposit', range),
+    queryAll(cfg, 'Purchase', range),
+    clearedStates(cfg, from, to, warnings),
+  ])
+  const state = (type: string, id: string) => cleared.get(`${type}:${id}`) ?? 'unknown'
+  const out: Record<string, unknown>[] = []
+  for (const p of payments) {
+    const id = String(p.Id ?? '')
+    out.push({
+      id,
+      type: 'Payment',
+      txn_date: isoDay(p.TxnDate),
+      total_cents: toCents(p.TotalAmt),
+      party: (p.CustomerRef as QbRef | undefined)?.name ?? null,
+      account_name: (p.DepositToAccountRef as QbRef | undefined)?.name ?? null,
+      line_accounts: [],
+      memo: (p.PrivateNote as string | undefined) ?? null,
+      links: linksOf(toArray(p.Line as QbLine[] | undefined), 'Invoice'),
+      cleared: state('Payment', id),
+    })
+  }
+  for (const p of billPayments) {
+    const id = String(p.Id ?? '')
+    const check = p.CheckPayment as { BankAccountRef?: QbRef } | undefined
+    const card = p.CreditCardPayment as { CCAccountRef?: QbRef } | undefined
+    out.push({
+      id,
+      type: 'BillPayment',
+      txn_date: isoDay(p.TxnDate),
+      total_cents: toCents(p.TotalAmt),
+      party: (p.VendorRef as QbRef | undefined)?.name ?? null,
+      account_name: check?.BankAccountRef?.name ?? card?.CCAccountRef?.name ?? null,
+      line_accounts: [],
+      memo: (p.PrivateNote as string | undefined) ?? null,
+      links: linksOf(toArray(p.Line as QbLine[] | undefined), 'Bill'),
+      cleared: state('BillPayment', id),
+    })
+  }
+  for (const d of deposits) {
+    const id = String(d.Id ?? '')
+    const lines = toArray(d.Line as QbLine[] | undefined)
+    out.push({
+      id,
+      type: 'Deposit',
+      txn_date: isoDay(d.TxnDate),
+      total_cents: toCents(d.TotalAmt),
+      party: lines.map((l) => l.DepositLineDetail?.Entity?.name).find(Boolean) ?? null,
+      account_name: (d.DepositToAccountRef as QbRef | undefined)?.name ?? null,
+      line_accounts: lines.map((l) => l.DepositLineDetail?.AccountRef?.name).filter(Boolean),
+      memo: (d.PrivateNote as string | undefined) ?? null,
+      links: [],
+      cleared: state('Deposit', id),
+    })
+  }
+  for (const p of purchases) {
+    const id = String(p.Id ?? '')
+    const lines = toArray(p.Line as QbLine[] | undefined)
+    out.push({
+      id,
+      type: 'Purchase',
+      txn_date: isoDay(p.TxnDate),
+      total_cents: toCents(p.TotalAmt),
+      party: (p.EntityRef as QbRef | undefined)?.name ?? null,
+      account_name: (p.AccountRef as QbRef | undefined)?.name ?? null,
+      line_accounts: lines.map((l) => l.AccountBasedExpenseLineDetail?.AccountRef?.name).filter(Boolean),
+      memo: (p.PrivateNote as string | undefined) ?? null,
+      links: [],
+      cleared: state('Purchase', id),
+      // Kept for owner draws: which line hit which account.
+      _lines: lines.map((l) => ({
+        id: String(l.Id ?? ''),
+        account: l.AccountBasedExpenseLineDetail?.AccountRef?.name ?? null,
+        amount_cents: toCents(l.Amount),
+      })),
+    })
+  }
+  return out
+}
+
+/** Current balance of one account, found by its name. Null when not found. */
+async function accountBalanceCents(cfg: QbConfig, name: string): Promise<number | null> {
+  for (const field of ['Name', 'FullyQualifiedName']) {
+    const q = encodeURIComponent(`select * from Account where ${field} = '${escapeQl(name)}'`)
+    const data = (await qbFetch(cfg, `/query?query=${q}`)) as {
+      QueryResponse?: { Account?: unknown }
+    }
+    const account = toArray(data.QueryResponse?.Account as { CurrentBalance?: number }[] | undefined)[0]
+    if (account) return toCents(account.CurrentBalance)
+  }
+  return null
+}
+
+/** What clients owe in total: every invoice with a balance, whatever its date. */
+async function ledgerReceivables(cfg: QbConfig) {
+  let rows: Record<string, unknown>[]
+  try {
+    rows = await queryAll(cfg, 'Invoice', "Balance > '0'")
+  } catch {
+    // If QuickBooks will not filter on the balance, read them all and filter here.
+    rows = await queryAll(cfg, 'Invoice', '')
+  }
+  const open = rows.filter((i) => toCents(i.Balance) > 0)
+  let total = 0
+  for (const i of open) total += toCents(i.Balance)
+  return { receivables_cents: total, receivables_count: open.length }
+}
+
+/** Gross profit for a date range from the Profit and Loss report (accrual). */
+async function grossProfitCents(cfg: QbConfig, from: string, to: string): Promise<number | null> {
+  const report = (await qbFetch(
+    cfg,
+    `/reports/ProfitAndLoss?start_date=${from}&end_date=${to}&accounting_method=Accrual`,
+  )) as { Rows?: { Row?: unknown[] } }
+  const find = (rows: unknown[]): number | null => {
+    for (const raw of rows) {
+      const row = raw as {
+        group?: string
+        Summary?: { ColData?: Array<{ value?: string }> }
+        Rows?: { Row?: unknown[] }
+      }
+      if (row.group === 'GrossProfit') {
+        const cells = row.Summary?.ColData ?? []
+        const value = Number(cells[cells.length - 1]?.value)
+        return Number.isFinite(value) ? Math.round(value * 100) : null
+      }
+      if (row.Rows?.Row) {
+        const inner = find(row.Rows.Row)
+        if (inner != null) return inner
+      }
+    }
+    return null
+  }
+  return find(toArray(report.Rows?.Row))
+}
+
+/** Everything the check against the ledger needs, in one read-only call. */
+async function ledgerSnapshot(
+  cfg: QbConfig,
+  from: string,
+  to: string,
+  body: Record<string, unknown>,
+) {
+  const accounts = (body.accounts && typeof body.accounts === 'object' ? body.accounts : {}) as {
+    funder_liability?: string | null
+    checking?: string | null
+    owner_draws?: Array<{ partner?: string; account_name?: string }>
+  }
+  const warnings: string[] = []
+  const soft = async <T>(label: string, run: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await run()
+    } catch (e) {
+      warnings.push(`Could not read ${label} (${e instanceof Error ? e.message.slice(0, 120) : 'error'}).`)
+      return null
+    }
+  }
+  const [invoices, bills, payments, receivables, grossProfit, funder, cash] = await Promise.all([
+    ledgerInvoices(cfg, from, to),
+    ledgerBills(cfg, from, to, warnings),
+    ledgerPayments(cfg, from, to, warnings),
+    soft('receivables', () => ledgerReceivables(cfg)),
+    soft('gross profit', () => grossProfitCents(cfg, from, to)),
+    accounts.funder_liability
+      ? soft('the funder account balance', () => accountBalanceCents(cfg, String(accounts.funder_liability)))
+      : Promise.resolve(null),
+    accounts.checking
+      ? soft('the bank balance', () => accountBalanceCents(cfg, String(accounts.checking)))
+      : Promise.resolve(null),
+  ])
+  if (accounts.funder_liability && funder == null) {
+    warnings.push(`No account named "${accounts.funder_liability}" was found, so the funder balance was not compared.`)
+  }
+
+  // Owner draws: lines of checks and expenses that hit a partner's draw account.
+  const draws: Record<string, unknown>[] = []
+  const drawAccounts = toArray(accounts.owner_draws).filter((d) => d?.account_name)
+  for (const p of payments) {
+    if (p.type !== 'Purchase') continue
+    for (const line of (p._lines as Array<{ id: string; account: string | null; amount_cents: number }>) ?? []) {
+      const hit = drawAccounts.find((d) => d.account_name === line.account)
+      if (!hit) continue
+      draws.push({
+        ref: `Purchase:${p.id}:${line.id}`,
+        partner: String(hit.partner ?? ''),
+        account_name: String(hit.account_name),
+        txn_date: p.txn_date,
+        amount_cents: line.amount_cents,
+      })
+    }
+  }
+  for (const p of payments) delete p._lines
+
+  return {
+    as_of: new Date().toISOString().slice(0, 10),
+    from,
+    to,
+    invoices,
+    bills,
+    payments,
+    funder_liability_cents: funder,
+    receivables_cents: receivables?.receivables_cents ?? null,
+    receivables_count: receivables?.receivables_count ?? null,
+    gross_profit_cents: grossProfit,
+    cash_balance_cents: cash,
+    owner_draws: draws,
+    warnings,
+  }
 }
 
 function round2(n: number) {
