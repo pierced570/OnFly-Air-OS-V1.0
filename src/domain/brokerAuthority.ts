@@ -81,6 +81,14 @@ export function customerTripFacts<T extends { k: string; v: string }>(rows: T[],
   })
 }
 
+/**
+ * Service line on a customer itinerary. While off, a "door" wording is
+ * replaced by a neutral one rather than a wrong one.
+ */
+export function customerPatternLabel(label: string, allowed: boolean): string {
+  return allowed || !/door/i.test(label) ? label : 'Air charter'
+}
+
 /** Itinerary milestones a customer email may list. A courier pickup row needs the authority. */
 export function customerItineraryShowsLeg(legType: string, allowed: boolean): boolean {
   return allowed || legType !== 'truck_pickup'

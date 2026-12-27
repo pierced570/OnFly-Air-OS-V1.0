@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BROKER_AUTHORITY_OFF,
   customerItineraryShowsLeg,
+  customerPatternLabel,
   customerSendsHeld,
   customerServiceMode,
   customerServiceModes,
@@ -61,5 +62,12 @@ describe('freight broker authority', () => {
     expect(customerItineraryShowsLeg('truck_pickup', true)).toBe(true)
     expect(customerItineraryShowsLeg('air_leg', false)).toBe(true)
     expect(customerItineraryShowsLeg('position', false)).toBe(true)
+  })
+
+  it('never puts door wording on a customer itinerary while off', () => {
+    expect(customerPatternLabel('Door to door', false)).toBe('Air charter')
+    expect(customerPatternLabel('Airport to door', false)).toBe('Air charter')
+    expect(customerPatternLabel('Airport to airport', false)).toBe('Airport to airport')
+    expect(customerPatternLabel('Door to door', true)).toBe('Door to door')
   })
 })

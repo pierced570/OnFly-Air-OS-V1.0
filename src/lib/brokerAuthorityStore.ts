@@ -8,14 +8,12 @@
  * surface stays on the safe side: off.
  */
 
-import { useEffect, useSyncExternalStore } from 'react'
 import {
   BROKER_AUTHORITY_OFF,
   groundQuotesAllowed,
   normalizeBrokerAuthority,
   type BrokerAuthority,
 } from '@/domain/brokerAuthority'
-import { getSession } from '@/lib/staffStore'
 
 const STORAGE_KEY = 'onfly.brokerAuthority.v1'
 const SETTING_KEY = 'freight_broker_authority'
@@ -64,10 +62,10 @@ export function groundQuotesAllowedNow(): boolean {
 }
 
 /** Staff flip the switch. Stamps who and when (UTC). */
-export function setBrokerAuthorityConfirmed(confirmed: boolean): BrokerAuthority {
+export function setBrokerAuthorityConfirmed(confirmed: boolean, by: string): BrokerAuthority {
   cached = {
     confirmed,
-    by: getSession()?.name ?? 'Staff',
+    by: by.trim() || 'Staff',
     at: new Date().toISOString(),
   }
   persistLocal()
@@ -115,19 +113,6 @@ export async function hydrateBrokerAuthority(): Promise<void> {
   } catch {
     /* stay on the local answer */
   }
-}
-
-/** Live value for a component; asks the database once per page load. */
-export function useGroundQuotesAllowed(): boolean {
-  const authority = useSyncExternalStore(subscribeBrokerAuthority, getBrokerAuthority, getBrokerAuthority)
-  useEffect(() => {
-    void hydrateBrokerAuthority()
-  }, [])
-  return groundQuotesAllowed(authority)
-}
-
-export function useBrokerAuthority(): BrokerAuthority {
-  return useSyncExternalStore(subscribeBrokerAuthority, getBrokerAuthority, getBrokerAuthority)
 }
 
 export function __resetBrokerAuthorityForTests(): void {
