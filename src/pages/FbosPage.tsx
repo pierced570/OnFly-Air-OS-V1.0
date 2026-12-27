@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { AirportSelect } from '@/components/AirportSelect'
 import { AirportLoadingPanel } from '@/components/ground/AirportLoadingPanel'
+import { TeamNotesFold, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import { lookupAirport } from '@/domain/airports'
 import {
   addFbo,
@@ -619,6 +620,10 @@ export default function FbosPage({
                   Still needed: {f.needs_info.join(', ')}
                 </p>
               )}
+              <div className="mt-2 grid gap-1">
+                <TeamNotesPinned kind="fbo" subjectKey={f.id} />
+                <TeamNotesFold kind="fbo" subjectKey={f.id} about={f.name} />
+              </div>
             </li>
           )
         })}

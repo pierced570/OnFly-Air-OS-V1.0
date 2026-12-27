@@ -8,6 +8,7 @@
  * logged here is never shown or sent to another carrier.
  */
 import { useState } from 'react'
+import { TeamNotesFold, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import {
   bigLiftFitRows,
   bigLiftMailto,
@@ -460,6 +461,9 @@ export function CarrierCard({ card, fit, email, emailGaps, load }: Props) {
           ))}
         </div>
       )}
+
+      <TeamNotesPinned kind="big_lift_carrier" subjectKey={card.key} />
+      <TeamNotesFold kind="big_lift_carrier" subjectKey={card.key} about={name} />
     </article>
   )
 }

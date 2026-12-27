@@ -15,6 +15,7 @@ import { Suspense, lazy, useEffect, useMemo, useState, useSyncExternalStore } fr
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
 import { AirportSelect } from '@/components/AirportSelect'
+import { TeamNotesChip, TeamNotesPanel } from '@/components/notes/TeamNotes'
 import { VanOptions } from '@/components/ground/VanOptions'
 import { SAMPLE_LABEL } from '@/domain/adsbFeedSample'
 import { liveHintsForPickup } from '@/domain/liveFleet'
@@ -106,6 +107,7 @@ function HitRow({ hit, open, onToggle }: { hit: SearchHit; open: boolean; onTogg
             : `${op.displayName !== op.name ? `on ${op.name} · ` : ''}${hit.matched || op.base || 'Base not on file'}`}
         </span>
       </span>
+      {hit.kind === 'aircraft' ? <TeamNotesChip kind="aircraft" subjectKey={hit.tail} /> : <TeamNotesChip kind="operator" subjectKey={op.key} />}
       <span className={`opf-chip ${statusTier(op.status) === 1 ? 'opf-chip--gold' : statusTier(op.status) === 9 ? 'opf-chip--red' : ''}`}>
         {statusTier(op.status) === 3 ? 'New lead' : op.status}
       </span>
@@ -139,6 +141,8 @@ export function OperatorFinderPanel() {
 
   const [shown, setShown] = useState(PAGE)
   const [openKey, setOpenKey] = useState<string | null>(null)
+  /** The tail whose team notes are open in Look up. */
+  const [noteTail, setNoteTail] = useState<string | null>(null)
   // On a phone the trip form folds to one line once a pickup is set, so the
   // call list starts at the top of the screen.
   const [editingTrip, setEditingTrip] = useState(false)
@@ -621,6 +625,7 @@ export function OperatorFinderPanel() {
               value={q}
               onChange={(e) => {
                 setOpenKey(null)
+                setNoteTail(null)
                 patch({ q: e.target.value })
               }}
               placeholder="Tail, operator, model or city — N784TW, Sonrise, King Air 200, Akron"
@@ -632,6 +637,7 @@ export function OperatorFinderPanel() {
               value={st}
               onChange={(e) => {
                 setOpenKey(null)
+                setNoteTail(null)
                 patch({ st: e.target.value || null })
               }}
               aria-label="State"
@@ -678,9 +684,26 @@ export function OperatorFinderPanel() {
               {hits.map((hit, i) => {
                 const key = hit.operator.key
                 const open = expandedKey === key && hits.findIndex((h) => h.operator.key === key) === i
+                // An aircraft row opens the notes on that tail, above its operator's card.
+                const tailOpen = hit.kind === 'aircraft' && expandedKey === key && (noteTail ? noteTail === hit.tail : open)
+                const toggle = () => {
+                  if (hit.kind !== 'aircraft') {
+                    setNoteTail(null)
+                    setOpenKey(open ? '' : key)
+                  } else if (tailOpen) {
+                    setNoteTail(null)
+                    setOpenKey('')
+                  } else {
+                    setNoteTail(hit.tail)
+                    setOpenKey(key)
+                  }
+                }
                 return (
                   <div key={`${hit.kind}:${hit.kind === 'aircraft' ? hit.tail : ''}:${key}`} style={{ display: 'grid', gap: 8 }}>
-                    <HitRow hit={hit} open={open} onToggle={() => setOpenKey(open ? '' : key)} />
+                    <HitRow hit={hit} open={open || tailOpen} onToggle={toggle} />
+                    {tailOpen && hit.kind === 'aircraft' && (
+                      <TeamNotesPanel kind="aircraft" subjectKey={hit.tail} about={hit.tail} title="Team notes on this aircraft" />
+                    )}
                     {open && (
                       <OperatorCard
                         operator={hit.operator}
@@ -709,6 +732,7 @@ export function OperatorFinderPanel() {
             dropoff={dropoff}
             onOpenTail={(tail) => {
               setOpenKey(null)
+              setNoteTail(null)
               patch({ view: 'lookup', q: tail, st: null })
             }}
           />

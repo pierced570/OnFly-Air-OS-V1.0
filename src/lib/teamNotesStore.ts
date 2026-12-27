@@ -483,7 +483,8 @@ export function __resetTeamNotesForTests(opts?: { remote?: TeamNotesRemote; wipe
 /** Forget some notes outright (other stores' test resets). */
 export function __dropTeamNotesForTests(match: (note: TeamNote) => boolean): void {
   let dropped = false
-  for (const n of [...notes.values()]) {
+  // A copy, because rows are removed while walking the list.
+  for (const n of Array.from(notes.values())) {
     if (!match(n)) continue
     notes.delete(n.id)
     unsent.delete(n.id)

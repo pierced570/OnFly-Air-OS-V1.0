@@ -9,6 +9,7 @@
  */
 
 import { useState } from 'react'
+import { TeamNotesChip, TeamNotesPanel, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import {
   GROUND_CALL_RESULTS,
   GROUND_CALL_RESULT_LABEL,
@@ -233,6 +234,8 @@ function Details(props: {
           )}
         </div>
 
+        <TeamNotesPanel kind="ground_carrier" subjectKey={l.key} about={l.name} frame="plain" />
+
         <div>
           <h4>On file</h4>
           <dl className="gnd-kv">
@@ -398,6 +401,7 @@ export function GroundCarrierCard(props: {
         </span>
         {l.hazmat ? <span className="gnd-chip gnd-chip--gold">Hazmat</span> : null}
         {!l.active ? <span className="gnd-chip gnd-chip--red">No longer listed</span> : null}
+        <TeamNotesChip kind="ground_carrier" subjectKey={l.key} onOpen={() => setOpen(true)} />
         {ranked.notAskedYet.map((t) => (
           <span key={t} className="gnd-chip gnd-chip--gold">
             {t}
@@ -596,6 +600,8 @@ export function GroundCarrierCard(props: {
           {props.calls.noAnswerStreak >= 2 ? ` · no answer ${props.calls.noAnswerStreak} times in a row` : ''}
         </div>
       ) : null}
+
+      <TeamNotesPinned kind="ground_carrier" subjectKey={l.key} />
 
       {l.facts.notes ? <div className="gnd-note">{l.facts.notes}</div> : null}
 

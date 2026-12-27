@@ -14,6 +14,7 @@
 import { AircraftThumb } from '@/components/aircraft/AircraftThumb'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { TeamNotesChip, TeamNotesPanel, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import {
   AIRCRAFT_CLASSES,
   OPERATOR_STATUSES,
@@ -306,6 +307,8 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
             </div>
           )}
         </section>
+
+        <TeamNotesPanel kind="operator" subjectKey={op.key} about={op.displayName} frame="plain" />
       </div>
 
       <section>
@@ -504,6 +507,7 @@ export function OperatorCard({
           <span className={`opf-chip opf-chip--${STATUS_TONE[op.status]}`}>{tier === 3 ? 'New lead' : op.status}</span>
           {callList?.pickupRank != null && <span className="opf-chip opf-chip--gold">#{callList.pickupRank} {callList.pickupList}</span>}
           {(op.hrs24 || callList?.phone24) && <span className="opf-chip">24 hr</span>}
+          <TeamNotesChip kind="operator" subjectKey={op.key} onOpen={() => setOpen(true)} />
         </div>
       </div>
 
@@ -668,6 +672,8 @@ export function OperatorCard({
           )}
         </div>
       )}
+
+      <TeamNotesPinned kind="operator" subjectKey={op.key} />
 
       {(op.notes || calls?.lastNote) && (
         <div className="opf-note">

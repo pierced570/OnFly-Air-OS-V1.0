@@ -11,6 +11,7 @@ import {
   callsFromNotes,
   groundCallNote,
   legacyDeviceNotes,
+  noteKeyFor,
   operatorCallNote,
   readyFromNotes,
   readyNote,
@@ -76,6 +77,13 @@ describe('keys', () => {
 
   it('files an aircraft under its tail', () => {
     expect(aircraftNoteKey(' n-123zz ')).toBe('N123ZZ')
+  })
+
+  it('picks the right key for each kind of thing', () => {
+    expect(noteKeyFor('airport', 'iad')).toBe('KIAD')
+    expect(noteKeyFor('aircraft', 'n-123zz')).toBe('N123ZZ')
+    expect(noteKeyFor('client', ' client-7 ')).toBe('client-7')
+    expect(noteKeyFor('trip', undefined)).toBe('')
   })
 })
 

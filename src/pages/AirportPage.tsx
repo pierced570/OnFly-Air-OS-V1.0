@@ -13,6 +13,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
 import { AirportLoadingPanel } from '@/components/ground/AirportLoadingPanel'
+import { TeamNotesPanel } from '@/components/notes/TeamNotes'
 import { buildAirportPage } from '@/domain/airportPage'
 import { statusTier } from '@/domain/operatorDirectory'
 import { operatorContact } from '@/domain/operatorFinder'
@@ -150,6 +151,9 @@ export default function AirportPage() {
           page.ready.map((r) => <ReadyRow key={r.id} ready={r} now={now} onRemove />)
         )}
       </section>
+
+      {/* ---- What the desk has written down about this airport ---- */}
+      <TeamNotesPanel kind="airport" subjectKey={finderFrom} about={code} />
 
       {/* Forklifts and loading help at this airport. Hidden while it has nothing to show. */}
       <div data-slot="airport-loading">

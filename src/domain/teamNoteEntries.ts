@@ -33,6 +33,12 @@ export function aircraftNoteKey(tail: unknown): string {
   return normalizeSubjectKey('aircraft', tail)
 }
 
+/** The key a note is filed under, whatever kind of thing it is about. */
+export function noteKeyFor(kind: NoteSubjectKind, raw: unknown): string {
+  if (kind === 'airport') return airportNoteKey(raw)
+  return normalizeSubjectKey(kind, raw)
+}
+
 export const tipNoteId = (tipId: string) => `tip:${tipId}`
 export const tipConfirmNoteId = (tipId: string) => `tipok:${tipId}`
 export const readyNoteId = (readyId: string) => `ready:${readyId}`

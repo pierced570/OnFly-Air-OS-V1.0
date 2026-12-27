@@ -27,6 +27,7 @@ import { ProofOfDeliveryCard } from '@/components/ProofOfDeliveryCard'
 import { TripThreadPanel } from '@/components/TripThreadPanel'
 import { PortalTripChat } from '@/components/PortalTripChat'
 import { SubmittedQuotesHistory } from '@/components/SubmittedQuotesHistory'
+import { TeamNotesPanel } from '@/components/notes/TeamNotes'
 import { listSubmittedQuotes } from '@/domain/offerRecipients'
 import {
   acknowledgeCheckpoint,
@@ -440,6 +441,11 @@ export default function TripPage() {
           </div>
         </section>
       )}
+
+      {/* Notes between dispatchers. Staff only — never shown to the client or the operator. */}
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <TeamNotesPanel kind="trip" subjectKey={trip.id} about="this trip" title="Team notes · staff only" frame="plain" />
+      </section>
 
       <PortalTripChat tripId={trip.id} variant="desk" />
 

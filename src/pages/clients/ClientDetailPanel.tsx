@@ -47,6 +47,7 @@ import {
   suggestPortalDomainFromWebsite,
 } from '@/domain/portalDomains'
 import { DeskPortalSharePanel } from '@/components/DeskPortalSharePanel'
+import { TeamNotesPanel, TeamNotesPinned } from '@/components/notes/TeamNotes'
 
 const input =
   'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold'
@@ -168,6 +169,8 @@ export function ClientDetailPanel({
         ))}
       </nav>
 
+      <TeamNotesPinned kind="client" subjectKey={client.id} />
+
       {tab === 'info' && (
         <InfoTab client={client} profile={profile} patchProfile={patchProfile} />
       )}
@@ -187,6 +190,17 @@ export function ClientDetailPanel({
           patchProfile={patchProfile}
         />
       )}
+
+      {/* Dated notes from the desk, under every tab. Staff only — never shown in the client portal. */}
+      <section className="rounded-lg border border-border bg-surface p-4">
+        <TeamNotesPanel
+          kind="client"
+          subjectKey={client.id}
+          about={client.name}
+          title="Team notes · staff only"
+          frame="plain"
+        />
+      </section>
     </div>
   )
 }
