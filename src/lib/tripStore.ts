@@ -20,6 +20,16 @@ import {
 import type { TripState } from '@/domain/stateMachine'
 import { transition } from '@/domain/stateMachine'
 import {
+  LoadingPlanRequiredError,
+  loadingGate,
+  normalizeLoadingPlan,
+  releaseBlockedByLoading,
+  type LoadingEnd,
+  type LoadingGate,
+  type LoadingPlan,
+  type TripLoadingPlans,
+} from '@/domain/loadingPlan'
+import {
   isAssignableAircraftTail,
   normalizeAircraftTail,
 } from '@/domain/aircraftTail'
@@ -612,6 +622,11 @@ export type TripStoreRow = {
   passengers?: TripPassenger[]
   /** Client portal cargo dims + total weight. */
   portal_cargo?: TripPortalCargoDetails | null
+  /**
+   * How a heavy piece gets loaded at each end (staff only — never sent to the
+   * client). A piece over 150 lb needs both before the job is released.
+   */
+  loading_plans?: TripLoadingPlans
   /**
    * Client ↔ OnFly chat on the tracking portal (not the ops SMS thread).
    */
@@ -2230,6 +2245,44 @@ export function setTripPortalCargo(
   })
 }
 
+/** The loading-plan gate for one trip — heaviest piece and which ends still need a plan. */
+export function tripLoadingGate(
+  t: Pick<TripStoreRow, 'quick' | 'payload_summary' | 'portal_cargo' | 'loading_plans'>,
+): LoadingGate {
+  return loadingGate({
+    notes: [t.quick?.notes ?? '', t.payload_summary ?? ''].filter(Boolean).join('\n'),
+    portalCargo: t.portal_cargo ?? null,
+    plans: t.loading_plans ?? null,
+  })
+}
+
+/**
+ * Save (or clear) the loading plan for one end of a job. Staff only. The event
+ * records that a plan was set and how — never the fee or the phone.
+ */
+export function setTripLoadingPlan(
+  tripId: string,
+  end: LoadingEnd,
+  plan: Omit<LoadingPlan, 'setBy' | 'setAt'> | null,
+  actor: string,
+): TripStoreRow {
+  const at = new Date().toISOString()
+  const next = plan ? normalizeLoadingPlan({ ...plan, setBy: actor, setAt: at }) : null
+  if (plan && !next) throw new Error('Pick how it gets loaded and who is doing it')
+  return mutateTrip(tripId, (t) => {
+    const plans: TripLoadingPlans = { ...(t.loading_plans ?? {}) }
+    if (next) plans[end] = next
+    else delete plans[end]
+    t.loading_plans = plans
+    t.events.push({
+      at,
+      actor,
+      kind: next ? 'loading_plan_set' : 'loading_plan_cleared',
+      payload: next ? { end, method: next.method } : { end },
+    })
+  })
+}
+
 export function safeTransitionTrip(
   id: string,
   to: TripState,
@@ -2241,15 +2294,32 @@ export function safeTransitionTrip(
   const fromState = prev.state
   // Validate before mutating so illegal edges never touch local state.
   transition(fromState, to, actor, payload)
+  // A heavy piece needs a loading plan at both ends before the job goes out.
+  const loadGate = tripLoadingGate(prev)
+  const loadCheck = releaseBlockedByLoading(fromState, to, actor, payload, loadGate)
+  if (loadCheck === 'blocked') throw new LoadingPlanRequiredError(loadGate)
   const result = mutateTrip(id, (t) => {
     const tr = transition(t.state, to, actor, payload)
     t.state = tr.to
+    const at = new Date().toISOString()
     t.events.push({
-      at: new Date().toISOString(),
+      at,
       actor,
       kind: tr.event.kind,
       payload: tr.event.payload,
     })
+    if (loadCheck === 'flag') {
+      // Reported from the field with no plan on file — let it move, flag it.
+      t.events.push({
+        at,
+        actor,
+        kind: 'loading_plan_missing',
+        payload: {
+          heaviest_lb: loadGate.heaviest.lb,
+          missing: loadGate.missing,
+        },
+      })
+    }
   })
   void import('@/lib/db/persistTrip').then((m) =>
     m
