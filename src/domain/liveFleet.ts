@@ -404,8 +404,9 @@ export function liveHintText(
 }
 
 /**
- * Short status for a map row: "In the air, 3 min ago", "On the ground at
- * Dallas Love, landed about 1 h ago".
+ * Short status for a map row: "In the air at 9,200 ft, 3 min ago", "On the
+ * ground at Dallas Love, landed about 1 h ago", "Probably landed at Dallas
+ * Love about 15 min ago" (nobody saw that landing).
  */
 export function liveStatusText(
   a: Pick<LiveAircraft, 'phase' | 'seenAt' | 'landedAt' | 'landingInferred'> & {
@@ -424,7 +425,9 @@ export function liveStatusText(
   }
   const at = a.nearestAirport ? ` at ${a.nearestAirport.name}` : ''
   if (a.landedAt) {
-    return `${a.landingInferred ? 'Probably landed' : 'On the ground'}${at}, landed ${agoAbout(a.landedAt, nowMs)}`
+    return a.landingInferred
+      ? `Probably landed${at} ${agoAbout(a.landedAt, nowMs)}`
+      : `On the ground${at}, landed ${agoAbout(a.landedAt, nowMs)}`
   }
   return `${a.landingInferred ? 'Probably landed' : 'On the ground'}${at}, ${agoShort(a.seenAt, nowMs)}`
 }

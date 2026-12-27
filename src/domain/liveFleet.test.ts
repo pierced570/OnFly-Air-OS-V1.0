@@ -370,7 +370,16 @@ describe('small wording helpers', () => {
     ).toBe('On the ground at Dallas Love, landed about 1 h ago')
     expect(
       liveStatusText({ phase: 'on_ground', seenAt: iso(14), landedAt: iso(14), landingInferred: true }, NOW),
-    ).toBe('Probably landed, landed about 15 min ago')
+    ).toBe('Probably landed about 15 min ago')
+    expect(
+      liveStatusText(
+        { phase: 'on_ground', seenAt: iso(14), landedAt: iso(14), landingInferred: true, nearestAirport: field },
+        NOW,
+      ),
+    ).toBe('Probably landed at Dallas Love about 15 min ago')
+    expect(
+      liveStatusText({ phase: 'on_ground', seenAt: iso(20), landedAt: null, landingInferred: true, nearestAirport: field }, NOW),
+    ).toBe('Probably landed at Dallas Love, 20 min ago')
   })
 
   it('the footer: time in Zulu, requests left, and a pause when the feed pushes back', () => {

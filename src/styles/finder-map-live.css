@@ -9,7 +9,8 @@
 .opf-livebtn.is-on .n{color:var(--opf-gold-text);opacity:1}
 @media (max-width:899px){.opf-livebtn{flex:1 1 auto;justify-content:center}}
 
-/* "In the air, 3 min ago" under a row in the nearby list. */
+/* "3 seen here" beside the count, and "In the air, 3 min ago" under a row. */
+.opf-seen{font:500 12.5px/1.4 var(--ofa-font);color:var(--opf-gold-text)}
 .opf-near-row .live{grid-column:2;font:500 11.5px/1.35 var(--ofa-font);color:var(--opf-gold-text);overflow-wrap:anywhere}
 
 /* Credit line, "as of" time and (staff) requests left, under the map. */

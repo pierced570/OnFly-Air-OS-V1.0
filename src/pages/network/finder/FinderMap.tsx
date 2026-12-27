@@ -35,7 +35,7 @@ import { CLASS_COLOR, CLASS_FAMILY } from '@/pages/network/finder/finderUi'
 
 const RADIUS_MI = 50
 const MAX_ROWS = 250
-type NearSort = 'distance' | 'class' | 'operator'
+type NearSort = 'distance' | 'seen' | 'class' | 'operator'
 type Focus = { lat: number; lon: number; pinned: boolean }
 
 const GOLD = '#E3B341'
@@ -161,10 +161,13 @@ export default function FinderMap({
         d.operatorName.toLowerCase().includes(q) ||
         d.cls.toLowerCase().includes(q),
     )
+    // Aircraft really seen here ahead of those only based here.
+    if (sort === 'seen') rows.sort((a, b) => Number(Boolean(b.live)) - Number(Boolean(a.live)) || a.miles - b.miles)
     if (sort === 'class') rows.sort((a, b) => classOrder(a.cls) - classOrder(b.cls) || a.miles - b.miles)
     if (sort === 'operator') rows.sort((a, b) => a.operatorName.localeCompare(b.operatorName) || a.miles - b.miles)
     return rows
   }, [visible, focus, query, sort])
+  const nearSeen = useMemo(() => near.reduce((n, d) => n + (d.live ? 1 : 0), 0), [near])
 
   const focusLabel = useMemo(() => {
     if (!focus) return ''
@@ -446,6 +449,8 @@ export default function FinderMap({
 
   // ---- the line under the map ----------------------------------------------
   const hasLive = liveOn && live.aircraft.length > 0
+  /** Something on this map is drawn where it was seen (so the feed is owed its credit). */
+  const drawn = hasLive && liveCount > 0
   const usageText = staff ? requestsLeftText(live.usage) : ''
   const pausedText = staff ? feedPausedText(live.usage, nowMs) : ''
 
@@ -508,6 +513,7 @@ export default function FinderMap({
                 <div style={{ marginTop: 6, font: '600 20px/1.1 var(--ofa-font)' }}>
                   {near.length} aircraft
                   <span className="opf-sub"> · {new Set(near.map((d) => d.operatorKey)).size} operators</span>
+                  {nearSeen > 0 && <span className="opf-seen"> · {nearSeen} seen here</span>}
                 </div>
                 <div className="opf-sub" style={{ marginTop: 4 }}>
                   {focus.pinned ? (
@@ -533,6 +539,7 @@ export default function FinderMap({
                 />
                 <select className="opf-select" value={sort} onChange={(e) => setSort(e.target.value as NearSort)} aria-label="Sort the nearby list">
                   <option value="distance">Nearest</option>
+                  {liveOn && liveCount > 0 && <option value="seen">Seen here first</option>}
                   <option value="class">By class</option>
                   <option value="operator">By operator</option>
                 </select>
@@ -566,14 +573,14 @@ export default function FinderMap({
         </aside>
       </div>
       <p className="opf-livefoot" aria-live="polite">
-        {live.sample && hasLive && <span className="opf-samplebadge">{SAMPLE_LABEL}</span>}
+        {live.sample && liveOn && (hasLive || usageText) && <span className="opf-samplebadge">{SAMPLE_LABEL}</span>}
         {!liveOn && <span>Live positions are off — every dot is at its operator's home base.</span>}
         {liveOn && !hasLive && live.loading && <span>Looking for live positions…</span>}
         {liveOn && !hasLive && !live.loading && !live.error && (
           <span>No live positions to show — every dot is at its operator's home base.</span>
         )}
         {liveOn && live.error && <span className="warn">{live.error}</span>}
-        {hasLive && (
+        {drawn && (
           <>
             <span>{live.attribution ?? FEED_ATTRIBUTION}</span>
             {live.asOf && (
@@ -581,16 +588,20 @@ export default function FinderMap({
                 as of <span className="mono">{zuluClock(live.asOf)}</span>
               </span>
             )}
-            <span>
-              {liveCount} of these aircraft seen in the last 24 h
-            </span>
+            <span>{liveCount} aircraft drawn where last seen (past 24 h)</span>
           </>
+        )}
+        {hasLive && !drawn && (
+          <span>
+            None of the aircraft shown were seen in the last 24 hours
+            {scope === 'used' ? ' — "All aircraft" shows the rest' : ''}.
+          </span>
         )}
         {liveOn && usageText && <span className="mono">{usageText}</span>}
         {liveOn && pausedText && <span className="warn">{pausedText}</span>}
       </p>
       <p className="opf-sub">
-        {hasLive ? (
+        {drawn ? (
           <>
             Each dot is one aircraft.
             <span className="opf-livekey" aria-hidden="true" />
