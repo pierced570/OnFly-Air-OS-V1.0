@@ -136,23 +136,63 @@ export async function persistClient(client: ClientProfile): Promise<void> {
     db().from('client_contacts').delete().eq('client_id', dbId),
   )
   if (client.contacts.length) {
-    await safeQuery('client_contacts.insert', () =>
-      db()
-        .from('client_contacts')
-        .insert(
-          client.contacts.map((c) => ({
-            client_id: dbId,
-            name: c.name,
-            role: c.role,
-            email: c.email || null,
-            cell: c.cell || null,
-            kind: c.kind === 'dl' ? 'dl' : 'person',
-            title: c.title?.trim() || null,
-            eta_icaos: c.eta_icaos ?? [],
-            notify_prefs: c.notify_prefs,
-          })),
-        ),
-    )
+    // The staff note has its own column (database update 0056). Where the
+    // database does not have it yet, an insert that names it is refused
+    // whole. The contacts were just deleted, so they go in again without
+    // the note rather than not at all. With no note to save the column is
+    // not named, and the insert is the one it always was.
+    const noted =
+      client.contacts.some((c) => c.notes?.trim()) &&
+      (await insertOk('client_contacts.insert_with_notes', () =>
+        db()
+          .from('client_contacts')
+          .insert(clientContactRows(dbId, client.contacts, true)),
+      ))
+    if (!noted) {
+      await safeQuery('client_contacts.insert', () =>
+        db()
+          .from('client_contacts')
+          .insert(clientContactRows(dbId, client.contacts)),
+      )
+    }
+  }
+}
+
+/** A client's contacts as rows to insert; with `notes`, each row carries the staff note. */
+export function clientContactRows(
+  dbId: string,
+  contacts: ClientProfile['contacts'],
+  notes = false,
+): Array<Record<string, unknown>> {
+  return contacts.map((c) => ({
+    client_id: dbId,
+    name: c.name,
+    role: c.role,
+    email: c.email || null,
+    cell: c.cell || null,
+    kind: c.kind === 'dl' ? 'dl' : 'person',
+    title: c.title?.trim() || null,
+    eta_icaos: c.eta_icaos ?? [],
+    notify_prefs: c.notify_prefs,
+    ...(notes ? { notes: c.notes?.trim() || null } : {}),
+  }))
+}
+
+/** Like safeQuery for a write with no answer: true when the database took it. */
+async function insertOk(
+  label: string,
+  fn: () => PromiseLike<{ error: { message: string } | null }>,
+): Promise<boolean> {
+  try {
+    const { error } = await fn()
+    if (error) {
+      console.warn(`[db] ${label}:`, error.message)
+      return false
+    }
+    return true
+  } catch (e) {
+    console.warn(`[db] ${label}:`, e)
+    return false
   }
 }
 

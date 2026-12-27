@@ -56,8 +56,11 @@ export async function hydrateOperatingData(): Promise<{
     hydrateRadarTracks(),
   ])
 
+  // Every column a contact has, whatever the database is up to: the staff
+  // note (database update 0056) loads where it exists and is simply absent
+  // where it does not.
   const clientSelect =
-    'id,name,billing_terms,qb_customer_id,notes,invoice_email,last_po,po_prefix,legacy_key,profile,client_contacts(id,name,role,email,cell,notify_prefs,kind,title,eta_icaos),client_rules(*)'
+    'id,name,billing_terms,qb_customer_id,notes,invoice_email,last_po,po_prefix,legacy_key,profile,client_contacts(*),client_rules(*)'
   // Prod can lag 0035 (kind / title / eta_icaos). A 400 on those columns
   // used to drop the whole directory, so Approved lost every recipient.
   const clientSelectLegacy =
@@ -100,6 +103,7 @@ export async function hydrateOperatingData(): Promise<{
             kind: kindRaw === 'dl' ? ('dl' as const) : ('person' as const),
             title: c.title ? String(c.title) : undefined,
             eta_icaos: eta_icaos?.length ? eta_icaos : undefined,
+            ...(c.notes ? { notes: String(c.notes) } : {}),
             notify_prefs: {
               request_alert: Boolean(p.request_alert),
               invoice: Boolean(p.invoice),

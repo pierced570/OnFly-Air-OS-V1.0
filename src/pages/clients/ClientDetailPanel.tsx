@@ -3,7 +3,13 @@
  * Diagrams live under each base. Contacts mix people + DLs (incl. base DLs).
  */
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { AirportSelect } from '@/components/AirportSelect'
 import {
   syncBaseEmailFields,
@@ -531,6 +537,18 @@ function ContactsTab({
                       })
                     }
                   />
+                  <textarea
+                    className="w-full rounded-md border border-border bg-ink px-3 py-2.5 text-sm text-cream outline-none focus:border-gold"
+                    rows={2}
+                    value={c.notes ?? ''}
+                    placeholder="Note (staff pages only)"
+                    aria-label={`Note about ${c.name || 'this contact'}`}
+                    onChange={(e) =>
+                      updateClientContact(client.id, c.id, {
+                        notes: e.target.value,
+                      })
+                    }
+                  />
                   <div className="flex flex-wrap gap-3 text-[11px] text-cream">
                     <label className="flex min-h-11 items-center gap-2">
                       <input
@@ -587,7 +605,8 @@ function ContactsTab({
             {mixed.map((c) => {
               const synthetic = c.id.startsWith('base:')
               return (
-                <tr key={c.id} className="border-b border-border/60">
+                <Fragment key={c.id}>
+                <tr className={synthetic ? 'border-b border-border/60' : ''}>
                   <td className="px-3 py-2">
                     <span
                       className={[
@@ -622,6 +641,7 @@ function ContactsTab({
                       <input
                         className="w-full min-w-[10rem] rounded border border-transparent bg-transparent px-1 py-0.5 font-mono text-xs outline-none focus:border-gold"
                         value={c.email}
+                        placeholder="No email"
                         onChange={(e) =>
                           updateClientContact(client.id, c.id, {
                             email: e.target.value,
@@ -708,6 +728,25 @@ function ContactsTab({
                     )}
                   </td>
                 </tr>
+                {!synthetic && (
+                  <tr className="border-b border-border/60">
+                    <td />
+                    <td colSpan={6} className="px-3 pb-2">
+                      <input
+                        className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs text-muted outline-none placeholder:text-muted/60 focus:border-gold focus:text-cream"
+                        value={c.notes ?? ''}
+                        placeholder="Note (staff pages only)"
+                        aria-label={`Note about ${c.name || 'this contact'}`}
+                        onChange={(e) =>
+                          updateClientContact(client.id, c.id, {
+                            notes: e.target.value,
+                          })
+                        }
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               )
             })}
           </tbody>
@@ -882,6 +921,20 @@ function BasesTab({
                       .map((s) => s.trim())
                       .filter(Boolean),
                   })
+                  setBases(next)
+                }}
+              />
+            </label>
+            <label className={`${label} min-w-0`}>
+              Note
+              <textarea
+                className={`${input} min-w-0 max-w-full tracking-normal`}
+                rows={2}
+                value={base.notes ?? ''}
+                placeholder="Shown on staff pages only. Who to ask for, where to park."
+                onChange={(e) => {
+                  const next = [...bases]
+                  next[i] = { ...base, notes: e.target.value || undefined }
                   setBases(next)
                 }}
               />

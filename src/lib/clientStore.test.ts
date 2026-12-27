@@ -112,3 +112,53 @@ describe('updateClientContact flags', () => {
     ).toBe(true)
   })
 })
+
+describe('contact notes and contacts with no email', () => {
+  beforeEach(() => {
+    __resetClientsForTests()
+  })
+
+  it('keeps a staff note on a contact, with spaces while typing, and clears it when emptied', () => {
+    const c = addClient({ name: 'Acme Air' })
+    const pat = addClientContact(c.id, 'Pat Sample', 'pat@acme.test')!
+    updateClientContact(c.id, pat.id, { notes: 'Calls back ' })
+    expect(getClient(c.id)!.contacts[0]!.notes).toBe('Calls back ')
+    updateClientContact(c.id, pat.id, { notes: 'Calls back after noon' })
+    expect(
+      listMixedDirectoryContacts(c.id).find((x) => x.id === pat.id)?.notes,
+    ).toBe('Calls back after noon')
+    // Another change to the contact leaves the note alone.
+    updateClientContact(c.id, pat.id, { cell: '555-0101' })
+    expect(getClient(c.id)!.contacts[0]!.notes).toBe('Calls back after noon')
+    updateClientContact(c.id, pat.id, { notes: '' })
+    expect(getClient(c.id)!.contacts[0]!.notes).toBeUndefined()
+  })
+
+  it('lists a phone-only contact so it can be seen and edited', () => {
+    const c = addClient({ name: 'Acme Air' })
+    addClientContact(c.id, 'Pat Sample', 'pat@acme.test')
+    const night = addClientContact(c.id, 'Night Desk', '', 'requester', '555-0102')!
+    const mixed = listMixedDirectoryContacts(c.id)
+    expect(mixed.map((x) => x.name)).toEqual(['Night Desk', 'Pat Sample'])
+    expect(mixed.find((x) => x.id === night.id)).toMatchObject({ email: '', cell: '555-0102', kind: 'person' })
+    // Editing it by id works like any other contact.
+    updateClientContact(c.id, night.id, { notes: 'Nights only' })
+    expect(listMixedDirectoryContacts(c.id).find((x) => x.id === night.id)?.notes).toBe('Nights only')
+  })
+
+  it('never folds two phone-only contacts into one', () => {
+    const c = addClient({ name: 'Acme Air' })
+    const a = addClientContact(c.id, 'Night Desk', '', 'requester', '555-0102')!
+    const b = addClientContact(c.id, 'Hangar Line', '', 'requester', '555-0103')!
+    expect(a.id).not.toBe(b.id)
+    expect(getClient(c.id)!.contacts.map((x) => [x.name, x.cell])).toEqual([
+      ['Night Desk', '555-0102'],
+      ['Hangar Line', '555-0103'],
+    ])
+    expect(listMixedDirectoryContacts(c.id)).toHaveLength(2)
+    // The same email is still one contact.
+    addClientContact(c.id, 'Pat Sample', 'pat@acme.test')
+    addClientContact(c.id, 'Pat S.', 'PAT@acme.test')
+    expect(getClient(c.id)!.contacts).toHaveLength(3)
+  })
+})

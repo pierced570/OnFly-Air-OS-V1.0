@@ -36,6 +36,7 @@ function draftToContacts(draft: ClientImportDraft): ClientContact[] {
     kind: c.kind,
     title: c.title,
     eta_icaos: c.eta_icaos,
+    ...(c.notes ? { notes: c.notes } : {}),
     notify_prefs: { ...c.notify_prefs },
   }))
 }

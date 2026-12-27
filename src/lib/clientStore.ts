@@ -55,6 +55,8 @@ export type ClientContact = {
    * on the ETA sheet (in addition to global tracker flag).
    */
   eta_icaos?: string[]
+  /** Staff note about this contact. Staff pages only: never shown in the client portal. */
+  notes?: string
   notify_prefs: ContactNotifyPrefs
 }
 
@@ -778,9 +780,13 @@ export function addClientContact(
       ...(extra?.notify_prefs ?? {}),
     }),
   }
-  const existing = row.contacts.find(
-    (c) => c.email.toLowerCase() === contact.email.toLowerCase(),
-  )
+  // A contact with no email is nobody's duplicate: two phone-only people
+  // on one client must not be folded into one.
+  const existing = contact.email
+    ? row.contacts.find(
+        (c) => c.email.toLowerCase() === contact.email.toLowerCase(),
+      )
+    : undefined
   if (existing) {
     existing.name = contact.name || existing.name
     existing.role = role
@@ -823,7 +829,14 @@ export function updateClientContact(
   patch: Partial<
     Pick<
       ClientContact,
-      'name' | 'email' | 'cell' | 'role' | 'kind' | 'title' | 'eta_icaos'
+      | 'name'
+      | 'email'
+      | 'cell'
+      | 'role'
+      | 'kind'
+      | 'title'
+      | 'eta_icaos'
+      | 'notes'
     > & {
       notify_prefs: Partial<ContactNotifyPrefs>
     }
@@ -840,6 +853,10 @@ export function updateClientContact(
   if (patch.title != null) {
     // Keep spaces while typing; empty clears the title.
     c.title = patch.title.length ? patch.title : undefined
+  }
+  if (patch.notes != null) {
+    // Same as the title: spaces stay while typing, empty clears the note.
+    c.notes = patch.notes.length ? patch.notes : undefined
   }
   if (patch.eta_icaos != null) {
     c.eta_icaos = patch.eta_icaos
@@ -997,8 +1014,10 @@ export function listMixedDirectoryContacts(clientId: string): ClientContact[] {
   if (!cl) return []
   const byEmail = new Map<string, ClientContact>()
   for (const c of cl.contacts) {
-    if (!c.email) continue
-    byEmail.set(c.email.toLowerCase(), { ...c, kind: c.kind ?? 'person' })
+    // A contact with no email (a phone-only person) is listed under its own
+    // id, so it shows and can be edited like any other.
+    const key = c.email ? c.email.toLowerCase() : `id:${c.id}`
+    byEmail.set(key, { ...c, kind: c.kind ?? 'person' })
   }
   for (const base of cl.profile.bases ?? []) {
     const icao = (base.icao ?? '').trim().toUpperCase()
