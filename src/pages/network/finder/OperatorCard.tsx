@@ -23,8 +23,10 @@ import {
   type AircraftClass,
   type FinderOperator,
   type OperatorStatus,
+  type OwnerFields,
   type YesNoUnknown,
 } from '@/domain/operatorDirectory'
+import { STATUS_LOCKED_LINE, statusStampLine } from '@/domain/operatorMarks'
 import {
   CALL_RESULTS,
   CALL_RESULT_LABEL,
@@ -47,6 +49,12 @@ import {
   updateOperatorCall,
   updateOperatorOwner,
 } from '@/lib/operatorFinderStore'
+import {
+  getOperatorMark,
+  mayChangeOperatorStatus,
+  operatorMarksStatus,
+  pendingOperatorStatus,
+} from '@/lib/operatorMarksStore'
 import { ActivityMeter, AirportLink, TipRow, TrackingNote } from '@/pages/network/finder/FinderIntel'
 import {
   CLASS_COLOR,
@@ -108,8 +116,11 @@ function PhoneIcon() {
 
 const YNU: YesNoUnknown[] = ['Yes', 'No', 'Unknown']
 
-function OperatorDetail({ op }: { op: FinderOperator }) {
-  const [form, setForm] = useState(() => ({
+function OperatorDetail({ op, now }: { op: FinderOperator; now: string }) {
+  // What the card shows now. A field the person has not touched keeps following
+  // it, so a change another dispatcher makes meanwhile is never sent back as
+  // this person's own.
+  const shown = {
     status: op.status as OperatorStatus,
     weCallThem: op.weCallThem,
     carriesMechanics: op.carriesMechanics,
@@ -118,12 +129,17 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
     phoneConfirmed: op.phoneConfirmed,
     workType: op.workType,
     notes: op.notes,
-  }))
+  }
+  const [draft, setDraft] = useState<Partial<typeof shown>>({})
+  const form = { ...shown, ...draft }
   const [saved, setSaved] = useState(false)
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => {
-    setForm((f) => ({ ...f, [k]: v }))
+    setDraft((d) => ({ ...d, [k]: v }))
     setSaved(false)
   }
+  const mayStatus = mayChangeOperatorStatus()
+  const stamp = statusStampLine(getOperatorMark(op.key), pendingOperatorStatus(op.key), now)
+  const shareLine = operatorMarksStatus().line
   const dirty =
     form.status !== op.status ||
     form.weCallThem.trim() !== op.weCallThem ||
@@ -135,16 +151,13 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
     form.notes.trim() !== op.notes
 
   function save() {
-    updateOperatorOwner(op.key, {
-      status: form.status,
-      weCallThem: form.weCallThem.trim(),
-      carriesMechanics: form.carriesMechanics,
-      cargoDoor: form.cargoDoor,
-      phone: form.phone.trim(),
-      phoneConfirmed: form.phoneConfirmed,
-      workType: form.workType,
-      notes: form.notes.trim(),
-    })
+    // Only what this person touched.
+    const patch: OwnerFields = { ...draft }
+    if (patch.weCallThem !== undefined) patch.weCallThem = patch.weCallThem.trim()
+    if (patch.phone !== undefined) patch.phone = patch.phone.trim()
+    if (patch.notes !== undefined) patch.notes = patch.notes.trim()
+    updateOperatorOwner(op.key, patch)
+    setDraft({})
     setSaved(true)
   }
 
@@ -313,10 +326,22 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
 
       <section>
         <h4>What OnFly knows · kept when the FAA list is refreshed</h4>
+        {shareLine && (
+          <p className="opf-sub" role="note" data-testid="finder-marks-line" style={{ marginBottom: 8 }}>
+            {shareLine}
+          </p>
+        )}
         <div className="opf-form">
           <label className="opf-field">
             <span>Status</span>
-            <select className="opf-input" value={form.status} onChange={(e) => set('status', e.target.value as OperatorStatus)}>
+            <select
+              className="opf-input"
+              value={form.status}
+              disabled={!mayStatus}
+              style={mayStatus ? undefined : { opacity: 0.55, cursor: 'not-allowed' }}
+              aria-describedby={`opf-status-about-${op.key}`}
+              onChange={(e) => set('status', e.target.value as OperatorStatus)}
+            >
               {OPERATOR_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -328,6 +353,13 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
             <span>We call them</span>
             <input className="opf-input" value={form.weCallThem} onChange={(e) => set('weCallThem', e.target.value)} placeholder={op.name} />
           </label>
+          {(stamp || !mayStatus) && (
+            <p className="opf-sub full" id={`opf-status-about-${op.key}`} data-testid="finder-status-about">
+              {stamp}
+              {stamp && !mayStatus ? ' ' : ''}
+              {!mayStatus ? STATUS_LOCKED_LINE : ''}
+            </p>
+          )}
           <label className="opf-field">
             <span>Carries mechanics</span>
             <select className="opf-input" value={form.carriesMechanics} onChange={(e) => set('carriesMechanics', e.target.value as YesNoUnknown)}>
@@ -718,11 +750,15 @@ export function OperatorCard({
               Add a note
             </button>
           )}
-          {logged.result === 'wont_do' && op.status !== 'Declined' && (
-            <button type="button" className="opf-link" onClick={() => updateOperatorOwner(op.key, { status: 'Declined' })}>
-              Mark declined — take them off the list
-            </button>
-          )}
+          {logged.result === 'wont_do' &&
+            op.status !== 'Declined' &&
+            (mayChangeOperatorStatus() ? (
+              <button type="button" className="opf-link" onClick={() => updateOperatorOwner(op.key, { status: 'Declined' })}>
+                Mark declined — take them off the list
+              </button>
+            ) : (
+              <span className="opf-sub">Only an admin can mark them declined.</span>
+            ))}
           <button type="button" className="opf-link" onClick={() => setLogged(null)}>
             Log another
           </button>
@@ -793,7 +829,7 @@ export function OperatorCard({
 
       {(tracked || tips.length > 0 || warnings.length > 0) && !open && <TrackingNote />}
 
-      {open && <OperatorDetail key={`${op.key}:${op.status}:${op.workType}`} op={op} />}
+      {open && <OperatorDetail key={op.key} op={op} now={now} />}
     </article>
   )
 }

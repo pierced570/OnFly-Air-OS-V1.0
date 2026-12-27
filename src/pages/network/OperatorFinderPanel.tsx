@@ -51,6 +51,7 @@ import {
   operatorFinderVersion,
   subscribeOperatorFinder,
 } from '@/lib/operatorFinderStore'
+import { operatorMarksStatus } from '@/lib/operatorMarksStore'
 import {
   finderIntelVersion,
   getLiveHints,
@@ -121,6 +122,7 @@ export function OperatorFinderPanel() {
   const intelVersion = useSyncExternalStore(subscribeFinderIntel, finderIntelVersion, finderIntelVersion)
   const index = getFinderIndex()
   const now = useNowIso()
+  const marksLine = operatorMarksStatus().line
 
   const from = (params.get('from') ?? '').toUpperCase()
   const to = (params.get('to') ?? '').toUpperCase()
@@ -745,6 +747,11 @@ export function OperatorFinderPanel() {
         </Suspense>
       )}
 
+      {marksLine && (
+        <p className="opf-sub" role="note" data-testid="finder-share-line">
+          Operator statuses, phones and notes. {marksLine}
+        </p>
+      )}
       <p className="opf-sub">
         A name here is a lead until its insurance and certificate are approved. Prices are OnFly's own history and are never shown to another operator. Nothing on this screen calls, texts or emails anyone.
       </p>

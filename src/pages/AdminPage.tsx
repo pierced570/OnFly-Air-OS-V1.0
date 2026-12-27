@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AirportSelect } from '@/components/AirportSelect'
 import { BrokerAuthoritySetting } from '@/components/ground/BrokerAuthoritySetting'
+import { FinderStatusRuleSetting } from '@/components/network/FinderStatusRuleSetting'
 import {
   WizardShell,
   wizardInput,
@@ -160,6 +161,7 @@ export default function AdminPage() {
 
       <EtaDefaultsPanel />
       <BrokerAuthoritySetting />
+      <FinderStatusRuleSetting />
 
       <div className="flex flex-wrap gap-2">
         {(
