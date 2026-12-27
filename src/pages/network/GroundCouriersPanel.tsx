@@ -6,6 +6,7 @@
  * FBOs on that field with a forklift.
  */
 
+import { useSearchParams } from 'react-router-dom'
 import {
   useMemo,
   useState,
@@ -195,8 +196,10 @@ function CallLink(props: { phone: string; small?: boolean }) {
 }
 
 function NearAirport(props: { vendorCount: number }) {
-  const [code, setCode] = useState('')
-  const [weight, setWeight] = useState('')
+  // A link from the operator finder arrives as ?tab=couriers&at=KCAK&lb=150.
+  const [params] = useSearchParams()
+  const [code, setCode] = useState(() => (params.get('at') ?? '').toUpperCase())
+  const [weight, setWeight] = useState(() => params.get('lb') ?? '')
   const [l, setL] = useState('')
   const [w, setW] = useState('')
   const [h, setH] = useState('')

@@ -7,7 +7,7 @@
  */
 
 import { Suspense, lazy, useMemo, useState, useSyncExternalStore } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
 import { AirportSelect } from '@/components/AirportSelect'
 import { lookupAirport } from '@/domain/airports'
@@ -293,9 +293,17 @@ export function OperatorFinderPanel() {
               {legNm != null ? ` · ${Math.round(legNm)} NM` : ''} · {people === 0 ? 'cargo only' : `${people} ${people === 1 ? 'person' : 'people'}`}
               {weightLb ? ` + ${weightLb} lb` : ''}
             </span>
-            <button type="button" className="opf-link opf-tripedit" onClick={() => setEditingTrip((v) => !v)}>
-              {editingTrip ? 'Done' : 'Edit trip'}
-            </button>
+            <span className="opf-row" style={{ gap: 14 }}>
+              <Link
+                className="opf-link"
+                to={`/network?tab=couriers&at=${pickup.code}${weightLb ? `&lb=${weightLb}` : ''}`}
+              >
+                Ground at {pickup.code.replace(/^K/, '')}
+              </Link>
+              <button type="button" className="opf-link opf-tripedit" onClick={() => setEditingTrip((v) => !v)}>
+                {editingTrip ? 'Done' : 'Edit trip'}
+              </button>
+            </span>
           </div>
         )}
       </section>

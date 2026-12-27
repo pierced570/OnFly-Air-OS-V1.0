@@ -27,8 +27,8 @@ export const NETWORK_HUB_TABS = [
   },
   {
     id: 'couriers',
-    label: 'Ground couriers',
-    blurb: 'Hotshot / trucking directory',
+    label: 'Ground',
+    blurb: 'Vans, trucks, forklifts near an airport',
   },
   {
     id: 'invite',
