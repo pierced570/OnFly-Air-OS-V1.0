@@ -143,6 +143,26 @@ describe('finderIntelStore', () => {
     expect(again.intel.getTips()).toHaveLength(1127)
   })
 
+  it('holds live sightings handed in from outside and never fetches any', async () => {
+    const { intel } = await reload()
+    expect(intel.getLiveHints()).toBeUndefined()
+    const v = intel.finderIntelVersion()
+    intel.setLiveHints(null)
+    expect(intel.finderIntelVersion()).toBe(v)
+    intel.setLiveHints(
+      new Map([
+        ['XGNA', { tail: 'N577W', nm: 12, phase: 'on_ground' as const, seenAt: '2026-12-27T07:40:00Z', landedAt: null, landingInferred: false, text: 'N577W on the ground 12 NM away' }],
+      ]),
+    )
+    expect(intel.finderIntelVersion()).toBe(v + 1)
+    expect(intel.getLiveHints()?.get('XGNA')?.tail).toBe('N577W')
+    intel.setLiveHints(null)
+    expect(intel.getLiveHints()).toBeUndefined()
+    // Not kept across a reload: a sighting is only as good as the moment it was made.
+    const again = await reload()
+    expect(again.intel.getLiveHints()).toBeUndefined()
+  })
+
   it('a change to OnFly’s own name for an operator shows on its tips', async () => {
     const { intel, finder } = await reload()
     expect(intel.getTips().find((t) => t.operatorKey === 'XGNA')!.operatorName).toBe('GTA')

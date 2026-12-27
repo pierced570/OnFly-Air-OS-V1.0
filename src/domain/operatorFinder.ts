@@ -755,7 +755,7 @@ export function rankCallList(
         code: t.place?.code ?? t.tip.airport,
         label: t.place?.label ?? t.tip.airport,
         nm: t.nm,
-        detail: t.tip.confidence === 'Tracked' ? 'tracked tip' : 'tip',
+        detail: t.tip.confidence === 'Tracked' ? 'tracking often sees a plane here' : 'a tip puts a plane here',
       })
     }
     if (live) {
@@ -770,7 +770,12 @@ export function rankCallList(
       continue
     }
     from.sort((a, b) => a.nm - b.nm || FROM_ORDER[a.kind] - FROM_ORDER[b.kind])
-    const closest = from[0]!
+    let closest = from[0]!
+    // A tip, a ready line or a sighting at a place their planes also sit: say both.
+    if (closest.code && (closest.kind === 'tip' || closest.kind === 'ready')) {
+      const sits = from.find((f) => f !== closest && f.code === closest.code && (f.kind === 'sleeps' || f.kind === 'sits'))
+      if (sits) closest = { ...closest, detail: `${closest.detail} · ${sits.detail}` }
+    }
     const nm = closest.nm
     if (nm > opts.maxNm && !onPickupList) {
       left.tooFar++

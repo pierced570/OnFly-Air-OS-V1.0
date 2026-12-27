@@ -43,6 +43,8 @@ describe('done when — the trips from the brief, on the new files', () => {
     const gta = find(r, 'XGNA')!
     expect(Math.round(gta.nm)).toBe(0)
     expect(gta.from).toMatchObject({ kind: 'tip', code: 'IAD', label: 'Dulles, VA (IAD)' })
+    // The tip and the tracking agree on Dulles, so the card says both.
+    expect(gta.from.detail).toMatch(/^a tip puts a plane here · \d+ planes? sleeps? here$/)
     const bonanza = gta.tips.find((t) => t.tip.aircraft === 'Bonanza')!
     expect(bonanza.tip.text).toMatch(/^GTA often has a Bonanza at Dulles\./)
     expect(bonanza.tip.confidence).toBe('Told and confirmed')

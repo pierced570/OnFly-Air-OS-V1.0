@@ -1,6 +1,11 @@
 /**
- * One operator on the call list or in lookup results: who they are, how far,
- * what to dial, what OnFly paid last, and one tap to log how the call went.
+ * One operator on the call list or in lookup results: who they are, how far
+ * their planes really sit, what to dial, what OnFly paid last, and one tap to
+ * log how the call went.
+ *
+ * Everything that comes from flight tracking — activity, where planes sleep,
+ * repeated routes, tracked tips — shows where a plane has been, never that it
+ * is available; the card says so.
  *
  * Internal only. Nothing here contacts an operator — the phone button opens the
  * dispatcher's own dialer.
@@ -26,6 +31,10 @@ import {
   type CallResult,
   type RankedOperator,
 } from '@/domain/operatorFinder'
+import { CONTRACT_RUN } from '@/domain/operatorIntelPack'
+import { formatHourEt } from '@/domain/operatorRoutes'
+import type { TipView } from '@/domain/operatorTips'
+import { getRoutesByOperator } from '@/lib/finderIntelStore'
 import {
   getCallListInfo,
   getCallSummaries,
@@ -36,6 +45,7 @@ import {
   updateOperatorCall,
   updateOperatorOwner,
 } from '@/lib/operatorFinderStore'
+import { ActivityMeter, AirportLink, TipRow, TrackingNote } from '@/pages/network/finder/FinderIntel'
 import {
   CLASS_COLOR,
   CLASS_FAMILY,
@@ -124,10 +134,74 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
     cls,
     tails: op.aircraft.filter((a) => a.cls === cls),
   })).filter((g) => g.tails.length)
+  const spots = [...op.spots].sort(
+    (a, b) => Number(b.tracked) - Number(a.tracked) || b.sleeps.length - a.sleeps.length || b.sits.length - a.sits.length || (b.planeDays ?? 0) - (a.planeDays ?? 0),
+  )
+  const routes = (getRoutesByOperator().get(op.key) ?? []).slice(0, 6)
 
   return (
     <div className="opf-detail">
       <div style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
+        <section>
+          <h4>Where their planes sit · last 30 days</h4>
+          {spots.length === 0 ? (
+            <p className="opf-sub">Not seen by flight tracking in the 30 days. Not seen does not mean parked.</p>
+          ) : (
+            <div className="opf-spots">
+              {spots.slice(0, 8).map((s) => (
+                <div className="row" key={s.spot.code}>
+                  <AirportLink code={s.spot.code} />
+                  <span>
+                    {s.spot.name}
+                    {s.spot.state ? `, ${s.spot.state}` : ''}
+                    <span className="opf-mute">
+                      {s.tracked ? ` · most of their tracked time${op.trackedShare != null ? ` (${op.trackedShare}%)` : ''}` : ''}
+                      {s.sleeps.length ? ` · ${s.sleeps.length} sleep${s.sleeps.length === 1 ? 's' : ''} here` : ''}
+                      {s.sits.length ? ` · ${s.sits.length} also sit${s.sits.length === 1 ? 's' : ''}` : ''}
+                      {s.planeDays != null ? ` · ${s.planeDays} plane-days` : ''}
+                    </span>
+                    {s.sleeps.length > 0 && (
+                      <span className="opf-tail" style={{ display: 'block', fontSize: 11.5 }}>
+                        {s.sleeps.slice(0, 6).map((a) => a.tail).join(' ')}
+                        {s.sleeps.length > 6 ? ` +${s.sleeps.length - 6}` : ''}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ))}
+              {spots.length > 8 && <p className="opf-sub">+{spots.length - 8} more places</p>}
+              {op.baseDisagrees && op.listedBase && (
+                <p className="opf-sub">
+                  Listed base: {op.listedBase}
+                  {op.listedBasis ? ` (${op.listedBasis.toLowerCase()})` : ''}. Tracking puts most of their flying somewhere else.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {routes.length > 0 && (
+          <section>
+            <h4>Routes they repeat</h4>
+            <div className="opf-spots">
+              {routes.map((r) => (
+                <div className="row" key={`${r.a}-${r.b}`}>
+                  <span className="opf-mono" style={{ whiteSpace: 'nowrap' }}>
+                    <AirportLink code={r.a} />–<AirportLink code={r.b} />
+                  </span>
+                  <span>
+                    {r.daysFlown} of 30 days
+                    <span className="opf-mute">
+                      {r.startHourEt >= 0 ? ` · usually from ${formatHourEt(r.startHourEt)}` : ''} · {r.flights} flights
+                      {r.pattern === CONTRACT_RUN ? ' · contract run' : ''}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section>
           <h4>Aircraft on their certificate · {op.aircraft.length}</h4>
           {byClass.length === 0 ? (
@@ -142,9 +216,10 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
                   </div>
                   <div className="rows">
                     {g.tails.slice(0, 40).map((a, i) => (
-                      <span key={a.tail} title={a.check || undefined}>
+                      <span key={a.tail} title={a.check || `${a.activity}${a.hours30d != null ? ` · ${a.hours30d} h in 30 days` : ''}${a.lastSeen ? ` · last seen ${a.lastSeen}${a.lastAirport ? ` at ${a.lastAirport}` : ''}` : ''}`}>
                         <span className={a.active ? 'opf-tail' : 'opf-tail is-off'}>{a.tail}</span>{' '}
                         {a.model}
+                        {a.sleepsAt ? <span className="opf-mono opf-mute"> @{a.sleepsAt}</span> : null}
                         {!a.active ? ' (off the latest list)' : ''}
                         {a.check ? ' *' : ''}
                         {i < Math.min(g.tails.length, 40) - 1 ? ' · ' : ''}
@@ -281,8 +356,12 @@ function OperatorDetail({ op }: { op: FinderOperator }) {
             {op.certificate ? `FAA certificate ${op.certificate} · Part ${op.part}` : 'Not on an FAA list we hold'}
             {op.faaOffice ? ` · FAA office ${op.faaOffice}` : ''}
             {op.flights30d != null ? ` · ${op.flights30d} flights seen in 30 days` : ''}
+            {op.contact ? ` · ask for ${op.contact}` : ''}
             {!op.active ? ' · dropped from the latest FAA list' : ''}
           </p>
+          <div className="full">
+            <TrackingNote />
+          </div>
         </div>
       </section>
     </div>
@@ -296,6 +375,8 @@ export function OperatorCard({
   trip,
   defaultOpen = false,
   matched,
+  tips: tipsProp,
+  now: nowProp,
 }: {
   operator: FinderOperator
   ranked?: RankedOperator | null
@@ -304,8 +385,16 @@ export function OperatorCard({
   defaultOpen?: boolean
   /** Lookup only: why this operator matched. */
   matched?: string
+  /** Tips to show when the card is not on a ranked list. */
+  tips?: readonly TipView[]
+  /** ISO now, so every card on a list agrees. */
+  now?: string
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  const [allTips, setAllTips] = useState(false)
+  const [allWarnings, setAllWarnings] = useState(false)
+  const [mountedAt] = useState(() => new Date().toISOString())
+  const now = nowProp ?? mountedAt
   const [quoting, setQuoting] = useState(false)
   const [price, setPrice] = useState('')
   const [note, setNote] = useState('')
@@ -348,15 +437,39 @@ export function OperatorCard({
     log('quoted', { price: price.trim() && Number.isFinite(n) && n > 0 ? n : null, note })
   }
 
+  const tips = ranked?.tips ?? tipsProp ?? []
+  const shownTips = allTips ? tips : tips.slice(0, 2)
+  const warnings = ranked?.warnings ?? []
+  const shownWarnings = allWarnings ? warnings : warnings.slice(0, 2)
+  const from = ranked?.from ?? null
+  const tracked = !!op.trackedCode || op.spots.length > 0
+  // Reasons after the live line (it gets its own row with a marker).
+  const reasons = ranked?.reasons.filter((r) => !ranked.live || r !== ranked.live.text) ?? []
+
   const fitLine = ranked?.fitClass
     ? `${ranked.fitClass}${ranked.fitCount ? ` — ${fleetSummary(op, ranked.fitClass)}` : ''}`
     : classSummary(op) || 'No aircraft on file'
 
   return (
     <article
-      className={['opf-glass opf-card', rank != null && rank <= 3 ? 'is-top' : '', cold ? 'is-cold' : ''].join(' ')}
+      className={['opf-glass opf-card', rank != null && rank <= 3 ? 'is-top' : '', cold ? 'is-cold' : '', ranked?.ready.length ? 'is-ready' : ''].join(' ')}
       data-operator={op.key}
     >
+      {ranked?.ready.map((r) => (
+        <div className="opf-readybar" key={r.ready.id} role="note">
+          <span className="dot" aria-hidden="true" />
+          <span>
+            <b>{r.line}</b>
+            <span className="rest">
+              {' '}
+              · {r.ready.aircraft || 'aircraft not said'}
+              {r.ready.tail ? ` ${r.ready.tail}` : ''} at <AirportLink code={r.ready.airport} />
+              {r.ready.maxWeightLb != null ? ` · ${r.ready.maxWeightLb.toLocaleString('en-US')} lb max` : ''}
+              {r.ready.door ? ` · door ${r.ready.door}` : ''} · {Math.round(r.nm)} NM
+            </span>
+          </span>
+        </div>
+      ))}
       <div className="opf-head">
         {rank != null && <div className="opf-rank">{rank}</div>}
         <div className="opf-title">
@@ -374,6 +487,16 @@ export function OperatorCard({
         </div>
       </div>
 
+      {ranked?.live && (
+        <div className="opf-liveline" role="note">
+          <span className="opf-livetag">
+            <i aria-hidden="true" />
+            live
+          </span>
+          <span>{ranked.live.text}</span>
+        </div>
+      )}
+
       <div className="opf-facts">
         <div className="wide">
           <span className="k">Aircraft</span>
@@ -383,11 +506,42 @@ export function OperatorCard({
           </span>
         </div>
         <div>
-          <span className="k">{ranked ? 'From pickup' : 'Base'}</span>
+          <span className="k">{ranked ? 'From pickup' : op.trackedCode ? 'Tracked base' : 'Base'}</span>
           <span className="v">
-            {ranked ? <b className="opf-mono">{Math.round(ranked.nm)} NM</b> : null}
-            {ranked ? ' · ' : ''}
-            {op.base || 'Base not on file'}
+            {ranked && from ? (
+              <>
+                <b className="opf-mono">{Math.round(ranked.nm)} NM</b>
+                {from.kind === 'live' ? (
+                  ' · seen live'
+                ) : (
+                  <>
+                    {' · '}
+                    {from.code ? <AirportLink code={from.code} /> : null}
+                    {from.code ? ' ' : ''}
+                    {from.label.replace(/\s*\([A-Z0-9-]+\)$/, '') || 'base'}
+                  </>
+                )}
+                <span className="opf-where">
+                  {from.kind === 'live' ? '' : from.detail}
+                  {from.kind !== 'base' && from.kind !== 'tracked' && op.base && op.trackedCode !== from.code ? (
+                    <>
+                      {from.kind === 'live' ? '' : ' · '}
+                      {op.trackedCode ? 'tracked base ' : 'base '}
+                      {op.trackedCode ? <AirportLink code={op.trackedCode} /> : op.base}
+                      {ranked.baseNm != null ? ` ${Math.round(ranked.baseNm)} NM` : ''}
+                    </>
+                  ) : null}
+                </span>
+              </>
+            ) : (
+              <>
+                {op.trackedCode ? <AirportLink code={op.trackedCode} /> : null}
+                {op.trackedCode ? ' ' : ''}
+                {op.base.replace(/\s*\([A-Z0-9-]+\)$/, '') || 'Base not on file'}
+                {op.trackedShare != null ? <span className="opf-mute"> · {op.trackedShare}% of tracked time</span> : null}
+              </>
+            )}
+            {op.baseDisagrees && op.listedBase ? <span className="opf-where">Listed base: {op.listedBase}</span> : null}
           </span>
         </div>
         <div>
@@ -395,6 +549,17 @@ export function OperatorCard({
           <span className="v" style={op.carriesMechanics === 'No' ? { color: '#E07A6B' } : op.carriesMechanics === 'Yes' ? { color: 'var(--opf-green-text)' } : undefined}>
             {op.carriesMechanics}
             {op.cargoDoor !== 'Unknown' ? ` · cargo door ${op.cargoDoor.toLowerCase()}` : ''}
+          </span>
+        </div>
+        <div className="wide">
+          <span className="k">Last 30 days</span>
+          <span className="v">
+            <ActivityMeter
+              level={op.activity}
+              hours={op.hours30d}
+              seen={op.tailsSeen30d}
+              of={op.aircraft.filter((a) => a.active).length || undefined}
+            />
           </span>
         </div>
       </div>
@@ -418,6 +583,43 @@ export function OperatorCard({
           {callList?.phone24 && callList.phone24 !== contact.phone ? ` · 24 hr ${callList.phone24}` : ''}
         </div>
       </div>
+
+      {tips.length > 0 && (
+        <div className="opf-tips" aria-label={`Tips about ${op.displayName}`}>
+          {shownTips.map((t) => (
+            <TipRow key={t.tip.id} view={t} now={now} />
+          ))}
+          {tips.length > shownTips.length && (
+            <button type="button" className="opf-link opf-more" onClick={() => setAllTips(true)}>
+              {tips.length - shownTips.length} more tip{tips.length - shownTips.length === 1 ? '' : 's'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {warnings.length > 0 && (
+        <div className="opf-warns" role="note" aria-label="Repeat routes">
+          {shownWarnings.map((w) => (
+            <div className={`opf-warn ${w.busyAtReadyTime ? 'is-busy' : ''}`} key={`${w.route.a}-${w.route.b}`}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3.5 21.5 20h-19L12 3.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                <path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+              <span>
+                <span className="opf-mono">
+                  <AirportLink code={w.route.a} />–<AirportLink code={w.route.b} />
+                </span>{' '}
+                {w.text.replace(/^Runs \S+ /, '')}
+              </span>
+            </div>
+          ))}
+          {warnings.length > shownWarnings.length && (
+            <button type="button" className="opf-link opf-more" onClick={() => setAllWarnings(true)}>
+              {warnings.length - shownWarnings.length} more contract run{warnings.length - shownWarnings.length === 1 ? '' : 's'}
+            </button>
+          )}
+        </div>
+      )}
 
       {(paid || calls?.lastQuote) && (
         <div className="opf-money">
@@ -555,13 +757,15 @@ export function OperatorCard({
 
       <div className="opf-foot">
         <span className="opf-sub">
-          {ranked?.reasons.length ? ranked.reasons.join(' · ') : classSummary(op)}
+          {reasons.length ? reasons.join(' · ') : classSummary(op)}
           {calls ? ` · ${calls.total} call${calls.total === 1 ? '' : 's'} logged` : ''}
         </span>
         <button type="button" className="opf-link" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {open ? 'Hide details' : 'Details'}
         </button>
       </div>
+
+      {(tracked || tips.length > 0 || warnings.length > 0) && !open && <TrackingNote />}
 
       {open && <OperatorDetail key={`${op.key}:${op.status}:${op.workType}`} op={op} />}
     </article>

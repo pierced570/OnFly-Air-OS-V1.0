@@ -6,10 +6,12 @@
 import {
   AIRCRAFT_CLASSES,
   CLASS_SHORT,
+  type ActivityLevel,
   type AircraftClass,
   type FinderOperator,
   type OperatorStatus,
 } from '@/domain/operatorDirectory'
+import type { TipConfidence } from '@/domain/operatorIntelPack'
 
 export type ClassFamily = 'piston' | 'turboprop' | 'jet' | 'other'
 
@@ -111,4 +113,34 @@ export function classSummary(op: FinderOperator): string {
 /** State code off a base like "Akron, OH" or "Zanesville, OH (KZZV)". */
 export function baseState(base: string): string {
   return base.match(/,\s*([A-Z]{2})\b/)?.[1] ?? ''
+}
+
+/** How many of the three activity bars are lit. */
+export const ACTIVITY_BARS: Record<ActivityLevel, number> = {
+  'Not seen': 0,
+  Light: 1,
+  Steady: 2,
+  'Flying a lot': 3,
+}
+
+/** Chip tone for where a tip came from: a person twice, a person once, tracking. */
+export const TIP_TONE: Record<TipConfidence, 'green' | 'gold' | 'plain'> = {
+  'Told and confirmed': 'green',
+  'Told once': 'gold',
+  Tracked: 'plain',
+}
+
+/** Link to the airport page for a code as shown on screen ("IAD", "KIAD", "OH22"). */
+export function airportHref(code: string): string {
+  return `/airports/${encodeURIComponent(code.trim().toUpperCase())}`
+}
+
+/** "KIAD" → "IAD"; anything else is left as it is. */
+export function shortCode(code: string): string {
+  return code.replace(/^K(?=[A-Z0-9]{3}$)/, '')
+}
+
+/** "260 h", "3.5 h". */
+export function formatHours(h: number): string {
+  return `${h >= 10 ? Math.round(h) : Math.round(h * 10) / 10} h`
 }

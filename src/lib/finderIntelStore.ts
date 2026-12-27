@@ -1,5 +1,6 @@
 /**
- * Finder intel store — tips, repeated routes and the ready-now list.
+ * Finder intel store — tips, repeated routes, the ready-now list, and live
+ * sightings handed in by whoever fetches them.
  *
  * The tips and routes packs ship in the bundle beside the operator directory.
  * What a dispatcher adds — a tip, a "still true", a ready-now aircraft — is
@@ -15,6 +16,7 @@ import tipsJson from '@/fixtures/operator_tips.json'
 import { lookupAirport, searchAirports, type AirportInfo } from '@/domain/airports'
 import { makePlaceLookup, type CatalogLookup, type Place, type PlaceLookup } from '@/domain/finderPlaces'
 import type { FinderIndex } from '@/domain/operatorDirectory'
+import type { RankLiveHint } from '@/domain/operatorFinder'
 import type { RoutePack, TipPack } from '@/domain/operatorIntelPack'
 import { decodeRoutes, groupRoutesByOperator, type OperatorRoute } from '@/domain/operatorRoutes'
 import {
@@ -223,6 +225,27 @@ export function removeReady(id: string): void {
 }
 
 // ---------------------------------------------------------------------------
+// Live sightings
+// ---------------------------------------------------------------------------
+
+let liveHints: ReadonlyMap<string, RankLiveHint> | null = null
+
+/**
+ * Where an operator's aircraft was last seen near the pickup, by operator key.
+ * This store never fetches anything: whoever holds live positions hands the
+ * hints in here and the call list picks them up. Pass null to clear.
+ */
+export function setLiveHints(hints: ReadonlyMap<string, RankLiveHint> | null): void {
+  if (!hints?.size && !liveHints?.size) return
+  liveHints = hints?.size ? hints : null
+  emit()
+}
+
+export function getLiveHints(): ReadonlyMap<string, RankLiveHint> | undefined {
+  return liveHints ?? undefined
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -231,6 +254,7 @@ export function __resetFinderIntelForTests(opts?: { tips?: TipPack; routes?: Rou
   routePack = opts?.routes ?? (routesJson as unknown as RoutePack)
   book = { added: [], confirmed: {} }
   ready = []
+  liveHints = null
   tipsCache = null
   routesCache = null
   placesCache = null
