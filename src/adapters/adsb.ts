@@ -1,15 +1,50 @@
 /**
- * ADS-B / flight-track adapter — mock or live via edge `adsb-positions`.
- * Prefer FlightAware AeroAPI (FLIGHTAWARE_AEROAPI_KEY). RapidAPI ADSBX is legacy fallback.
+ * Aircraft-tracking adapter — mock or live via edge `adsb-positions`.
+ *
+ * Live, the server answers from the free open-data feed (adsb.lol, ODbL) unless
+ * a paid provider is named outright in its secrets. Feed positions arrive with
+ * `source: 'adsblol'` and a `feed` facts block; wherever one is shown, show
+ * `FEED_ATTRIBUTION` next to it.
+ *
+ * The mock invents nothing: no position by default. With the sample switch on
+ * (`localStorage['onfly.adsb.sample'] = '1'`) `fleet()` returns one recorded
+ * feed reply, flagged `sample: true` so screens can label it "Sample data".
  * Secrets stay on the edge — never VITE_*.
  */
 
 import { adapterMode } from '@/adapters/types'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+import sampleFeed from '@/fixtures/adsb_feed_sample.json'
+import {
+  FEED_ATTRIBUTION,
+  FEED_SOURCE,
+  feedDistanceNm,
+  type FeedFacts,
+  type FeedResponseRaw,
+  type FleetTuple,
+} from '@/domain/adsbFeed'
+import { sampleFeedUsage, sampleFleetTuples } from '@/domain/adsbFeedSample'
+import type { FeedUsage } from '@/domain/adsbFeedService'
 import {
   mockTailFlightSnapshots,
   type TailFlightSnapshot,
 } from '@/domain/tailFlightActivity'
+
+export type { FeedUsage } from '@/domain/adsbFeedService'
+
+/** Browser switch that turns the mock's sample fleet on (`'1'`). */
+export const ADSB_SAMPLE_FLAG = 'onfly.adsb.sample'
+
+export function isAdsbSampleOn(): boolean {
+  try {
+    return (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(ADSB_SAMPLE_FLAG) === '1'
+    )
+  } catch {
+    return false
+  }
+}
 
 export type AdsbPosition = {
   tail: string
@@ -32,6 +67,39 @@ export type AdsbPosition = {
   phase?: 'airborne' | 'on_ground' | 'no_data'
   /** Recent / upcoming hops for this tail (FlightAware activity). */
   flights?: TailFlightSnapshot[]
+  /**
+   * Who supplied the position. `'adsblol'` = the free open-data feed: the
+   * takeoff/landing flags above arrive false and are worked out in the app
+   * from `feed` (see `resolveFeedPosition`), and `FEED_ATTRIBUTION` must be
+   * shown with the position.
+   */
+  source?: string
+  /** Free feed only: what was seen of the last takeoff and landing, and how closely. */
+  feed?: FeedFacts
+}
+
+/** What to ask the fleet picture for. */
+export type AdsbFleetRequest = {
+  /** Narrow to aircraft last seen around this point. */
+  center?: { lat: number; lon: number } | null
+  radiusNm?: number | null
+  /** Take one fresh look around `center` (the server limits how often). */
+  refresh?: boolean
+}
+
+/** Last-seen positions of the aircraft in the operator directory. */
+export type AdsbFleetResult = {
+  fleet: FleetTuple[]
+  /** When the server put the picture together. */
+  asOf: string | null
+  usage: FeedUsage | null
+  provider: string | null
+  /** Credit line to show with the positions (ODbL). */
+  attribution: string | null
+  /** True when these rows are the bundled sample, not a live feed. */
+  sample: boolean
+  /** Plain reason when there is no picture to show. */
+  error: string | null
 }
 
 export type AdsbAlertResult = {
@@ -56,12 +124,31 @@ export interface AdsbAdapter {
   seedLastKnown(tails: string[]): Promise<AdsbPosition[]>
   /** Register or remove movement alerts for a tail. */
   setMovementAlert(tail: string, enabled: boolean): Promise<AdsbAlertResult>
+  /**
+   * Where the directory's aircraft were last seen (free feed only). Tracking
+   * says where an aircraft has been — never that it is available.
+   */
+  fleet(opts?: AdsbFleetRequest): Promise<AdsbFleetResult>
+  /** Requests used against the daily allowance; null when there is no feed. */
+  usage(): Promise<FeedUsage | null>
+}
+
+function emptyFleet(error: string | null = null): AdsbFleetResult {
+  return {
+    fleet: [],
+    asOf: null,
+    usage: null,
+    provider: null,
+    attribution: null,
+    sample: false,
+    error,
+  }
 }
 
 /**
- * Stub until the live provider is wired.
- * Seed returns no_data — callers may fill from base airport.
- * Alert toggles succeed locally with a mock alert id.
+ * No live source. Positions and seeds return no_data — callers may fill from
+ * the base airport. Alert toggles succeed locally with a mock alert id.
+ * The fleet picture is empty unless the sample switch is on.
  */
 export class MockAdsbAdapter implements AdsbAdapter {
   async positions(
@@ -96,6 +183,30 @@ export class MockAdsbAdapter implements AdsbAdapter {
       enabled,
       alertId: enabled ? `mock-${tail.toUpperCase()}` : null,
     }
+  }
+
+  async fleet(opts?: AdsbFleetRequest): Promise<AdsbFleetResult> {
+    if (!isAdsbSampleOn()) return emptyFleet()
+    const nowMs = Date.now()
+    let fleet = sampleFleetTuples(sampleFeed as FeedResponseRaw, nowMs)
+    const c = opts?.center
+    if (c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
+      const radius = Math.max(10, Math.min(2500, opts?.radiusNm ?? 250))
+      fleet = fleet.filter((t) => feedDistanceNm(c.lat, c.lon, t[1], t[2]) <= radius)
+    }
+    return {
+      fleet,
+      asOf: new Date(nowMs).toISOString(),
+      usage: sampleFeedUsage(nowMs),
+      provider: FEED_SOURCE,
+      attribution: FEED_ATTRIBUTION,
+      sample: true,
+      error: null,
+    }
+  }
+
+  async usage(): Promise<FeedUsage | null> {
+    return isAdsbSampleOn() ? sampleFeedUsage(Date.now()) : null
   }
 }
 
@@ -158,6 +269,100 @@ export class EdgeAdsbAdapter implements AdsbAdapter {
       error: body?.error,
     }
   }
+
+  async fleet(opts?: AdsbFleetRequest): Promise<AdsbFleetResult> {
+    if (!supabase || !isSupabaseConfigured) {
+      return emptyFleet('Live positions need the database connection.')
+    }
+    const c = opts?.center
+    const center =
+      c && Number.isFinite(c.lat) && Number.isFinite(c.lon)
+        ? { lat: c.lat, lon: c.lon }
+        : null
+    const { data, error } = await supabase.functions.invoke('adsb-positions', {
+      body: {
+        action: 'fleet',
+        center,
+        radiusNm: opts?.radiusNm ?? null,
+        refresh: opts?.refresh === true,
+      },
+    })
+    if (error) {
+      console.warn('[Adsb] fleet edge error', error.message)
+      return emptyFleet('Live positions could not be loaded.')
+    }
+    const res = data as FleetReply | null
+    if (res?.provider) lastProvider = res.provider
+    if (res?.error) {
+      console.warn('[Adsb] fleet', res.error)
+      return emptyFleet('Live positions could not be loaded.')
+    }
+    if (res?.unsupported) {
+      return {
+        ...emptyFleet('The tracking provider in use has no fleet picture.'),
+        provider: res.provider ?? null,
+      }
+    }
+    return {
+      fleet: (res?.fleet ?? []).filter(isFleetTuple),
+      asOf: typeof res?.asOf === 'string' ? res.asOf : null,
+      usage: isFeedUsage(res?.usage) ? res.usage : null,
+      provider: res?.provider ?? null,
+      attribution:
+        res?.attribution ??
+        (res?.provider === FEED_SOURCE ? FEED_ATTRIBUTION : null),
+      sample: false,
+      error: null,
+    }
+  }
+
+  async usage(): Promise<FeedUsage | null> {
+    if (!supabase || !isSupabaseConfigured) return null
+    const { data, error } = await supabase.functions.invoke('adsb-positions', {
+      body: { action: 'usage' },
+    })
+    if (error) {
+      console.warn('[Adsb] usage edge error', error.message)
+      return null
+    }
+    return isFeedUsage(data) ? data : null
+  }
+}
+
+type FleetReply = {
+  fleet?: unknown[]
+  asOf?: string
+  usage?: unknown
+  provider?: string
+  attribution?: string
+  unsupported?: boolean
+  error?: string
+}
+
+/** A fleet row must at least carry a tail, a position and a time to be drawn. */
+function isFleetTuple(row: unknown): row is FleetTuple {
+  if (!Array.isArray(row) || row.length < 8) return false
+  return (
+    typeof row[0] === 'string' &&
+    row[0].length > 0 &&
+    Number.isFinite(row[1]) &&
+    Number.isFinite(row[2]) &&
+    Number.isFinite(row[7])
+  )
+}
+
+function isFeedUsage(v: unknown): v is FeedUsage {
+  if (!v || typeof v !== 'object') return false
+  const u = v as Partial<FeedUsage>
+  return Number.isFinite(u.used24h) && Number.isFinite(u.budget)
+}
+
+/** Provider named in the server's last reply (`adsblol`, `flightaware`, `adsbx`). */
+let lastProvider: string | null = null
+
+/** Which tracking source the server last answered from; null before any reply. */
+export function lastAdsbProvider(): string | null {
+  return lastProvider
 }
 
 async function invokePositions(body: {
@@ -183,10 +388,12 @@ async function invokePositions(body: {
     error?: string
     provider?: string
   } | null
+  if (res?.provider) lastProvider = res.provider
   if (res?.error) {
     console.warn('[Adsb]', res.error)
     return tails.map((tail) => noData(tail))
   }
+  // Feed replies carry `source` and `feed`; they are passed through untouched.
   const byTail = new Map(
     (res?.positions ?? []).map((p) => [p.tail.toUpperCase(), p]),
   )

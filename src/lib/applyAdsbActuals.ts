@@ -1,6 +1,8 @@
 /**
- * Commit high-confidence ADS-B actual_off / actual_on into trip.eta_chain.
+ * Commit high-confidence tracked takeoff / landing times into trip.eta_chain.
  * Idempotent — skips stamps already set. Logs trip_events with undo path.
+ * Free-feed positions are matched to the trip's airports first
+ * (`resolveFeedPosition`), so only this trip's own takeoff and landing land here.
  */
 
 import type { AdsbPosition } from '@/adapters/adsb'
@@ -9,6 +11,7 @@ import {
   destDwellComplete,
   proposeAdsbActuals,
 } from '@/domain/adsbActuals'
+import { feedPositioningPending } from '@/domain/adsbFeedActuals'
 import { applyActual } from '@/domain/etaChain'
 import { applyChainToLegs } from '@/domain/tripLegs'
 import {
@@ -58,6 +61,7 @@ export function applyAdsbActualsToTrip(
     airFromIcao: from,
     airToIcao: to,
     nowIso: opts?.nowIso,
+    positioningPending: feedPositioningPending(trip.eta_chain),
   })
   const updates = adsbUpdatesForChain(trip.eta_chain, proposal)
   const nowIso = opts?.nowIso ?? new Date().toISOString()

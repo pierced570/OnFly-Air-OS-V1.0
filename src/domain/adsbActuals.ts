@@ -1,10 +1,17 @@
 /**
- * Map FlightAware / ADS-B takeoff & landing stamps onto the trip ETA chain.
+ * Map tracked takeoff & landing stamps onto the trip ETA chain.
  * Pure TS — no React / Supabase. Only high-confidence *actual* off/on times
  * become chain actuals (estimates stay display-only).
+ *
+ * Two kinds of position arrive here. A flight-plan provider names the flight's
+ * origin and destination itself. The free feed does not: its facts (where and
+ * when the last takeoff and landing happened, and how closely they were
+ * watched) are first matched to this trip's airports by `resolveFeedPosition`,
+ * so a positioning flight is never taken for the live leg.
  */
 
 import type { AdsbPosition } from '@/adapters/adsb'
+import { resolveFeedPosition } from '@/domain/adsbFeedActuals'
 import type { ActualUpdate, ChainLeg } from '@/domain/etaChain'
 
 /** On-ground at dest this long → portal Delivered + trip_transition. */
@@ -69,13 +76,21 @@ function minutesBetween(a: string | null, b: string | null): number | null {
 
 /**
  * Derive client-facing ADS-B actuals for an air leg origin→dest.
- * Requires takeoffIsActual / landingIsActual === true (FlightAware actual_off/on).
+ * Requires takeoffIsActual / landingIsActual === true: a provider's own
+ * actual_off/on, or a free-feed takeoff/landing seen at one of this trip's
+ * airports and watched closely enough to trust the time.
  */
 export function proposeAdsbActuals(opts: {
   adsb: AdsbPosition | null | undefined
   airFromIcao?: string | null
   airToIcao?: string | null
   nowIso?: string
+  /**
+   * Free feed only: the trip still shows the aircraft on its way to the pickup
+   * (see `feedPositioningPending`), so a landing at the destination whose
+   * takeoff nobody saw is not assumed to be the live leg.
+   */
+  positioningPending?: boolean
 }): AdsbActualProposal {
   const empty: AdsbActualProposal = {
     originArrivalAt: null,
@@ -87,7 +102,14 @@ export function proposeAdsbActuals(opts: {
     groundTimeDestMin: null,
     fromActuals: false,
   }
-  const adsb = opts.adsb
+  // Free-feed positions carry facts, not a route: work the route out first.
+  const fromFeed = Boolean(opts.adsb?.feed)
+  const adsb = resolveFeedPosition(opts.adsb, {
+    airFromIcao: opts.airFromIcao,
+    airToIcao: opts.airToIcao,
+    nowIso: opts.nowIso,
+    positioningPending: opts.positioningPending,
+  })
   if (!adsb) return empty
   // Allow actual_off/on even when position is blocked / no_data (LADD).
   if (
@@ -126,7 +148,10 @@ export function proposeAdsbActuals(opts: {
     originArrivalAt =
       useOn ??
       (adsb.landingIsActual === true ? adsb.lastLandingAt : null) ??
-      adsb.seenAt ??
+      // A provider's flight record ends at the pickup, so "seen there now" is a
+      // fair arrival time. The free feed may only have noticed the aircraft
+      // parked there long after it landed: no time is logged without one.
+      (fromFeed ? null : adsb.seenAt) ??
       null
   }
 

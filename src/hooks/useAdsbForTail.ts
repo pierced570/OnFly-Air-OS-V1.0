@@ -1,6 +1,8 @@
 /**
- * Poll FlightAware / ADS-B for one dispatched (live) trip tail.
- * Do not call for booked / list cards / fleet-wide — AeroAPI spend is per request.
+ * Poll aircraft tracking for one dispatched (live) trip tail.
+ * Do not call for booked / list cards / fleet-wide: every request counts
+ * against the feed's daily allowance (or is billed, on a paid provider). The
+ * fleet-wide picture comes from `useLiveFleet` instead, which shares one fetch.
  * Portal track fetches a live lock immediately on access, then polls.
  */
 
@@ -11,7 +13,8 @@ import {
   adsbFixIsFresh,
 } from '@/domain/adsbFreshness'
 
-const REFRESH_MS = 30_000
+/** The server asks the feed at most once a minute per tail; asking faster only repeats the same answer. */
+const REFRESH_MS = 60_000
 
 function normalizeTail(tail: string | null | undefined): string | null {
   const t = (tail ?? '').trim().toUpperCase()
@@ -52,7 +55,7 @@ function mergeActuals(base: AdsbPosition, other: AdsbPosition): AdsbPosition {
   }
 }
 
-/** Trip states that justify live AeroAPI spend. */
+/** Trip states that justify spending tracking requests. */
 export function adsbPollEnabledForState(
   state: string | null | undefined,
 ): boolean {
@@ -65,7 +68,7 @@ export type UseAdsbForTailOpts = {
    * Portal track should pass trip.state === 'in_progress' only.
    */
   enabled?: boolean
-  /** Mock activity chain uses these ICAOs; live AeroAPI ignores them. */
+  /** Mock activity chain uses these ICAOs; live tracking ignores them. */
   originIcao?: string | null
   destIcao?: string | null
 }

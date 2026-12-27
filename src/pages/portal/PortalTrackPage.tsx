@@ -284,7 +284,15 @@ function PortalClientTrackShell({
 
   useEffect(() => {
     if (!trip.id || !adsb) return
-    if (adsb.takeoffIsActual !== true && adsb.landingIsActual !== true) return
+    // A flight-plan provider flags its own actual times. The free feed never
+    // does: its facts are matched to this trip's airports inside the apply step.
+    if (
+      adsb.takeoffIsActual !== true &&
+      adsb.landingIsActual !== true &&
+      !adsb.feed
+    ) {
+      return
+    }
     void import('@/lib/applyAdsbActuals').then((m) => {
       m.applyAdsbActualsToTrip(trip.id, adsb, { nowIso })
     })
@@ -295,6 +303,8 @@ function PortalClientTrackShell({
     adsb?.lastLandingAt,
     adsb?.takeoffIsActual,
     adsb?.landingIsActual,
+    adsb?.feed?.takeoffAt,
+    adsb?.feed?.landingAt,
     nowIso,
   ])
 

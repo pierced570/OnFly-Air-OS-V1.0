@@ -6,12 +6,19 @@ import {
   type FormEvent,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { isRealAdsbEnabled } from '@/adapters/adsb'
+import {
+  createAdsbAdapter,
+  isRealAdsbEnabled,
+  lastAdsbProvider,
+  type FeedUsage,
+} from '@/adapters/adsb'
 import { createWxAdapter, type WxBrief } from '@/adapters/wx'
 import { D085ReviewPanel } from '@/components/D085ReviewPanel'
 import { FlightCatBadge } from '@/components/FlightCatBadge'
 import type { D085ReviewRow } from '@/domain/d085Match'
-import { trackingSummary } from '@/domain/radarTracking'
+import { FEED_ATTRIBUTION, FEED_SOURCE } from '@/domain/adsbFeed'
+import { feedPausedText, requestsLeftText } from '@/domain/liveFleet'
+import { hasPositionFix, trackingSummary } from '@/domain/radarTracking'
 import type { FleetStatus } from '@/domain/fleetStatus'
 import { FlightChip } from '@/components/FlightChip'
 import { RadarMap } from '@/components/RadarMap'
@@ -112,6 +119,10 @@ export default function RadarPage({
   const [d085OperatorId, setD085OperatorId] = useState('')
 
   const adsbLive = isRealAdsbEnabled()
+  /** Which tracking service answered last, and (free feed) its request allowance. */
+  const [provider, setProvider] = useState<string | null>(() => lastAdsbProvider())
+  const [feedUsage, setFeedUsage] = useState<FeedUsage | null>(null)
+  const onFeed = adsbLive && (provider === FEED_SOURCE || feedUsage != null)
   const trackSummary = trackingSummary(tracks)
   const tracking = useMemo(
     () => tracks.filter((t) => t.alertEnabled),
@@ -174,6 +185,11 @@ export default function RadarPage({
       const net = await loadNetwork()
       setNetwork(net)
       setStatuses(await loadFleetStatuses(500, { scope: 'tracked' }))
+      if (adsbLive) {
+        // Costs nothing against the feed: the server only reports its own count.
+        setFeedUsage(await createAdsbAdapter().usage().catch(() => null))
+        setProvider(lastAdsbProvider())
+      }
       setWx(await createWxAdapter().brief('KCAK'))
     } finally {
       setBusy(false)
@@ -464,10 +480,32 @@ export default function RadarPage({
           <p className="mt-1 text-sm text-muted">
             {trackSummary.alertOn} tracking
             {` · ${trackSummary.seeded} with last-known`}
-            {adsbLive
-              ? ' · FlightAware AeroAPI (billed on that account, not in Financials)'
-              : ' · FlightAware key not live — mock positions from base'}
+            {!adsbLive
+              ? ' · tracking not connected — sample positions parked at base'
+              : onFeed
+                ? ' · adsb.lol open feed (free, daily request allowance)'
+                : provider === 'flightaware'
+                  ? ' · FlightAware AeroAPI (billed on that account, not in Financials)'
+                  : ' · live aircraft tracking'}
           </p>
+          {onFeed && (
+            <p className="mt-1 text-[11px] leading-snug text-muted">
+              {FEED_ATTRIBUTION}
+              {requestsLeftText(feedUsage) && (
+                <>
+                  {' · '}
+                  <span className="avionic">{requestsLeftText(feedUsage)}</span>
+                </>
+              )}
+              {feedPausedText(feedUsage, Date.now()) && (
+                <span className="text-gold/90">
+                  {' · '}
+                  {feedPausedText(feedUsage, Date.now())}
+                </span>
+              )}
+              {' · A position says where an aircraft was seen, never that it is available.'}
+            </p>
+          )}
           {actionNote && (
             <p className="mt-2 text-xs text-gold/90">{actionNote}</p>
           )}
@@ -628,7 +666,7 @@ export default function RadarPage({
         </div>
       </form>
 
-      {/* FlightAware-style single tail lookup */}
+      {/* Single tail lookup */}
       <form
         onSubmit={(e) => void onLookupTail(e)}
         className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-end"
@@ -670,8 +708,8 @@ export default function RadarPage({
                 <div className="mt-1 text-[11px] text-muted">
                   TO {fmtWhen(lookup.known?.lastTakeoffAt)} · LDG{' '}
                   {fmtWhen(lookup.known?.lastLandingAt)}
-                  {lookup.known && !lookup.known.laddBlocked
-                    ? ` · ${lookup.known.phase.replace('_', ' ')}`
+                  {hasPositionFix(lookup.known)
+                    ? ` · ${lookup.known!.phase.replace('_', ' ')}`
                     : ' · no position'}
                 </div>
               </div>
@@ -841,7 +879,7 @@ export default function RadarPage({
                           <span className="ml-2 text-muted">
                             {a.type_name || '—'}
                           </span>
-                          {polled && !polled.laddBlocked ? (
+                          {polled && hasPositionFix(polled) ? (
                             <span className="ml-2 text-[10px] uppercase tracking-wide text-[#2E7D32]">
                               {polled.phase.replace('_', ' ')}
                             </span>

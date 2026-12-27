@@ -483,6 +483,7 @@ export function PortalPhoneApp(props: {
       if (s.nextLabel) built.nextEvent = s.nextLabel.toUpperCase()
       built.pod = view?.proofOfDelivery ?? null
       built.pickup = view?.pickupProof ?? null
+      built.positionCredit = aircraftPos?.attribution ?? null
       byId.set(s.id, built)
     }
     for (const p of props.pending) {
@@ -912,6 +913,12 @@ export function PortalPhoneApp(props: {
     progress: t.progress,
     telemetry: t.telemetry ?? undefined,
   }))
+  // The open-data feed must be credited wherever its position is drawn. With a
+  // trip open the credit sits in the trip sheet; with none open, on the map.
+  const mapCredit =
+    !selectedRoute && !qa
+      ? liveTrips.find((t) => t.positionCredit)?.positionCredit ?? null
+      : null
 
   const framePoints = useMemo(() => {
     if (selectedRoute) {
@@ -1029,6 +1036,7 @@ export function PortalPhoneApp(props: {
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
         />
       </div>
+      {mapCredit ? <div className="ofa-map-credit">{mapCredit}</div> : null}
 
       {panel === 'quote' ? (
         <div className="m-hint">
@@ -1283,6 +1291,9 @@ export function PortalPhoneApp(props: {
                     <span key={bit}>{bit}</span>
                   ))}
                 </div>
+              ) : null}
+              {selected.status === 'live' && selected.positionCredit ? (
+                <div className="m-credit">{selected.positionCredit}</div>
               ) : null}
               <div className="m-facts">
                 <div className="m-fact">

@@ -82,6 +82,11 @@ export type PortalDesktopTrip = {
   pod?: ClientPodView | null
   /** Proof of pickup for the client: photo, who handed it over, UTC time. */
   pickup?: ClientPodView | null
+  /**
+   * Credit line owed to the open-data feed when the aircraft's position on the
+   * map came from it (ODbL). Null when the position came from anywhere else.
+   */
+  positionCredit?: string | null
 }
 
 export type PortalDesktopDocRow = {

@@ -809,6 +809,22 @@ export function searchDirectory(index: FinderIndex, rawQuery: string, limit = 40
 // Map data
 // ---------------------------------------------------------------------------
 
+/** Where an aircraft was last seen, when the dot is drawn there. */
+export type MapDotLive = {
+  phase: 'airborne' | 'on_ground'
+  /** ISO time of the sighting. */
+  seenAt: string
+  /** ISO time it landed where it sits; null in the air or when not known. */
+  landedAt: string | null
+  /** Nobody saw the landing: it went quiet low and slow. */
+  landingInferred: boolean
+  altFt: number
+  gsKt: number
+  trackDeg: number | null
+  /** The field it is sitting at (on the ground only). */
+  airport: { code: string; name: string; nm: number } | null
+}
+
 export type MapDot = {
   tail: string
   cls: AircraftClass
@@ -819,18 +835,48 @@ export type MapDot = {
   known: boolean
   lat: number
   lon: number
+  /**
+   * Set when the dot is drawn where the aircraft was last seen (in the last
+   * 24 hours). Absent = drawn at its operator's home base. Seen there is not
+   * the same as available there.
+   */
+  live?: MapDotLive
 }
+
+/** A last-seen aircraft, as much of it as the map needs (see `LiveAircraft`). */
+export type MapLiveAircraft = {
+  tail: string
+  operatorKey: string
+  lat: number
+  lon: number
+  altFt: number
+  gsKt: number
+  trackDeg: number | null
+  phase: 'airborne' | 'on_ground'
+  seenAt: string
+  landedAt: string | null
+  landingInferred: boolean
+  nearestAirport?: { code: string; name: string; nm: number }
+}
+
+/** A sighting older than this no longer moves a dot off its home base. */
+export const MAP_LIVE_MAX_AGE_H = 24
 
 const GOLDEN_ANGLE = 2.399963229728653
 
 /**
- * One dot per aircraft. Until last-known positions are stored, an aircraft sits
- * at its operator's base; dots are fanned out in a small spiral so a fleet of
- * forty does not stack on a single point.
+ * One dot per aircraft. An aircraft seen in the last 24 hours (`opts.live`) is
+ * drawn where it was seen; every other aircraft sits at its operator's base,
+ * fanned out in a small spiral so a fleet of forty does not stack on a single
+ * point.
  */
 export function buildMapDots(
   index: FinderIndex,
-  opts: { showHidden?: boolean } = {},
+  opts: {
+    showHidden?: boolean
+    live?: readonly MapLiveAircraft[] | null
+    nowMs?: number
+  } = {},
 ): MapDot[] {
   const dots: MapDot[] = []
   for (const op of index.operators) {
@@ -857,7 +903,47 @@ export function buildMapDots(
       i++
     }
   }
-  return dots
+  return opts.live?.length ? placeLiveDots(dots, opts.live, opts.nowMs ?? Date.now()) : dots
+}
+
+/**
+ * Move the dots of aircraft seen in the last 24 hours to where they were seen.
+ * Dots with no recent sighting are returned untouched (same objects), at base.
+ */
+export function placeLiveDots(
+  dots: MapDot[],
+  live: readonly MapLiveAircraft[] | null | undefined,
+  nowMs: number,
+): MapDot[] {
+  if (!live?.length) return dots
+  const cutoff = nowMs - MAP_LIVE_MAX_AGE_H * 3600_000
+  const seen = new Map<string, MapLiveAircraft>()
+  for (const a of live) {
+    const t = Date.parse(a.seenAt)
+    if (!Number.isFinite(t) || t < cutoff) continue
+    if (!Number.isFinite(a.lat) || !Number.isFinite(a.lon)) continue
+    seen.set(`${a.tail.toUpperCase()}|${a.operatorKey}`, a)
+  }
+  if (!seen.size) return dots
+  return dots.map((d) => {
+    const a = seen.get(`${d.tail.toUpperCase()}|${d.operatorKey}`)
+    if (!a) return d
+    return {
+      ...d,
+      lat: a.lat,
+      lon: a.lon,
+      live: {
+        phase: a.phase,
+        seenAt: a.seenAt,
+        landedAt: a.landedAt,
+        landingInferred: a.landingInferred,
+        altFt: a.altFt,
+        gsKt: a.gsKt,
+        trackDeg: a.trackDeg,
+        airport: a.nearestAirport ?? null,
+      },
+    }
+  })
 }
 
 export type NearbyDot = MapDot & { miles: number }

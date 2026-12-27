@@ -3,23 +3,70 @@
  * as a dot coloured by class. Move the pointer (or tap) to list what sits
  * within 50 miles; click to pin the spot so the list can be filtered and sorted.
  *
- * Dots sit at each operator's home base. Nothing here polls a tracking service.
+ * With "Live positions" on (the default) an aircraft seen in the last 24 hours
+ * is drawn where it was seen, with a gold glow — larger, with a tick for its
+ * heading, when it is in the air. Everything else sits at its operator's home
+ * base. Positions come from the shared live fleet store (free open-data feed,
+ * refreshed at most every five minutes); its credit line is shown under the
+ * map. A position says where an aircraft was seen, never that it is free.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FeatureCollection } from 'geojson'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import '@/styles/finder-map-live.css'
+import { FEED_ATTRIBUTION } from '@/domain/adsbFeed'
+import { SAMPLE_LABEL } from '@/domain/adsbFeedSample'
 import { nearestAirport } from '@/domain/airports'
+import {
+  AIRBORNE_FRESH_MIN,
+  feedPausedText,
+  liveStatusText,
+  requestsLeftText,
+  zuluClock,
+} from '@/domain/liveFleet'
 import { CLASS_SHORT, FILTER_CLASSES, classOrder, type AircraftClass } from '@/domain/operatorDirectory'
-import { dotsWithin, type FinderPlace, type MapDot } from '@/domain/operatorFinder'
+import { dotsWithin, placeLiveDots, type FinderPlace, type MapDot } from '@/domain/operatorFinder'
+import { useLiveFleet } from '@/lib/liveFleetStore'
+import { getSession } from '@/lib/staffStore'
 import { ClassSwatch } from '@/pages/network/finder/OperatorCard'
 import { CLASS_COLOR, CLASS_FAMILY } from '@/pages/network/finder/finderUi'
 
 const RADIUS_MI = 50
 const MAX_ROWS = 250
-type NearSort = 'distance' | 'class' | 'operator'
+type NearSort = 'distance' | 'seen' | 'class' | 'operator'
 type Focus = { lat: number; lon: number; pinned: boolean }
+
+const GOLD = '#E3B341'
+const TICK_IMAGE = 'ac-heading-tick'
+
+/**
+ * A short line pointing north; the map turns it to the aircraft's track. Drawn
+ * at 2x so it stays crisp, starting just outside the dot.
+ */
+function headingTick(): { width: number; height: number; data: Uint8ClampedArray } | null {
+  const size = 48
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.lineCap = 'round'
+  for (const [color, width] of [
+    ['rgba(12,12,14,.9)', 7],
+    ['#F4F2EC', 3.5],
+  ] as const) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.beginPath()
+    ctx.moveTo(size / 2, 16)
+    ctx.lineTo(size / 2, 5)
+    ctx.stroke()
+  }
+  const img = ctx.getImageData(0, 0, size, size)
+  return { width: size, height: size, data: img.data }
+}
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 
@@ -70,12 +117,32 @@ export default function FinderMap({
   )
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<NearSort>('distance')
+  const [liveOn, setLiveOn] = useState(true)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  // ---- where aircraft were last seen --------------------------------------
+  // Shared with every other screen that uses it: one fetch, five minutes apart.
+  const live = useLiveFleet({ enabled: liveOn, near: pickup })
+  const staff = getSession() != null
+
+  // "3 min ago" should not sit still while the map is open.
+  useEffect(() => {
+    if (!liveOn) return
+    setNowMs(Date.now())
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000)
+    return () => window.clearInterval(id)
+  }, [liveOn, live.asOf])
 
   // ---- what is on the map -------------------------------------------------
-  const scoped = useMemo(
-    () => dots.filter((d) => d.cls !== 'Other prop' && (scope === 'all' || d.known)),
-    [dots, scope],
+  const placed = useMemo(
+    () => (liveOn ? placeLiveDots(dots, live.aircraft, Date.now()) : dots),
+    [dots, live.aircraft, liveOn],
   )
+  const scoped = useMemo(
+    () => placed.filter((d) => d.cls !== 'Other prop' && (scope === 'all' || d.known)),
+    [placed, scope],
+  )
+  const liveCount = useMemo(() => scoped.reduce((n, d) => n + (d.live ? 1 : 0), 0), [scoped])
   const counts = useMemo(() => {
     const c = new Map<AircraftClass, number>()
     for (const d of scoped) c.set(d.cls, (c.get(d.cls) ?? 0) + 1)
@@ -94,10 +161,13 @@ export default function FinderMap({
         d.operatorName.toLowerCase().includes(q) ||
         d.cls.toLowerCase().includes(q),
     )
+    // Aircraft really seen here ahead of those only based here.
+    if (sort === 'seen') rows.sort((a, b) => Number(Boolean(b.live)) - Number(Boolean(a.live)) || a.miles - b.miles)
     if (sort === 'class') rows.sort((a, b) => classOrder(a.cls) - classOrder(b.cls) || a.miles - b.miles)
     if (sort === 'operator') rows.sort((a, b) => a.operatorName.localeCompare(b.operatorName) || a.miles - b.miles)
     return rows
   }, [visible, focus, query, sort])
+  const nearSeen = useMemo(() => near.reduce((n, d) => n + (d.live ? 1 : 0), 0), [near])
 
   const focusLabel = useMemo(() => {
     if (!focus) return ''
@@ -149,6 +219,8 @@ export default function FinderMap({
       map.addSource('route', { type: 'geojson', data: EMPTY })
       map.addSource('ring', { type: 'geojson', data: EMPTY })
       map.addSource('ac', { type: 'geojson', data: EMPTY })
+      const tick = headingTick()
+      if (tick && !map.hasImage(TICK_IMAGE)) map.addImage(TICK_IMAGE, tick, { pixelRatio: 2 })
       map.addLayer({
         id: 'route',
         type: 'line',
@@ -160,6 +232,32 @@ export default function FinderMap({
         type: 'line',
         source: 'ring',
         paint: { 'line-color': '#F4F2EC', 'line-width': 1.2, 'line-opacity': 0.55 },
+      })
+      // Seen in the last 24 hours: a soft gold glow under the dot, wider and
+      // brighter for an aircraft in the air (`hs` = glow size, `ho` = strength).
+      map.addLayer({
+        id: 'ac-halo',
+        type: 'circle',
+        source: 'ac',
+        filter: ['==', ['get', 'live'], 1],
+        paint: {
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            3,
+            ['*', 2.4, ['get', 'hs']],
+            6,
+            ['*', 4.2, ['get', 'hs']],
+            9,
+            ['*', 6.5, ['get', 'hs']],
+            12,
+            ['*', 9, ['get', 'hs']],
+          ],
+          'circle-color': GOLD,
+          'circle-blur': 0.65,
+          'circle-opacity': ['get', 'ho'],
+        },
       })
       // Shape carries the family, colour the class within it.
       map.addLayer({
@@ -199,6 +297,23 @@ export default function FinderMap({
           'circle-stroke-width': 1.4,
         },
       })
+      // In the air with a known track: a tick pointing the way it is going.
+      if (map.hasImage(TICK_IMAGE)) {
+        map.addLayer({
+          id: 'ac-heading',
+          type: 'symbol',
+          source: 'ac',
+          filter: ['all', ['==', ['get', 'air'], 1], ['has', 'trk']],
+          layout: {
+            'icon-image': TICK_IMAGE,
+            'icon-rotate': ['get', 'trk'],
+            'icon-rotation-alignment': 'map',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-size': ['interpolate', ['linear'], ['zoom'], 3, 0.75, 6, 1.1, 9, 1.6, 12, 2.2],
+          },
+        })
+      }
       readyRef.current = true
       setReady(true)
     })
@@ -234,13 +349,32 @@ export default function FinderMap({
     const map = mapRef.current
     if (!map || !ready) return
     const src = map.getSource('ac') as maplibregl.GeoJSONSource | undefined
+    const now = Date.now()
+    // Aircraft that were really seen are drawn last, on top of the base dots.
+    const ordered = [...visible.filter((d) => !d.live), ...visible.filter((d) => d.live)]
     src?.setData({
       type: 'FeatureCollection',
-      features: visible.map((d) => ({
-        type: 'Feature',
-        properties: { f: CLASS_FAMILY[d.cls], col: CLASS_COLOR[d.cls] },
-        geometry: { type: 'Point', coordinates: [d.lon, d.lat] },
-      })),
+      features: ordered.map((d) => {
+        const props: Record<string, string | number> = {
+          f: CLASS_FAMILY[d.cls],
+          col: CLASS_COLOR[d.cls],
+          live: d.live ? 1 : 0,
+          air: 0,
+        }
+        if (d.live) {
+          const inAir = d.live.phase === 'airborne'
+          const fresh = now - Date.parse(d.live.seenAt) <= AIRBORNE_FRESH_MIN * 60_000
+          props.air = inAir ? 1 : 0
+          props.hs = inAir ? 2.7 : 1.9
+          props.ho = inAir ? (fresh ? 0.6 : 0.34) : 0.3
+          if (inAir && d.live.trackDeg != null) props.trk = d.live.trackDeg
+        }
+        return {
+          type: 'Feature' as const,
+          properties: props,
+          geometry: { type: 'Point' as const, coordinates: [d.lon, d.lat] },
+        }
+      }),
     })
   }, [visible, ready])
 
@@ -313,6 +447,13 @@ export default function FinderMap({
     })
   }
 
+  // ---- the line under the map ----------------------------------------------
+  const hasLive = liveOn && live.aircraft.length > 0
+  /** Something on this map is drawn where it was seen (so the feed is owed its credit). */
+  const drawn = hasLive && liveCount > 0
+  const usageText = staff ? requestsLeftText(live.usage) : ''
+  const pausedText = staff ? feedPausedText(live.usage, nowMs) : ''
+
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div className="opf-controls">
@@ -324,6 +465,17 @@ export default function FinderMap({
             All aircraft
           </button>
         </div>
+        <button
+          type="button"
+          className={`opf-chipbtn opf-livebtn ${liveOn ? 'is-on' : ''}`}
+          aria-pressed={liveOn}
+          title={liveOn ? 'Showing aircraft where they were last seen' : 'Showing every aircraft at its home base'}
+          onClick={() => setLiveOn((v) => !v)}
+        >
+          <span className="opf-livedot" aria-hidden="true" />
+          Live positions
+          {liveOn && liveCount > 0 && <span className="n">{liveCount}</span>}
+        </button>
         <div className="opf-legend" role="group" aria-label="Aircraft classes">
           {FILTER_CLASSES.map((cls) => (
             <button
@@ -361,6 +513,7 @@ export default function FinderMap({
                 <div style={{ marginTop: 6, font: '600 20px/1.1 var(--ofa-font)' }}>
                   {near.length} aircraft
                   <span className="opf-sub"> · {new Set(near.map((d) => d.operatorKey)).size} operators</span>
+                  {nearSeen > 0 && <span className="opf-seen"> · {nearSeen} seen here</span>}
                 </div>
                 <div className="opf-sub" style={{ marginTop: 4 }}>
                   {focus.pinned ? (
@@ -386,6 +539,7 @@ export default function FinderMap({
                 />
                 <select className="opf-select" value={sort} onChange={(e) => setSort(e.target.value as NearSort)} aria-label="Sort the nearby list">
                   <option value="distance">Nearest</option>
+                  {liveOn && liveCount > 0 && <option value="seen">Seen here first</option>}
                   <option value="class">By class</option>
                   <option value="operator">By operator</option>
                 </select>
@@ -402,6 +556,11 @@ export default function FinderMap({
                       {d.model} · {d.operatorName}
                       {d.known ? '' : ' · new lead'}
                     </span>
+                    {d.live && (
+                      <span className="live">
+                        {liveStatusText({ ...d.live, nearestAirport: d.live.airport }, nowMs)}
+                      </span>
+                    )}
                   </button>
                 ))}
                 {near.length === 0 && <p className="opf-sub" style={{ padding: '8px 4px' }}>Nothing here with these filters.</p>}
@@ -413,8 +572,47 @@ export default function FinderMap({
           )}
         </aside>
       </div>
+      <p className="opf-livefoot" aria-live="polite">
+        {live.sample && liveOn && (hasLive || usageText) && <span className="opf-samplebadge">{SAMPLE_LABEL}</span>}
+        {!liveOn && <span>Live positions are off — every dot is at its operator's home base.</span>}
+        {liveOn && !hasLive && live.loading && <span>Looking for live positions…</span>}
+        {liveOn && !hasLive && !live.loading && !live.error && (
+          <span>No live positions to show — every dot is at its operator's home base.</span>
+        )}
+        {liveOn && live.error && <span className="warn">{live.error}</span>}
+        {drawn && (
+          <>
+            <span>{live.attribution ?? FEED_ATTRIBUTION}</span>
+            {live.asOf && (
+              <span>
+                as of <span className="mono">{zuluClock(live.asOf)}</span>
+              </span>
+            )}
+            <span>{liveCount} aircraft drawn where last seen (past 24 h)</span>
+          </>
+        )}
+        {hasLive && !drawn && (
+          <span>
+            None of the aircraft shown were seen in the last 24 hours
+            {scope === 'used' ? ' — "All aircraft" shows the rest' : ''}.
+          </span>
+        )}
+        {liveOn && usageText && <span className="mono">{usageText}</span>}
+        {liveOn && pausedText && <span className="warn">{pausedText}</span>}
+      </p>
       <p className="opf-sub">
-        Each dot is one aircraft, shown at its operator's home base — not where it is right now. Ring = piston, dot = turboprop, ringed dot = jet.
+        {drawn ? (
+          <>
+            Each dot is one aircraft.
+            <span className="opf-livekey" aria-hidden="true" />
+            A gold glow means it was seen there in the last 24 hours — wider, with a tick for its heading, when it is
+            in the air. No glow means it is shown at its operator's home base. Seen there is not the same as free: call
+            to find out.{' '}
+          </>
+        ) : (
+          <>Each dot is one aircraft, shown at its operator's home base — not where it is right now. </>
+        )}
+        Ring = piston, dot = turboprop, ringed dot = jet.
       </p>
     </div>
   )

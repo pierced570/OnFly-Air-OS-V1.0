@@ -101,9 +101,29 @@ export function alertEnabledTails(rows: RadarTailTrack[]): string[] {
   return rows.filter((r) => r.alertEnabled).map((r) => r.tail)
 }
 
+/**
+ * True when there is a real place to draw. "Not blocked" is not enough: the
+ * free feed (and a paid provider with an empty board) answers a tail it has
+ * never seen with no position at 0/0 and `laddBlocked: false`.
+ */
+export function hasPositionFix(
+  p:
+    | {
+        lat: number
+        lon: number
+        laddBlocked?: boolean
+        phase?: RadarTrackPhase | null
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!p || p.laddBlocked || p.phase === 'no_data') return false
+  if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return false
+  return p.lat !== 0 || p.lon !== 0
+}
+
 export function seededCount(rows: RadarTailTrack[]): number {
-  return rows.filter((r) => r.lastKnown != null && !r.lastKnown.laddBlocked)
-    .length
+  return rows.filter((r) => hasPositionFix(r.lastKnown)).length
 }
 
 export function trackingSummary(rows: RadarTailTrack[]): {

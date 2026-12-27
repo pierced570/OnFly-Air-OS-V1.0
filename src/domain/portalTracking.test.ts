@@ -213,6 +213,45 @@ describe('portalTracking', () => {
     expect(portalAircraftMapVisible(pos)).toBe(true)
   })
 
+  it('credits the open-data feed only when the position came from it', () => {
+    const trip = sampleD2d({ state: 'in_progress' })
+    const fix = {
+      tail: 'N123AB',
+      lat: 41.2,
+      lon: -84,
+      alt: 18000,
+      gs: 240,
+      seenAt: '2026-07-15T16:20:00.000Z',
+      laddBlocked: false,
+      phase: 'airborne' as const,
+    }
+    const now = '2026-07-15T16:25:00.000Z'
+    const fromFeed = resolveAircraftPosition(trip, { ...fix, source: 'adsblol' }, now)
+    expect(fromFeed.source).toBe('adsb')
+    expect(fromFeed.attribution).toBe('Aircraft positions: adsb.lol contributors (ODbL)')
+    // The credit names the data source, never the carrier or the tail's owner.
+    expect(fromFeed.attribution).not.toMatch(/N123AB|operator|carrier/i)
+
+    const fromElsewhere = resolveAircraftPosition(trip, { ...fix, source: 'flightaware' }, now)
+    expect(fromElsewhere.attribution ?? null).toBeNull()
+    const unlabelled = resolveAircraftPosition(trip, fix, now)
+    expect(unlabelled.attribution ?? null).toBeNull()
+
+    // Position worked out from the schedule, not seen: nothing to credit.
+    const fromSchedule = resolveAircraftPosition(trip, null, now)
+    expect(fromSchedule.source).not.toBe('adsb')
+    expect(fromSchedule.attribution ?? null).toBeNull()
+
+    // A feed fix too old to draw is not drawn, so it is not credited either.
+    const stale = resolveAircraftPosition(
+      trip,
+      { ...fix, source: 'adsblol', seenAt: '2026-07-10T16:20:00.000Z' },
+      now,
+    )
+    expect(stale.source).not.toBe('adsb')
+    expect(stale.attribution ?? null).toBeNull()
+  })
+
   it('does not pin a days-old last flight as the live map position', () => {
     const trip = sampleD2d({ state: 'in_progress' })
     const pos = resolveAircraftPosition(

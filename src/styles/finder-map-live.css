@@ -1,0 +1,23 @@
+/* Live positions on the finder map — only what operator-finder.css lacks.
+   Uses the .opf tokens, so light mode follows without extra rules. */
+
+/* The on/off switch for live positions: a full-size tap target on a phone. */
+.opf-livebtn{min-height:44px;padding:0 14px;font-size:13px}
+.opf-livebtn .opf-livedot{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--opf-mute);box-sizing:border-box}
+.opf-livebtn.is-on{border-color:rgba(227,179,65,.6);background:rgba(227,179,65,.12);color:var(--opf-ink)}
+.opf-livebtn.is-on .opf-livedot{border-color:#E3B341;background:#E3B341;box-shadow:0 0 0 4px rgba(227,179,65,.22)}
+.opf-livebtn.is-on .n{color:var(--opf-gold-text);opacity:1}
+@media (max-width:899px){.opf-livebtn{flex:1 1 auto;justify-content:center}}
+
+/* "3 seen here" beside the count, and "In the air, 3 min ago" under a row. */
+.opf-seen{font:500 12.5px/1.4 var(--ofa-font);color:var(--opf-gold-text)}
+.opf-near-row .live{grid-column:2;font:500 11.5px/1.35 var(--ofa-font);color:var(--opf-gold-text);overflow-wrap:anywhere}
+
+/* Credit line, "as of" time and (staff) requests left, under the map. */
+.opf-livefoot{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:center;margin:0;font:400 11px/1.45 var(--ofa-font);color:var(--opf-mute)}
+.opf-livefoot .mono{font-family:var(--ofa-mono);letter-spacing:.02em}
+.opf-livefoot .warn{color:var(--opf-gold-text)}
+.opf-samplebadge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;border:1px solid rgba(227,179,65,.6);background:rgba(227,179,65,.12);color:var(--opf-gold-text);font:600 10.5px/1 var(--ofa-font);letter-spacing:.08em;text-transform:uppercase}
+
+/* What the glow means, next to the caption. */
+.opf-livekey{display:inline-block;width:10px;height:10px;border-radius:50%;background:#E3B341;box-shadow:0 0 0 4px rgba(227,179,65,.28);margin:0 7px 0 4px;vertical-align:-1px}
