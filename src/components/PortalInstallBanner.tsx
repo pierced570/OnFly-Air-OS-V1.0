@@ -208,7 +208,9 @@ export function PortalInstallBanner(props: {
           <b>Add to Home Screen</b>
           <span className="sep"> — </span>
           <span className="rest">
-            full-screen OnFly on this phone: book, quote, track.
+            full-screen OnFly on this{' '}
+            {platform === 'desktop' ? 'computer' : platform === 'unknown' ? 'device' : 'phone'}: book,
+            quote, track.
           </span>
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
