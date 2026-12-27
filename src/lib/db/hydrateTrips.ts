@@ -227,6 +227,10 @@ function mapTripShellRow(
     awb_needed: Boolean(meta.awb_needed),
     awb_cleared_at:
       typeof meta.awb_cleared_at === 'string' ? meta.awb_cleared_at : null,
+    lovable:
+      meta.lovable && typeof meta.lovable === 'object' && !Array.isArray(meta.lovable)
+        ? (meta.lovable as Record<string, unknown>)
+        : null,
   }
 }
 

@@ -17,6 +17,7 @@
  */
 
 import type { FinancialRecord } from '@/domain/financials'
+import { planFreshSheet } from '@/domain/lovableImport/freshSheet'
 import {
   applyAcceptedInvoice,
   applyBooksFacts,
@@ -363,6 +364,59 @@ export async function importOldSheetToLive(): Promise<{
     const msg = explain(e)
     set({ busy: false, error: msg })
     return { ok: false, trips: 0, error: msg }
+  }
+}
+
+/**
+ * Bring in a fresh copy of the sheet, from a file the signed-in person
+ * chose: the csv Lovable's Financials page exports (or the one in its zip).
+ * Only trips the ledger does not hold yet are added. A trip already there is
+ * never changed, so choosing the same file twice adds nothing.
+ */
+export async function importSheetFileToLive(csvText: string): Promise<{
+  ok: boolean
+  added: number
+  already: number
+  error?: string
+}> {
+  if (state.mode !== 'live') {
+    return { ok: false, added: 0, already: 0, error: 'Sign in with a code first.' }
+  }
+  const plan = planFreshSheet(csvText, {
+    bundles: state.bundles,
+    // Rows the old sheet already holds keep their ids, so a trip is the same trip either way in.
+    financials: listFinancials().map((r) => ({
+      id: r.id,
+      po: r.operator_po,
+      date: r.date_of_flight,
+      route: r.route_text,
+    })),
+  })
+  if (plan.error) {
+    set({ error: plan.error })
+    return { ok: false, added: 0, already: 0, error: plan.error }
+  }
+  set({ busy: true, error: null, notice: 'Bringing in the sheet you chose…' })
+  try {
+    await saveBundles(plan.add)
+    if (!state.settings.funder_names.length) {
+      const next = previewSettings(plan.add, state.settings)
+      if (next !== state.settings) await saveSettings(next, actor())
+    }
+    const left = plan.po_taken
+      ? ` ${plan.po_taken} left out: their PO is already on another trip.`
+      : ''
+    const note = `${plan.add.length} trips added from a chosen sheet file; ${plan.already} were already in the ledger.${left}`
+    await writeAudit({ action: 'import_sheet_file', dry_run: false, actor: actor(), note })
+    await loadLive()
+    set({
+      notice: `${plan.add.length} trips added from the sheet. ${plan.already} were already here and were left as they are.${left}`,
+    })
+    return { ok: true, added: plan.add.length, already: plan.already }
+  } catch (e) {
+    const msg = explain(e)
+    set({ busy: false, error: msg })
+    return { ok: false, added: 0, already: 0, error: msg }
   }
 }
 

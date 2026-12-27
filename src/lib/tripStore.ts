@@ -605,6 +605,11 @@ export type TripStoreRow = {
    */
   awb_needed?: boolean
   awb_cleared_at?: string | null
+  /**
+   * Set on a trip brought over from the Lovable app (see scripts/lovable-import.ts),
+   * so it can be told apart from one made here. Kept exactly as stored.
+   */
+  lovable?: Record<string, unknown> | null
   /** Client portal street / door addresses (pickup & drop-off cards). */
   portal_pickup_address?: string | null
   portal_dropoff_address?: string | null
