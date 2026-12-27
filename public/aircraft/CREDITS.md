@@ -105,7 +105,8 @@ shape of the class only and are not to scale.
 | `outlines/schematic-prop-liner.svg` | Drawn for this app | Large prop freighters and airliners (Convair, DC-6, EMB-120 and similar) |
 | `outlines/schematic-single-piston.svg` | Drawn for this app | Single-engine piston aircraft |
 
-## Generated pictures
+## Generated pictures (`generated/`)
 
-None yet. `scripts/aircraft/pull-generated.mjs` lists the picture that was generated and how to
-fetch it once the image host is allowed; add a row here for each file it writes.
+None yet. `scripts/aircraft/pull-generated.mjs` fetches a generated picture (Higgsfield) into
+`generated/` and records it in `scripts/aircraft/generated.json`; re-running this build lists it here.
+It needs one image host allowed first — the script names it.

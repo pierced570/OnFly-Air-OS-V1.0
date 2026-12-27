@@ -9,6 +9,9 @@
  *   class/<name>.webp   the four class renders, plus a .jpg copy for emails
  *   CREDITS.md          where every file came from
  *
+ * Generated pictures are not built here: pull-generated.mjs fetches them into generated/ and lists
+ * them in generated.json, which this script reads for CREDITS.md.
+ *
  * The hand-drawn outlines/schematic-*.svg files are kept as they are and only get an email tile.
  * Nothing here talks to the network.
  */
@@ -129,6 +132,8 @@ async function main() {
     bytes += (await stat(webp)).size + (await stat(jpg)).size
   }
 
+  const generated = JSON.parse(await readFile(path.join(here, 'generated.json'), 'utf8'))
+
   const lines = [
     '# Aircraft pictures — where each file came from',
     '',
@@ -169,10 +174,9 @@ async function main() {
     '| --- | --- | --- |',
     ...schematics.map((f) => `| \`outlines/${f}\` | Drawn for this app | ${SCHEMATIC_USE[f] ?? 'Class silhouette'} |`),
     '',
-    '## Generated pictures',
+    '## Generated pictures (`generated/`)',
     '',
-    'None yet. `scripts/aircraft/pull-generated.mjs` lists the picture that was generated and how to',
-    'fetch it once the image host is allowed; add a row here for each file it writes.',
+    ...generatedSection(generated),
     '',
   ]
   await writeFile(path.join(outDir, 'CREDITS.md'), lines.join('\n'))
@@ -180,6 +184,24 @@ async function main() {
   console.log(
     `outlines: ${credits.length} traced + ${schematics.length} drawn; total ${(bytes / 1024).toFixed(0)} KB`,
   )
+}
+
+/** The generated-pictures part of CREDITS.md, from generated.json (written by pull-generated.mjs). */
+function generatedSection(rows) {
+  if (!rows.length) {
+    return [
+      'None yet. `scripts/aircraft/pull-generated.mjs` fetches a generated picture (Higgsfield) into',
+      '`generated/` and records it in `scripts/aircraft/generated.json`; re-running this build lists it here.',
+      'It needs one image host allowed first — the script names it.',
+    ]
+  }
+  return [
+    'Made with an image generator. Pictures only: never used for door, cabin or fit sizes.',
+    '',
+    '| File | From | Shows |',
+    '| --- | --- | --- |',
+    ...rows.map((r) => '| `' + r.file + '` | ' + r.from + ' | ' + r.shows + ' |'),
+  ]
 }
 
 const SCHEMATIC_USE = {
