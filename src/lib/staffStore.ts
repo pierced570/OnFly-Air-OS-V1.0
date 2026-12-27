@@ -436,6 +436,12 @@ export function loginStaff(
   session = enforceOwnerRules(member)
   persistSession()
   bump()
+  announceStaffLogin(member)
+  return { ok: true, member: session }
+}
+
+/** Put the person on the "Logged in" list and on shift. */
+function announceStaffLogin(member: StaffMember): void {
   void import('@/lib/presenceStore').then((m) => {
     m.touchPresence({
       staff_id: member.id,
@@ -453,7 +459,24 @@ export function loginStaff(
       m.startShift(member.name, member.phone)
     }
   })
-  return { ok: true, member: session }
+}
+
+/**
+ * Real sign-in (src/lib/staffAuth.ts): the person who proved who they are
+ * with a code becomes the staff identity on this device, so every screen
+ * that reads getSession() follows the real session.
+ * Null when that id is not an active roster row.
+ */
+export function adoptStaffSession(staffId: string): StaffMember | null {
+  const member = staff.find((s) => s.id === staffId && s.active)
+  if (!member) return null
+  if (session?.id !== member.id) {
+    session = enforceOwnerRules(member)
+    persistSession()
+    bump()
+    announceStaffLogin(member)
+  }
+  return getSession()
 }
 
 export function logoutStaff(): void {

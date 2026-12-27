@@ -3,9 +3,9 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { StaffSectionId } from '@/domain/staffAccess'
 import { BrandLockup } from '@/components/BrandLockup'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { useStaffAuth } from '@/lib/staffAuth'
 import {
   getSession,
-  logoutStaff,
   sessionCan,
   subscribeStaff,
 } from '@/lib/staffStore'
@@ -63,6 +63,9 @@ export function DispatchShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const loc = useLocation()
   const session = useSyncExternalStore(subscribeStaff, getSession, getSession)
+  // Real sign-in (a texted code). 'off' in local dev, where the name chosen
+  // on this device is all there is.
+  const staffAuth = useStaffAuth()
 
   useEffect(() => {
     setOpen(false)
@@ -226,13 +229,32 @@ export function DispatchShell({ children }: { children: ReactNode }) {
           >
             Client portal →
           </Link>
-          <button
-            type="button"
-            onClick={() => logoutStaff()}
-            className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm text-muted hover:bg-surface-2 hover:text-cream"
-          >
-            Sign out
-          </button>
+          {session && staffAuth.state === 'signed_out' && staffAuth.ready ? (
+            <Link
+              to={`/staff/sign-in?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`}
+              onClick={() => setOpen(false)}
+              data-testid="staff-verify-link"
+              className="flex min-h-11 items-center rounded-md px-3 text-sm text-gold hover:bg-surface-2"
+            >
+              Sign in with a code →
+            </Link>
+          ) : null}
+          <div className="flex min-h-11 items-center gap-1 rounded-md pl-3 text-sm text-muted">
+            <span className="min-w-0 flex-1 leading-tight" data-testid="staff-signed-in-as">
+              <span className="block text-[11px]">
+                {staffAuth.state === 'signed_out' ? 'On this device as' : 'Signed in as'}
+              </span>
+              <span className="block truncate text-cream">{session?.name ?? 'nobody'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void staffAuth.signOut()}
+              data-testid="staff-sign-out"
+              className="flex min-h-11 shrink-0 items-center rounded-md px-3 hover:bg-surface-2 hover:text-cream"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </aside>
 
