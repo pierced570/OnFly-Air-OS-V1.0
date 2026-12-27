@@ -409,6 +409,7 @@ export function PortalDesktopApp(props: {
       })
       if (s.nextLabel) built.nextEvent = s.nextLabel.toUpperCase()
       built.pod = view?.proofOfDelivery ?? null
+      built.pickup = view?.pickupProof ?? null
       byId.set(s.id, built)
     }
 
@@ -2521,6 +2522,11 @@ function DetailCard(props: {
         </div>
       </div>
 
+      {t.pickup ? (
+        <div style={{ padding: '0 16px', marginTop: 12 }}>
+          <PortalPodCard pod={t.pickup} kind="pickup" />
+        </div>
+      ) : null}
       {t.pod ? (
         <div style={{ padding: '0 16px', marginTop: 12 }}>
           <PortalPodCard pod={t.pod} />

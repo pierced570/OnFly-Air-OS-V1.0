@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import { loadRateAskView } from '@/lib/rateAskOperator'
 import {
   OfferBoardChrome,
   offerBtnNo,
@@ -26,6 +27,7 @@ import {
  */
 export default function OfferPublicPage() {
   const { token } = useParams()
+  const navigate = useNavigate()
   const [found, setFound] = useState<{
     trip: TripStoreRow
     offer: OfferRow
@@ -40,6 +42,14 @@ export default function OfferPublicPage() {
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    // A yes-or-no rate ask has its own, simpler page. An old link to this
+    // page for such an offer lands there instead of on the quote form.
+    void loadRateAskView(token ?? '')
+      .then((ask) => {
+        if (cancelled || !ask) return
+        navigate(`/ask/${encodeURIComponent(token ?? '')}`, { replace: true })
+      })
+      .catch(() => undefined)
     void resolveOfferByToken(token ?? '')
       .then((hit) => {
         if (cancelled) return
@@ -62,7 +72,7 @@ export default function OfferPublicPage() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, navigate])
 
   const liveNm = useMemo(() => {
     if (!found) return null

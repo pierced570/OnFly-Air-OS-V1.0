@@ -8,14 +8,16 @@ import { useState } from 'react'
 import { formatPodTimeUtc, type ClientPodView } from '@/domain/proofOfDelivery'
 import { PodPhoto } from '@/components/PodPhoto'
 
-export function PortalPodCard(props: { pod: ClientPodView }) {
+export function PortalPodCard(props: { pod: ClientPodView; kind?: 'delivery' | 'pickup' }) {
   const { pod } = props
+  const pickup = props.kind === 'pickup'
+  const what = pickup ? 'pickup' : 'delivery'
   const [zoom, setZoom] = useState(false)
   const when = formatPodTimeUtc(pod.deliveredAt)
 
   return (
     <div
-      data-testid="portal-pod"
+      data-testid={pickup ? 'portal-pickup' : 'portal-pod'}
       style={{
         display: 'flex',
         flexWrap: 'wrap',
@@ -31,7 +33,7 @@ export function PortalPodCard(props: { pod: ClientPodView }) {
         <button
           type="button"
           onClick={() => setZoom((z) => !z)}
-          aria-label={zoom ? 'Shrink delivery photo' : 'Enlarge delivery photo'}
+          aria-label={zoom ? `Shrink ${what} photo` : `Enlarge ${what} photo`}
           style={{
             padding: 0,
             border: 0,
@@ -42,7 +44,7 @@ export function PortalPodCard(props: { pod: ClientPodView }) {
         >
           <PodPhoto
             photo={pod.photo}
-            alt="Photo of the delivery"
+            alt={`Photo of the ${what}`}
             style={{
               width: zoom ? '100%' : 72,
               height: zoom ? 'auto' : 72,
@@ -62,7 +64,7 @@ export function PortalPodCard(props: { pod: ClientPodView }) {
             letterSpacing: '.02em',
           }}
         >
-          Proof of delivery
+          {pickup ? 'Picked up' : 'Proof of delivery'}
         </div>
         <div
           style={{
@@ -71,9 +73,13 @@ export function PortalPodCard(props: { pod: ClientPodView }) {
             marginTop: 5,
           }}
         >
-          {pod.recipientName
-            ? `Received by ${pod.recipientName}`
-            : 'Delivery confirmed'}
+          {pickup
+            ? pod.recipientName
+              ? `Handed over by ${pod.recipientName}`
+              : 'Pickup confirmed'
+            : pod.recipientName
+              ? `Received by ${pod.recipientName}`
+              : 'Delivery confirmed'}
         </div>
         {when ? (
           <div

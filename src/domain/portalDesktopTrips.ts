@@ -80,6 +80,8 @@ export type PortalDesktopTrip = {
   state: string
   /** Proof of delivery for the client: photo, recipient name, UTC time. */
   pod?: ClientPodView | null
+  /** Proof of pickup for the client: photo, who handed it over, UTC time. */
+  pickup?: ClientPodView | null
 }
 
 export type PortalDesktopDocRow = {

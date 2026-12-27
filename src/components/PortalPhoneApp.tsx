@@ -482,6 +482,7 @@ export function PortalPhoneApp(props: {
       })
       if (s.nextLabel) built.nextEvent = s.nextLabel.toUpperCase()
       built.pod = view?.proofOfDelivery ?? null
+      built.pickup = view?.pickupProof ?? null
       byId.set(s.id, built)
     }
     for (const p of props.pending) {
@@ -1341,6 +1342,11 @@ export function PortalPhoneApp(props: {
                   )
                 })}
               </div>
+              {selected.pickup ? (
+                <div style={{ marginTop: 12 }}>
+                  <PortalPodCard pod={selected.pickup} kind="pickup" />
+                </div>
+              ) : null}
               {selected.pod ? (
                 <div style={{ marginTop: 12 }}>
                   <PortalPodCard pod={selected.pod} />

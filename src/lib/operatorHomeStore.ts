@@ -118,7 +118,7 @@ export async function createOperatorHomeLink(
         return {
           ok: false,
           reason: denied
-            ? 'Links can only be created by signed-in staff. Ask an admin to create this operator link.'
+            ? 'Sign in with a code first. Operator links can only be created by signed-in staff.'
             : `Could not create the link${error?.message ? ` — ${error.message}` : ''}`,
         }
       }

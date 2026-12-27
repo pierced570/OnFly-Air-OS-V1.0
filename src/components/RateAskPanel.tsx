@@ -322,7 +322,22 @@ function AskRow(props: {
           />
         ) : null}
       </div>
-      {problem ? <div className="op-alert">{problem}</div> : null}
+      {problem ? (
+        <div className="op-alert">
+          {problem}
+          {/sign in with a code/i.test(problem) ? (
+            <>
+              {' '}
+              <Link
+                to={`/staff/sign-in?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`}
+                data-testid="ra-sign-in"
+              >
+                Sign in
+              </Link>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -21,6 +21,7 @@ import {
 import { haversineNm } from '@/domain/geo'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
 import {
+  clientPickupViewForTrip,
   clientPodViewForTrip,
   type ClientPodView,
 } from '@/domain/proofOfDelivery'
@@ -506,6 +507,8 @@ export type PortalTrackingView = {
    * The recipient's phone number and the driver note never reach the client.
    */
   proofOfDelivery: ClientPodView | null
+  /** Proof of pickup, same cut: photo, who handed it over, UTC time. */
+  pickupProof: ClientPodView | null
   /** Client-facing itinerary stops (pickup → FBOs → delivery). */
   stops: TrackingStop[]
   /** Snapshot facts for the hero / aircraft panel. */
@@ -1894,6 +1897,7 @@ export function buildPortalTrackingView(
       url: d.url,
     })),
     proofOfDelivery: clientPodViewForTrip(trip),
+    pickupProof: clientPickupViewForTrip(trip),
     stops: buildTrackingStops(trip),
     flightFacts,
     cargo,
