@@ -1169,7 +1169,7 @@ const SEEDS: Seed[] = [
     name: 'Hawker 700 / 800 / 900',
     cls: MJ,
     typeCodes: ['H25B', 'H25A', 'H25C'],
-    match: [/hawker[- ]?(7|8|9|1000)|hs-?125|bae-?125/],
+    match: [/hawker[- ]?(7|8|9|1000)|hs-?125|bae-?125|^hawker$/],
     seats: 8,
     door: [27, 51, 'Airstair door'],
     cabin: [256, 72, 68],
@@ -1382,7 +1382,7 @@ const SEEDS: Seed[] = [
     name: 'Embraer ERJ-135 / 145 / Legacy 600',
     cls: HJ,
     typeCodes: ['E135', 'E145', 'E35L'],
-    match: [/emb-?1[34]5|legacy (6\d0|shuttle)|embraer legacy|\berj-?1[34]5/],
+    match: [/emb-?1[34]5|legacy (6\d0|shuttle)|embr\w+ legacy|\berj-?1[34]5/],
     seats: 37,
     door: [30, 68, 'Airstair door'],
     cabin: [504, 83, 72],
@@ -1463,7 +1463,7 @@ const CLASS_SEEDS: Seed[] = [
     name: 'Twin turboprop',
     cls: TTP,
     typeCodes: [],
-    match: [],
+    match: [/bandit|bandeirante|emb-?110/],
     seats: 7,
     door: [27, 51, 'Airstair door'],
     cabin: [150, 54, 57],
@@ -1478,7 +1478,7 @@ const CLASS_SEEDS: Seed[] = [
     name: 'Light jet',
     cls: LJ,
     typeCodes: ['EA50', 'FA10'],
-    match: [/\bea-?500|eclipse|falcon[- ]10\b|falcon 100/],
+    match: [/\bea-?500|eclipse|falcon[- ]10\b|falcon 100|^(cessna )?citation$/],
     seats: 5,
     door: [24, 47, 'Airstair door'],
     cabin: [110, 55, 54],
@@ -1635,4 +1635,60 @@ export const CONFIDENCE_LABEL: Record<Confidence, string> = {
 /** "49 × 50 in" */
 export function doorSizeLine(d: DoorSpec): string {
   return `${d.widthIn} × ${d.heightIn} in`
+}
+
+// ───────── Pictures a client is shown ─────────
+
+/** A picture of a quoted type for a client email. */
+export interface ClientAircraftPicture {
+  /** Absolute address — a mail client cannot load a path on our site. */
+  src: string
+  alt: string
+  /** "Typical <type> — the actual aircraft may differ". */
+  caption: string
+  width: number
+  height: number
+}
+
+/** Size of the email tiles in public/aircraft/email. */
+export const EMAIL_TILE_SIZE = { width: 640, height: 300 } as const
+
+/**
+ * "https://ofaops.onflyair.com" from any address on the public site. Null for
+ * anything a client's mail app could not load: not https, or this computer.
+ */
+export function publicSiteOrigin(url: string | null | undefined): string | null {
+  const raw = (url ?? '').trim()
+  if (!raw) return null
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'https:') return null
+    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]') return null
+    return u.origin
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The picture for a quoted aircraft type in a client email, or null when we
+ * have no profile for the type or no public address to load the picture from.
+ * `siteUrl` is any https address on the app (the accept link, the tracking
+ * link, the app address) — only its site is used.
+ */
+export function emailPictureFor(
+  typeName: string | null | undefined,
+  siteUrl: string | null | undefined,
+): ClientAircraftPicture | null {
+  const origin = publicSiteOrigin(siteUrl)
+  if (!origin) return null
+  const profile = profileForModel(typeName)
+  if (!profile) return null
+  const name = profile.classLevel ? profile.name.toLowerCase() : profile.name
+  return {
+    src: `${origin}${emailTilePath(profile)}`,
+    alt: `Side view of a typical ${name}`,
+    caption: pictureCaption(profile),
+    ...EMAIL_TILE_SIZE,
+  }
 }

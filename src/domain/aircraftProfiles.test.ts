@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import networkJson from '@/fixtures/network.json'
 import packJson from '@/fixtures/operator_directory.json'
 import { AIRCRAFT_CLASSES, type AircraftClass, type DirectoryPack } from '@/domain/operatorDirectory'
 import {
@@ -9,6 +10,7 @@ import {
   CLASS_PROFILES,
   classRenderPath,
   doorSizeLine,
+  emailPictureFor,
   emailTilePath,
   outlinePath,
   pictureCaption,
@@ -16,7 +18,9 @@ import {
   profileForClass,
   profileForModel,
   profileForTypeCode,
+  publicSiteOrigin,
 } from '@/domain/aircraftProfiles'
+import { CANONICAL_AIRCRAFT_TYPES } from '@/domain/typeAlias'
 
 const pack = packJson as unknown as DirectoryPack
 
@@ -349,6 +353,49 @@ describe('aircraft profiles — matching', () => {
     for (const p of AIRCRAFT_PROFILES) {
       if (!p.altDoor || p.id === 'dc6') continue
       expect(p.altDoor.widthIn, p.id).toBeGreaterThan(p.door.widthIn)
+    }
+  })
+})
+
+describe('pictures a client is shown', () => {
+  it('takes the public site from any https address on it', () => {
+    expect(publicSiteOrigin('https://ofaops.onflyair.com/accept/abc?x=1')).toBe('https://ofaops.onflyair.com')
+    expect(publicSiteOrigin(' https://ofaops.onflyair.com ')).toBe('https://ofaops.onflyair.com')
+    for (const bad of ['', null, undefined, '/accept/abc', 'http://ofaops.onflyair.com', 'https://localhost:5173/x', 'http://127.0.0.1:5173', 'not a url']) {
+      expect(publicSiteOrigin(bad), String(bad)).toBeNull()
+    }
+  })
+
+  it('builds an absolute picture address with the "typical" caption', () => {
+    expect(emailPictureFor('Pilatus PC-12', 'https://ofaops.onflyair.com/accept/abc')).toEqual({
+      src: 'https://ofaops.onflyair.com/aircraft/email/pc12.png',
+      alt: 'Side view of a typical Pilatus PC-12',
+      caption: 'Typical Pilatus PC-12 — the actual aircraft may differ',
+      width: 640,
+      height: 300,
+    })
+    expect(emailPictureFor('Bonanza', 'https://ofaops.onflyair.com')?.caption).toBe(
+      'Typical single-engine piston — the actual aircraft may differ',
+    )
+    expect(emailPictureFor('Pilatus PC-12', 'http://localhost:5173')).toBeNull()
+    expect(emailPictureFor('Airship', 'https://ofaops.onflyair.com')).toBeNull()
+    expect(emailPictureFor('', 'https://ofaops.onflyair.com')).toBeNull()
+  })
+
+  it('has a picture on disk for every type name a quote can carry', () => {
+    const names = new Set<string>(CANONICAL_AIRCRAFT_TYPES)
+    const net = networkJson as unknown as {
+      type_specs?: Array<{ type_name?: string }>
+      aircraft?: Array<{ type_name?: string }>
+    }
+    for (const t of net.type_specs ?? []) if (t.type_name) names.add(t.type_name)
+    for (const a of net.aircraft ?? []) if (a.type_name) names.add(a.type_name)
+    expect(names.size).toBeGreaterThan(60)
+    for (const name of names) {
+      const p = profileForModel(name)
+      expect(p, name).not.toBeNull()
+      const file = path.join(process.cwd(), 'public', emailTilePath(p!))
+      expect(existsSync(file), `${name} → ${file}`).toBe(true)
     }
   })
 })

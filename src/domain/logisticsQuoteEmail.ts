@@ -7,6 +7,7 @@
  * client portal and the ETA sheet. Everything stacks, so it reads on a phone.
  */
 
+import { emailPictureFor } from '@/domain/aircraftProfiles'
 import { BRAND_EMAIL, BRAND_PHONE } from '@/domain/brand'
 import type {
   CharterQuoteMissionChip,
@@ -19,6 +20,7 @@ import {
 } from '@/domain/clientLogisticsQuote'
 import {
   EMAIL_TOKENS as T,
+  emailAircraftPicture,
   emailButton,
   emailCard,
   emailChip,
@@ -55,6 +57,11 @@ export type LogisticsQuoteEmailInput = {
   dispatcherLine?: string | null
   /** Optional post-book tracking hint URL/path. */
   trackingHintUrl?: string | null
+  /**
+   * Where aircraft pictures load from: any https address on the public app.
+   * Left out, the accept link's site is used. Pass null for no pictures.
+   */
+  pictureSiteUrl?: string | null
 }
 
 const DEFAULT_DISCLOSURE =
@@ -123,6 +130,7 @@ export function renderLogisticsQuoteEmailHtml(
     .map((c) => emailChip(c.label))
     .join('')
   const acceptUrl = input.acceptUrl?.trim() || null
+  const pictureSite = input.pictureSiteUrl === undefined ? acceptUrl : input.pictureSiteUrl
 
   const hero = `${emailEyebrow(ref ? `${input.title} · ${ref}` : input.title)}
               <div class="of-po" style="margin-top:8px;font-size:28px;font-weight:600;color:${T.text};line-height:1.15;letter-spacing:-0.03em">${escapeHtml(lane)}</div>
@@ -132,7 +140,7 @@ export function renderLogisticsQuoteEmailHtml(
   const optionRows = input.options.length
     ? input.options
         .map((opt) =>
-          emailRow(emailCard(renderOptionCard(opt, acceptUrl)), '0 20px 12px'),
+          emailRow(emailCard(renderOptionCard(opt, acceptUrl, pictureSite)), '0 20px 12px'),
         )
         .join('\n')
     : emailRow(
@@ -178,11 +186,16 @@ function defaultIntro(optionCount: number): string {
 /** Email / desk-preview CTA — real Accept buttons live on /accept only. */
 export { PORTAL_ACCEPT_CTA } from '@/domain/clientLogisticsQuote'
 
-/** Option number + aircraft, price, the stage times, then the one button. */
+/** Option number + aircraft, price, a picture of the type, the stage times, then the one button. */
 function renderOptionCard(
   opt: LogisticsQuoteOptionView,
   acceptUrl: string | null,
+  pictureSite: string | null,
 ): string {
+  // A typical aircraft of the quoted type — never the operator's own aircraft.
+  const pic = emailPictureFor(opt.aircraft_type, pictureSite)
+  const picture = pic ? emailAircraftPicture(pic) : ''
+
   const stages = opt.milestones.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:14px;border-top:1px solid ${T.line}">
       ${opt.milestones
@@ -214,6 +227,7 @@ function renderOptionCard(
         </td>
       </tr>
     </table>
+    ${picture}
     ${stages}
     <div style="margin-top:${opt.milestones.length ? 2 : 12}px;padding-top:10px;border-top:1px solid ${T.line};font-size:12px;color:${T.muted};line-height:1.45">${escapeHtml(opt.flight_time_label)} &middot; ${escapeHtml(opt.door_to_door_label)}</div>
     ${cta}`

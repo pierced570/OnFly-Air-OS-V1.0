@@ -114,6 +114,21 @@ export function emailDisplayUrl(url: string): string {
   }
 }
 
+/**
+ * A picture of the quoted aircraft type with its caption. The picture is never
+ * a photo of the assigned aircraft, so the caption always travels with it.
+ * The alt text stands in when a mail app blocks pictures.
+ */
+export function emailAircraftPicture(pic: { src: string; alt: string; caption: string }): string {
+  // The width attribute is for mail apps that ignore styles; the rest fill the card.
+  return [
+    '<div style="margin-top:14px">',
+    '<img src="' + escapeAttr(pic.src) + '" alt="' + escapeAttr(pic.alt) + '" width="520" style="display:block;width:100%;height:auto;border:0;border-radius:12px;color:' + T.muted + ';font-size:12px" />',
+    '<div style="margin-top:6px;font-size:11px;color:' + T.muted + ';line-height:1.4">' + escapeHtml(pic.caption) + '</div>',
+    '</div>',
+  ].join('')
+}
+
 /** Logo art is cream/gold (light) — it only ever sits on the dark card. */
 export function emailWordmark(logoUrl?: string | null): string {
   const logo = logoUrl?.trim()
