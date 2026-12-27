@@ -13,6 +13,7 @@
 import { isAssignableAircraftTail } from '@/domain/aircraftTail'
 import { haversineNm } from '@/domain/geo'
 import {
+  estimateFlightMin,
   formatWhenUtc,
   operatorNameKey,
   rateAskStatus,
@@ -454,6 +455,13 @@ function minutesBetween(a: string | null, b: string | null): number | null {
   return Math.round((e - s) / 60000)
 }
 
+/** True when both times are set and less than a minute apart. */
+function sameMinute(a: string | null, b: string | null): boolean {
+  const s = Date.parse(String(a ?? ''))
+  const e = Date.parse(String(b ?? ''))
+  return Number.isFinite(s) && Number.isFinite(e) && Math.abs(e - s) < 60000
+}
+
 function stepStatus(raw: string): OperatorJobStep['status'] {
   return raw === 'done' ? 'done' : raw === 'active' ? 'active' : 'pending'
 }
@@ -476,8 +484,9 @@ export function statementRowFor(
   lookup: StatementAirportLookup,
 ): OperatorStatementRow {
   const air = trip.legs.filter((l) => l.type === 'air_leg')
+  const ask = trip.offer?.ask ?? null
   let nm: number | null = air.length ? 0 : null
-  let est: number | null = null
+  let plan: number | null = air.length ? 0 : null
   let actual: number | null = null
   for (const l of air) {
     const a = l.origin ? lookup(l.origin) : null
@@ -485,8 +494,12 @@ export function statementRowFor(
     if (nm != null && a && b) nm += haversineNm(a.lat, a.lon, b.lat, b.lon)
     else nm = null
 
+    // Checking a step in re-times the plan around what really happened, so a
+    // plan that ends exactly when the leg was logged is no longer an estimate.
     const e = minutesBetween(l.est_start, l.est_end)
-    if (e != null) est = (est ?? 0) + e
+    const retimed = sameMinute(l.est_end, l.actual_end)
+    if (plan != null && e != null && !retimed) plan += e
+    else plan = null
 
     // A one-tap check-in stamps start and end together, so the real start is
     // when the step before it was logged.
@@ -510,6 +523,20 @@ export function statementRowFor(
     ''
   const invoice = trip.invoices[trip.invoices.length - 1] ?? null
 
+  // Distance: measured between the airports; the figure in the trip offer
+  // stands in until the airport list has loaded or when a code is unknown.
+  const measuredNm = nm != null && nm > 0 ? Math.round(nm) : null
+  const distanceNm =
+    measuredNm ?? (ask && ask.distance_nm > 0 ? Math.round(ask.distance_nm) : null)
+  // Estimated time: what the trip offer said, else the plan if it still
+  // stands, else worked out from the distance.
+  const est =
+    ask && ask.flight_min > 0
+      ? Math.round(ask.flight_min)
+      : plan != null && plan > 0
+        ? plan
+        : estimateFlightMin(distanceNm, ask?.aircraft_class)
+
   return {
     trip_id: trip.id,
     trip_label: trip.label,
@@ -518,7 +545,7 @@ export function statementRowFor(
       : '',
     route: legRoute(air, trip.lane),
     tail: trip.tail,
-    distance_nm: nm != null && nm > 0 ? Math.round(nm) : null,
+    distance_nm: distanceNm,
     est_min: est,
     actual_min: actual,
     amount: trip.agreed_amount,

@@ -256,6 +256,38 @@ describe('buildOperatorHome', () => {
     expect(row.distance_nm).toBeLessThan(370)
   })
 
+  it('keeps an estimate after check-ins have re-timed the plan', () => {
+    // What the app really stores once every step is checked in: each plan
+    // now ends when its step was logged.
+    const retimed: StatementTripLike = {
+      ...flownTrip(),
+      legs: flownTrip().legs.map((l) =>
+        l.type === 'air_leg'
+          ? { ...l, est_start: '2026-12-20T13:00:00Z', est_end: l.actual_end }
+          : l,
+      ),
+    }
+    const row = buildOperatorHome(toOperatorSafeTrips([retimed], 'Alder Air'), lookup)
+      .statement[0]!.rows[0]!
+    // No trip offer terms on this job: worked out from the distance.
+    expect(row.est_min).toBe(95)
+    expect(row.actual_min).toBe(105)
+
+    // With a trip offer at a set rate, the time stated in it is the estimate.
+    const asked = toOperatorSafeTrips([retimed], 'Alder Air', [
+      { ...ASK, offer_id: 'o-a', trip_id: 'trip-flown', flight_min: 110, distance_nm: 360, answer: 'yes' },
+    ])
+    const askedRow = buildOperatorHome(asked, lookup).statement[0]!.rows[0]!
+    expect(askedRow.est_min).toBe(110)
+    // Airports known: the measured distance wins over the stated one.
+    expect(askedRow.distance_nm).not.toBe(360)
+
+    // Airport list not loaded yet: the trip offer's distance stands in.
+    const early = buildOperatorHome(asked, () => null).statement[0]!.rows[0]!
+    expect(early.distance_nm).toBe(360)
+    expect(early.est_min).toBe(110)
+  })
+
   it('marks the invoice as in once this operator uploaded one', () => {
     const trip: StatementTripLike = {
       ...flownTrip(),

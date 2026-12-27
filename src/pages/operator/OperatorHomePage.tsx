@@ -114,6 +114,11 @@ function InvoiceForm(props: {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  /** A field's message goes away as soon as the operator starts fixing it. */
+  function clearError(field: keyof OperatorInvoiceErrors) {
+    setErrors((p) => (p[field] ? { ...p, [field]: undefined } : p))
+  }
+
   function onPick(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null
     e.target.value = ''
@@ -193,7 +198,10 @@ function InvoiceForm(props: {
           <input
             id={`${ids}-num`}
             value={number}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) => {
+              setNumber(e.target.value)
+              clearError('invoice_number')
+            }}
             autoComplete="off"
             enterKeyHint="next"
             data-testid="op-invoice-number"
@@ -211,7 +219,10 @@ function InvoiceForm(props: {
             <input
               id={`${ids}-amt`}
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value)
+                clearError('amount')
+              }}
               inputMode="decimal"
               autoComplete="off"
               data-testid="op-invoice-amount"
@@ -228,7 +239,10 @@ function InvoiceForm(props: {
               id={`${ids}-due`}
               type="date"
               value={due}
-              onChange={(e) => setDue(e.target.value)}
+              onChange={(e) => {
+                setDue(e.target.value)
+                clearError('due_date')
+              }}
               data-testid="op-invoice-due"
             />
           </div>

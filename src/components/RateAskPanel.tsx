@@ -651,10 +651,12 @@ export function RateAskPanel(props: { tripId: string }) {
         <div className="g-panel g-panel--dense op-sec" data-testid="ra-rows">
           <h2>
             Operators asked
-            <small>
-              {rows.filter((r) => r.status === 'yes').length} said yes ·{' '}
-              {rows.filter((r) => r.status === 'open').length} waiting ·{' '}
-              {rows.filter((r) => r.status === 'no').length} said no
+            <small data-testid="ra-summary">
+              {rows.some((r) => r.status === 'won')
+                ? `Awarded to ${rows.find((r) => r.status === 'won')!.operator_name}`
+                : `${rows.filter((r) => r.status === 'yes').length} said yes · ${
+                    rows.filter((r) => r.status === 'open').length
+                  } waiting · ${rows.filter((r) => r.status === 'no').length} said no`}
             </small>
           </h2>
           {rows.map((r) => (
