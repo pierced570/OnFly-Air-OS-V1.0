@@ -9,6 +9,7 @@ import { useLocation } from 'react-router-dom'
 import {
   PORTAL_INSTALL_DISMISS_KEY,
   buildPortalInstallState,
+  detectInstallPlatform,
   type PortalInstallPlatform,
 } from '@/domain/portalPwa'
 
@@ -70,7 +71,12 @@ export function PortalInstallBanner(props: {
   const density = props.density ?? 'banner'
   const [dismissed, setDismissed] = useState(false)
   const [ready, setReady] = useState(false)
-  const [platform, setPlatform] = useState<PortalInstallPlatform>('unknown')
+  // Known from the first paint, so the banner never shows the wrong word first.
+  const [platform, setPlatform] = useState<PortalInstallPlatform>(() =>
+    typeof window === 'undefined'
+      ? 'unknown'
+      : detectInstallPlatform(window.navigator.userAgent),
+  )
   const [offer, setOffer] = useState(true)
   const [showIosHint, setShowIosHint] = useState(false)
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(
@@ -113,6 +119,8 @@ export function PortalInstallBanner(props: {
   if (ready && !offer) return null
 
   const showChromeInstall = Boolean(deferred)
+  const deviceWord =
+    platform === 'desktop' ? 'computer' : platform === 'unknown' ? 'device' : 'phone'
   const dark = variant === 'dark'
   const glass = variant === 'glass'
   const shell = dark
@@ -208,9 +216,7 @@ export function PortalInstallBanner(props: {
           <b>Add to Home Screen</b>
           <span className="sep"> — </span>
           <span className="rest">
-            full-screen OnFly on this{' '}
-            {platform === 'desktop' ? 'computer' : platform === 'unknown' ? 'device' : 'phone'}: book,
-            quote, track.
+            full-screen OnFly on this {deviceWord}: book, quote, track.
           </span>
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -270,7 +276,7 @@ export function PortalInstallBanner(props: {
               Add to Home Screen
             </span>
             {' · '}
-            Full-screen OnFly on this phone — book, quote, track.
+            Full-screen OnFly on this {deviceWord} — book, quote, track.
           </p>
           <div className="flex shrink-0 items-center gap-2">
             {showChromeInstall ? (
