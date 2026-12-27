@@ -1,4 +1,5 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useMemo, useState, useSyncExternalStore } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   LEAD_KIND_LABELS,
   LEAD_KINDS,
@@ -23,6 +24,14 @@ import {
   updateLead,
 } from '@/lib/leadStore'
 import { getSession, subscribeStaff } from '@/lib/staffStore'
+
+// Lazy: the freight-lane pack loads only when that tab is opened.
+const FreightLeadsPanel = lazy(() => import('@/pages/leads/FreightLeadsPanel'))
+
+const LEAD_TABS = [
+  { id: 'people', label: 'People' },
+  { id: 'freight', label: 'Freight lanes' },
+] as const
 
 const input =
   'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2.5 text-sm text-cream outline-none focus:border-gold'
@@ -105,6 +114,8 @@ export default function LeadsPage() {
   const allLeads = useSyncExternalStore(subscribeLeads, listLeads, listLeads)
   const session = useSyncExternalStore(subscribeStaff, getSession, getSession)
   const ownerDefault = session?.name ?? ''
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'freight' ? 'freight' : 'people'
 
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<LeadKind | 'all'>('all')
@@ -210,18 +221,50 @@ export default function LeadsPage() {
           </div>
           <h1 className="mt-1 text-2xl font-semibold text-cream">Leads</h1>
           <p className="mt-1 max-w-xl text-sm text-muted">
-            Who you talked to, at which company — log touches and queue the next
-            follow-up.
+            {tab === 'freight'
+              ? 'Lanes with repeat freight flights in the last 30 days — who to ask, and who owns the ask.'
+              : 'Who you talked to, at which company — log touches and queue the next follow-up.'}
           </p>
         </div>
-        <button
-          type="button"
-          className="tap rounded-md bg-gold px-4 py-2.5 text-sm font-medium text-ink"
-          onClick={openAdd}
-        >
-          + Add lead
-        </button>
+        {tab === 'people' && (
+          <button
+            type="button"
+            className="tap rounded-md bg-gold px-4 py-2.5 text-sm font-medium text-ink"
+            onClick={openAdd}
+          >
+            + Add lead
+          </button>
+        )}
       </header>
+
+      <div
+        className="inline-flex gap-1 self-start rounded-lg border border-border bg-surface p-1"
+        role="tablist"
+        aria-label="Lead lists"
+      >
+        {LEAD_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setParams(t.id === 'people' ? {} : { tab: t.id }, { replace: true })}
+            className={[
+              'min-h-11 rounded-md px-4 text-sm font-medium transition-colors',
+              tab === t.id ? 'bg-gold/15 text-gold' : 'text-muted hover:bg-surface-2 hover:text-cream',
+            ].join(' ')}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'freight' ? (
+        <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+          <FreightLeadsPanel />
+        </Suspense>
+      ) : (
+        <>
 
       {needsTouch > 0 && (
         <button
@@ -611,6 +654,8 @@ export default function LeadsPage() {
           )
         })}
       </ul>
+        </>
+      )}
     </div>
   )
 }
