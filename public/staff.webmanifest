@@ -1,0 +1,60 @@
+{
+  "id": "/dispatch",
+  "name": "OnFly Dispatch",
+  "short_name": "Dispatch",
+  "description": "OnFly staff app: new jobs, operator finder, live trips, ground and the trip ledger.",
+  "start_url": "/dispatch",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "browser"
+  ],
+  "background_color": "#08080A",
+  "theme_color": "#0C0C0E",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "lang": "en-US",
+  "shortcuts": [
+    {
+      "name": "New job",
+      "url": "/dispatch?tool=quick"
+    },
+    {
+      "name": "Find an operator",
+      "url": "/network?tab=finder"
+    },
+    {
+      "name": "Trip ledger",
+      "url": "/financials"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/brand/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pwa-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

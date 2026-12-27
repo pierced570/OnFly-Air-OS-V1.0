@@ -5,10 +5,12 @@ import './index.css'
 import { App } from './App'
 import { AppErrorBoundary } from '@/components/AppErrorBoundary'
 import { initAppearance } from '@/lib/appearanceStore'
+import { applyInstallProfile } from '@/lib/installProfile'
 import { registerPortalServiceWorker } from '@/lib/registerPortalServiceWorker'
 import { bootNativeClientShell } from '@/lib/nativeClientShell'
 
 initAppearance()
+applyInstallProfile()
 bootNativeClientShell()
 registerPortalServiceWorker()
 
