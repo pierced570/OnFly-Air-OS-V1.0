@@ -6,21 +6,26 @@
  * FBOs on that field with a forklift.
  */
 
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
+  useCallback,
   useMemo,
   useState,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { AirportLoadingPanel } from '@/components/ground/AirportLoadingPanel'
+import { GroundFinder } from '@/components/ground/GroundFinder'
+import { VanOptions } from '@/components/ground/VanOptions'
+import { ChevronIcon, ForkliftIcon, LockIcon, CheckIcon } from '@/components/ground/groundUi'
+import { GROUND_HELD_REASON, GROUND_HELD_TITLE } from '@/domain/brokerAuthority'
+import type { GroundOrigin } from '@/domain/groundCarriers'
 import {
   GROUND_VEHICLE_KINDS,
   GROUND_VENDOR_FLAG_LABELS,
   GROUND_VENDOR_STATUSES,
   groundTelHref,
-  groundVendorNeedsInfo,
-  insuranceState,
   rateSummary,
   vehicleKindLabel,
   vehicleSummary,
@@ -38,6 +43,7 @@ import {
   upsertGroundCourier,
   type GroundCourier,
 } from '@/lib/groundCourierStore'
+import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { findGroundSupport } from '@/lib/groundSupport'
 import { CopySignupLink, GroundSignupReview } from '@/pages/network/GroundSignupReview'
 
@@ -345,7 +351,7 @@ function NearAirport(props: { vendorCount: number; initialCode?: string | null }
             <div className="g-label">Ground vendors, ranked</div>
             {props.vendorCount === 0 ? (
               <p className="g-body" style={{ marginTop: 6 }}>
-                No ground vendors yet — add the first one below.
+                No couriers with a vehicle on file yet — tap Add a courier above.
               </p>
             ) : (
               <ul style={listStyle} data-testid="ground-near-results">
@@ -442,6 +448,8 @@ function VendorForm(props: {
   onChange: (d: Draft) => void
   onSave: () => void
   onCancel: () => void
+  /** Take this courier off the list (only for a saved row). */
+  onRemove?: () => void
   error: string | null
 }) {
   const d = props.draft
@@ -749,8 +757,98 @@ function VendorForm(props: {
         <button type="button" className="g-ghost" onClick={props.onCancel}>
           Cancel
         </button>
+        {d.id && props.onRemove ? (
+          <button
+            type="button"
+            className="g-ghost"
+            style={{ marginLeft: 'auto' }}
+            onClick={props.onRemove}
+            data-testid="ground-remove"
+          >
+            Remove from my couriers
+          </button>
+        ) : null}
       </div>
     </section>
+  )
+}
+
+/** Staff banner: why ground is (or is not) shown to customers. */
+function AuthorityBanner() {
+  const allowed = useGroundQuotesAllowed()
+  if (allowed) {
+    return (
+      <div className="gnd">
+        <div className="gnd-banner gnd-banner--ok" data-testid="ground-authority-banner" data-allowed="yes">
+          <CheckIcon />
+          <span>
+            <b>Freight broker authority confirmed.</b> Ground can be quoted to customers.
+          </span>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="gnd">
+      <div className="gnd-banner" role="status" data-testid="ground-authority-banner" data-allowed="no">
+        <LockIcon />
+        <span>
+          <b>{GROUND_HELD_TITLE}.</b> {GROUND_HELD_REASON}
+          <Link className="gnd-link" to="/admin#freight-broker-authority" style={{ display: 'flex' }}>
+            Change it in Admin
+          </Link>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** Under the search: how long by road, and who has a forklift at the pickup. */
+function PickupExtras(props: { origin: GroundOrigin | null }) {
+  const { origin } = props
+  const [drop, setDrop] = useState('')
+  const [liftOpen, setLiftOpen] = useState(false)
+  if (!origin) return null
+  const pickupCode = origin.icao || origin.label
+  return (
+    <>
+      <div className="gnd-glass gnd-section" data-testid="ground-drive-check">
+        <label className="gnd-field">
+          <span>Going to (airport or city) — how long by road?</span>
+          <input
+            className="gnd-input"
+            value={drop}
+            onChange={(e) => setDrop(e.target.value)}
+            placeholder="DAY or Dayton, OH"
+            autoComplete="off"
+            autoCapitalize="characters"
+            data-testid="ground-drive-drop"
+          />
+        </label>
+      </div>
+      {drop.trim().length >= 3 ? (
+        <VanOptions pickupCode={pickupCode} dropoffCode={drop} always />
+      ) : null}
+      {origin.icao ? (
+        liftOpen ? (
+          <AirportLoadingPanel airportCode={origin.icao} />
+        ) : (
+          <button
+            type="button"
+            className="gnd-btn"
+            style={{ justifyContent: 'space-between' }}
+            onClick={() => setLiftOpen(true)}
+            data-testid="ground-forklifts-open"
+          >
+            <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+              <ForkliftIcon />
+              Forklifts at {origin.label}
+            </span>
+            <ChevronIcon size={15} />
+          </button>
+        )
+      ) : null}
+    </>
   )
 }
 
@@ -760,34 +858,19 @@ export function GroundCouriersPanel() {
     listGroundCouriers,
     listGroundCouriers,
   )
-  const [q, setQ] = useState('')
+  const [params] = useSearchParams()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Set when a dispatcher asks to see a newly added carrier ranked at its home field.
   const [nearCode, setNearCode] = useState<string | null>(null)
-  const today = new Date().toISOString()
+  const [origin, setOrigin] = useState<GroundOrigin | null>(null)
+  const onOriginChange = useCallback((o: GroundOrigin | null) => setOrigin(o), [])
 
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    if (!needle) return rows
-    return rows.filter((r) =>
-      [
-        r.name,
-        r.phone,
-        r.email,
-        r.service_areas,
-        r.notes,
-        r.home_icao,
-        r.home_city,
-        r.status,
-        r.last_call_note,
-        ...r.vehicles.map((v) => vehicleKindLabel(v.kind)),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle),
-    )
-  }, [rows, q])
+  function editVendor(v: GroundCourier) {
+    setDraft(draftFrom(v))
+    setError(null)
+    window.scrollTo?.({ top: 0, behavior: 'smooth' })
+  }
 
   function save() {
     if (!draft) return
@@ -831,23 +914,19 @@ export function GroundCouriersPanel() {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 1040 }}>
-      <header>
-        <h2 className="g-title">Ground vendors</h2>
-        <p className="g-body" style={{ marginTop: 4 }}>
-          Cargo vans, sprinters, box trucks and hotshots for pickup and
-          delivery legs. Incomplete rows stay listed and are flagged — fill
-          them in when you have the vendor on the phone.
+    <div style={{ display: 'grid', gap: 16, maxWidth: 1040, minWidth: 0 }}>
+      <header className="gnd" style={{ gap: 4 }}>
+        <h2 className="gnd-page-title">Ground</h2>
+        <p className="gnd-page-sub">
+          Vans, couriers and hotshots near a pickup, and who has a forklift on
+          the field. Everyone here is a lead until you approve their courier
+          row.
         </p>
       </header>
 
-      <GroundSignupReview vendors={rows} onShowNear={setNearCode} />
+      <AuthorityBanner />
 
-      <NearAirport
-        key={nearCode ?? 'from-link'}
-        vendorCount={rows.length}
-        initialCode={nearCode}
-      />
+      <GroundSignupReview vendors={rows} onShowNear={setNearCode} />
 
       {draft ? (
         <VendorForm
@@ -858,141 +937,67 @@ export function GroundCouriersPanel() {
             setDraft(null)
             setError(null)
           }}
+          onRemove={() => {
+            if (draft.id && window.confirm(`Remove ${draft.name} from your couriers?`)) {
+              removeGroundCourier(draft.id)
+              setDraft(null)
+              setError(null)
+            }
+          }}
           error={error}
         />
       ) : null}
 
-      <section className="g-panel g-panel--dense" style={{ padding: 16 }}>
-        <div
+      <GroundFinder
+        key={nearCode ?? 'from-link'}
+        initialPickup={nearCode}
+        onEditVendor={editVendor}
+        onOriginChange={onOriginChange}
+        actions={
+          <>
+            <button
+              type="button"
+              className="gnd-btn"
+              onClick={() => {
+                setDraft(emptyDraft())
+                setError(null)
+                window.scrollTo?.({ top: 0, behavior: 'smooth' })
+              }}
+              data-testid="ground-add"
+            >
+              Add a courier
+            </button>
+            <CopySignupLink />
+          </>
+        }
+      >
+        <PickupExtras origin={origin} />
+      </GroundFinder>
+
+      <details
+        className="g-panel g-panel--dense"
+        style={{ padding: 0 }}
+        open={params.get('lb') != null || undefined}
+        data-testid="ground-piece-check"
+      >
+        <summary
           style={{
+            cursor: 'pointer',
+            minHeight: 48,
+            padding: '0 16px',
             display: 'flex',
-            gap: 10,
             alignItems: 'center',
-            flexWrap: 'wrap',
+            font: '600 13.5px/1.2 var(--ofa-font)',
           }}
         >
-          <h3 className="g-kicker" style={{ marginRight: 'auto' }}>
-            Directory · {rows.length}
-          </h3>
-          <span className="g-field" style={{ height: 38, flex: '1 1 220px', maxWidth: 320 }}>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search name, base, vehicle…"
-              aria-label="Search ground vendors"
-            />
-          </span>
-          <button
-            type="button"
-            className="g-btn g-btn--sm"
-            onClick={() => {
-              setDraft(emptyDraft())
-              setError(null)
-            }}
-            data-testid="ground-add"
-          >
-            Add vendor
-          </button>
-          <CopySignupLink />
-        </div>
-
-        {filtered.length === 0 ? (
-          <p className="g-body" style={{ marginTop: 12 }}>
-            {rows.length === 0
-              ? 'No ground vendors yet.'
-              : 'No vendor matches that search.'}
-          </p>
-        ) : (
-          <ul style={{ ...listStyle, marginTop: 12 }} data-testid="ground-directory">
-            {filtered.map((r) => {
-              const needs = groundVendorNeedsInfo(r)
-              const ins = insuranceState(r.insurance_expiry, today)
-              return (
-                <li key={r.id} className="g-row" style={rowStyle} data-testid="ground-vendor-row">
-                  <div className="g-row-txt" style={{ minWidth: 220 }}>
-                    <span className="g-row-t">{r.name}</span>
-                    <span className="g-row-s">
-                      {[
-                        r.home_icao || r.home_city || 'Home base unknown',
-                        r.service_radius_mi != null
-                          ? `${Math.round(r.service_radius_mi)} mi radius`
-                          : null,
-                        r.is_24_7 ? '24/7' : null,
-                        rateSummary(r) || null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                    {r.vehicles.length ? (
-                      <span className="g-row-s">
-                        {r.vehicles.map(vehicleSummary).join('  |  ')}
-                      </span>
-                    ) : null}
-                    {r.service_areas ? (
-                      <span className="g-row-s">Areas: {r.service_areas}</span>
-                    ) : null}
-                    {r.last_call_note ? (
-                      <span className="g-row-s">
-                        Last call
-                        {r.last_call_at ? ` ${r.last_call_at.slice(0, 10)}` : ''}:{' '}
-                        {r.last_call_note}
-                      </span>
-                    ) : null}
-                    {r.notes ? (
-                      <span className="g-row-s" style={{ whiteSpace: 'pre-line' }}>
-                        {r.notes}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span className={STATUS_CHIP[r.status]}>
-                      {vendorStatusLabel(r.status)}
-                    </span>
-                    {!r.active ? <span className="g-chip g-chip--red">Inactive</span> : null}
-                    {ins === 'expired' ? (
-                      <span className="g-chip g-chip--red">Insurance expired</span>
-                    ) : ins === 'expiring' ? (
-                      <span className="g-chip g-chip--attn">Insurance expiring</span>
-                    ) : null}
-                    {needs.length ? (
-                      <span className="g-chip g-chip--attn" title={needs.join(', ')}>
-                        Needs: {needs.slice(0, 3).join(', ')}
-                        {needs.length > 3 ? ` +${needs.length - 3}` : ''}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <CallLink phone={r.phone} />
-                    <button
-                      type="button"
-                      className="g-pill"
-                      onClick={() => {
-                        setDraft(draftFrom(r))
-                        setError(null)
-                        window.scrollTo?.({ top: 0, behavior: 'smooth' })
-                      }}
-                      data-testid="ground-edit"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="g-pill"
-                      onClick={() => {
-                        if (window.confirm(`Remove ${r.name} from the directory?`)) {
-                          removeGroundCourier(r.id)
-                        }
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
+          Will the piece fit? Check weight and size against vehicles on file
+        </summary>
+        <NearAirport
+          key={nearCode ?? 'from-link'}
+          vendorCount={rows.length}
+          initialCode={nearCode}
+        />
+      </details>
     </div>
   )
 }

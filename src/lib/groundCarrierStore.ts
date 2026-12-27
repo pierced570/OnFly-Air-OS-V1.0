@@ -25,11 +25,13 @@ import {
   type GroundCarrierFacts,
   type GroundCarrierPack,
   type GroundListing,
+  type GroundOrigin,
   type GroundPoint,
 } from '@/domain/groundCarriers'
 import type { GroundCarrierSeed } from '@/domain/groundImport'
 import {
   listGroundCouriers,
+  resolveGroundHomeBase,
   subscribeGroundCouriers,
   upsertGroundCourier,
   type GroundCourier,
@@ -126,7 +128,7 @@ export function loadGroundCarriers(): Promise<void> {
 function factsByKey(): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const key of new Set([...Object.keys(seed), ...Object.keys(staffFacts)])) {
-    out[key] = { ...(seed[key] ?? {}), ...(staffFacts[key] ?? {}) }
+    out[key] = { ...seed[key], ...staffFacts[key] }
   }
   return out
 }
@@ -154,12 +156,28 @@ export function groundAirportPoint(icao: string): GroundPoint | null {
   return ap ? { lat: ap.lat, lon: ap.lon } : null
 }
 
+/** Pickup text (airport code or "City, ST") → a point on the map, or null when it cannot be placed. */
+export function resolveGroundOrigin(text: string): GroundOrigin | null {
+  const base = resolveGroundHomeBase(text)
+  if (!base || base.home_lat == null || base.home_lon == null) return null
+  if (base.via === 'airport') {
+    const ap = lookupAirport(base.home_icao)
+    return {
+      lat: base.home_lat,
+      lon: base.home_lon,
+      icao: base.home_icao,
+      label: ap?.iata || base.home_icao,
+    }
+  }
+  return { lat: base.home_lat, lon: base.home_lon, icao: '', label: base.home_city }
+}
+
 // ---------------------------------------------------------------------------
 // Facts a call fills in
 // ---------------------------------------------------------------------------
 
 export function updateGroundCarrierFacts(key: string, patch: Partial<GroundCarrierFacts>): GroundCarrierFacts {
-  const current = normalizeGroundFacts({ ...(seed[key] ?? {}), ...(staffFacts[key] ?? {}) })
+  const current = normalizeGroundFacts({ ...seed[key], ...staffFacts[key] })
   const next = normalizeGroundFacts({ ...current, ...patch })
   // Store the full answer so an explicit "Unknown" or a cleared number sticks.
   const stored: Partial<GroundCarrierFacts> = { ...compactGroundFacts(next) }

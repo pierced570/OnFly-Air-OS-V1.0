@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { AirportSelect } from '@/components/AirportSelect'
+import { AirportLoadingPanel } from '@/components/ground/AirportLoadingPanel'
 import { lookupAirport } from '@/domain/airports'
 import {
   addFbo,
@@ -543,6 +544,9 @@ export default function FbosPage({
           </ol>
         </section>
       )}
+
+      {/* Who can lift a heavy piece at the selected airport. */}
+      {rankIcao.trim().length >= 3 ? <AirportLoadingPanel airportCode={rankIcao} /> : null}
 
       <ul className="space-y-2">
         {filtered.map((f) => {

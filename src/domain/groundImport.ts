@@ -278,7 +278,7 @@ export function buildGroundCarrierPack(input: GroundCarrierImportInput): GroundC
   const seed: GroundCarrierSeed = {}
   const prevSeed = input.previousSeed ?? {}
   for (const key of new Set([...Object.keys(fresh), ...Object.keys(prevSeed)])) {
-    const merged = orderSeedEntry({ ...(fresh[key] ?? {}), ...(prevSeed[key] ?? {}) })
+    const merged = orderSeedEntry({ ...fresh[key], ...prevSeed[key] })
     if (Object.keys(merged).length) seed[key] = merged
   }
 
