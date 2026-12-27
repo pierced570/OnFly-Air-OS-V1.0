@@ -1,7 +1,8 @@
 /**
  * Money → Exceptions. The daily work queue: operator invoices that could not
- * be accepted on their own, and anything the last check against QuickBooks
- * found. An invoice that matches its PO and quote never shows up here.
+ * be accepted on their own, operators who still need a W-9, and anything the
+ * last check against QuickBooks found. An invoice that matches its PO and
+ * quote never shows up here.
  */
 
 import { useMemo, useRef, useState } from 'react'
@@ -13,6 +14,7 @@ import {
   type InboxItem,
   type ParsedOperatorInvoice,
   type TripRow,
+  type VendorNeedingW9,
 } from '@/domain/ledger'
 import {
   acceptInboxItem,
@@ -27,6 +29,7 @@ import {
 } from '@/lib/ledgerStore'
 import {
   ResultNote,
+  W9Action,
   centsFromInput,
   centsToInput,
   formatDay,
@@ -336,14 +339,110 @@ function InboxCard({ state, item, rows }: { state: LedgerState; item: InboxItem;
   )
 }
 
+const W9_PAGE = 8
+
+const bills = (n: number) => `${n} ${n === 1 ? 'bill' : 'bills'}`
+
+/** "2 bills · $9,400.00 · first due Jan 4, 2027" */
+function w9Waiting(v: VendorNeedingW9): string {
+  if (v.reason === 'paid_without_w9') {
+    return `${bills(v.paid_bills)} already paid · ${formatCents(v.paid_cents)}`
+  }
+  const parts = [
+    bills(v.unpaid_bills),
+    v.unpaid_cents > 0 ? formatCents(v.unpaid_cents) : 'no amount yet',
+    v.earliest_due
+      ? `${v.unpaid_bills === 1 ? 'due' : 'first due'} ${formatDay(v.earliest_due)}`
+      : 'no due date',
+  ]
+  if (v.paid_cents > 0) parts.push(`${formatCents(v.paid_cents)} already paid`)
+  return parts.join(' · ')
+}
+
+function W9Card({
+  state,
+  vendor,
+  onSaved,
+}: {
+  state: LedgerState
+  vendor: VendorNeedingW9
+  onSaved: (result: ActionResult) => void
+}) {
+  const waiting = vendor.reason === 'bill_waiting'
+  return (
+    <div className="lgr-glass lgr-card">
+      <div className="lgr-trip-top">
+        <div style={{ minWidth: 0 }}>
+          <div className="lgr-client" style={{ marginTop: 0 }}>
+            {vendor.operator_name}
+          </div>
+          <div className="lgr-meta">{w9Waiting(vendor)}</div>
+        </div>
+        <span
+          className={`lgr-chip ${waiting ? 'lgr-chip--gold' : 'lgr-chip--red'}`}
+          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+        >
+          {waiting ? 'Bill waiting' : 'Paid without a W-9'}
+        </span>
+      </div>
+      {vendor.similar_on_file ? (
+        <div className="lgr-meta" style={{ marginTop: 0 }}>
+          {vendor.similar_on_file} has a W-9 on file. If this is the same company, record it here too.
+        </div>
+      ) : null}
+      <W9Action state={state} operatorName={vendor.operator_name} onSaved={onSaved} />
+    </div>
+  )
+}
+
+/** Operators with no W-9 on file: bills waiting first, then those already paid. */
+function W9Group({ state, vendors }: { state: LedgerState; vendors: VendorNeedingW9[] }) {
+  const [shown, setShown] = useState(W9_PAGE)
+  const [saved, setSaved] = useState<ActionResult | null>(null)
+  if (!state.w9_ready) {
+    return state.mode === 'live' ? (
+      <div className="lgr-notice" role="note">
+        <span>
+          W-9 checks are not switched on yet. They start once the vendor tax table is added (migration 0052).
+        </span>
+      </div>
+    ) : null
+  }
+  const visible = vendors.slice(0, shown)
+  const more = vendors.length - visible.length
+  return (
+    <>
+      <div className="lgr-eyebrow">W-9 needed before paying · {vendors.length}</div>
+      <ResultNote result={saved} />
+      {vendors.length === 0 ? (
+        <div className="lgr-glass lgr-empty">Every operator with a bill has a W-9 on file.</div>
+      ) : (
+        <div className="lgr-list">
+          {visible.map((v) => (
+            <W9Card key={v.vendor_key} state={state} vendor={v} onSaved={setSaved} />
+          ))}
+          {more > 0 ? (
+            <button type="button" className="lgr-btn" onClick={() => setShown((n) => n + W9_PAGE * 3)}>
+              Show {Math.min(more, W9_PAGE * 3)} more of {more}
+            </button>
+          ) : null}
+        </div>
+      )}
+    </>
+  )
+}
+
 export function ExceptionsTab({
   state,
   rows,
+  w9,
   onOpenTrip,
   onGoToCheck,
 }: {
   state: LedgerState
   rows: TripRow[]
+  /** Operators with no W-9 on file. Empty while W-9 checks are off. */
+  w9: VendorNeedingW9[]
   onOpenTrip: (id: string) => void
   onGoToCheck: () => void
 }) {
@@ -371,6 +470,8 @@ export function ExceptionsTab({
           ))}
         </div>
       )}
+
+      <W9Group state={state} vendors={w9} />
 
       <div className="lgr-glass lgr-card">
         <h3>

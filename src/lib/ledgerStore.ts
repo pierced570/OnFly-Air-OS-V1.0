@@ -28,6 +28,7 @@ import {
   findKnownParty,
   funderNamesFromBundles,
   funderLabel,
+  fundingHold,
   inboxItemsFromTripDocuments,
   markPoCollisions,
   mergeInbox,
@@ -35,6 +36,7 @@ import {
   parsedFieldCount,
   resolveLedgerSettings,
   runSyncCheck,
+  vendorKey,
   DEFAULT_LEDGER_SETTINGS,
   type BooksSnapshot,
   type Cents,
@@ -49,6 +51,7 @@ import {
   type OperatorAssignment,
   type ParsedOperatorInvoice,
   type SyncCheckResult,
+  type VendorTaxRecord,
 } from '@/domain/ledger'
 import {
   loadLedgerFromDb,
@@ -60,6 +63,7 @@ import {
   saveInboxItem,
   saveInvoice,
   saveSettings,
+  saveVendorTax,
   writeAudit,
   type StoredFinding,
 } from '@/lib/db/ledgerDb'
@@ -105,6 +109,14 @@ export type LedgerState = {
   books: BooksSnapshot | null
   /** Bank balance typed by a person when QuickBooks has not supplied one. */
   typed_cash_cents: Cents | null
+  /** W-9 and 1099 records, one per operator. Demo: kept until the page reloads. */
+  vendor_tax: VendorTaxRecord[]
+  /**
+   * The W-9 rule is on: the records above are the real picture. False while
+   * signed out, and in the live ledger until migration 0052 is applied — the
+   * funding choice then works as it did before.
+   */
+  w9_ready: boolean
 }
 
 const SIGN_IN_NOTICE = 'Sign in to load the live ledger. This is the old sheet, read-only.'
@@ -126,6 +138,8 @@ let state: LedgerState = {
   last_check: null,
   books: null,
   typed_cash_cents: null,
+  vendor_tax: [],
+  w9_ready: false,
 }
 
 const listeners = new Set<() => void>()
@@ -249,6 +263,8 @@ function showPreview(mode: 'demo' | 'signed_out' | 'error', error: string | null
     inbox: mergedInbox(),
     settings: previewSettings(bundles, mode === 'demo' ? state.settings : DEFAULT_LEDGER_SETTINGS),
     findings: mode === 'demo' ? state.findings : [],
+    vendor_tax: mode === 'demo' ? state.vendor_tax : [],
+    w9_ready: mode === 'demo',
   })
   if (mode === 'demo') void autoProcessInbox()
 }
@@ -272,6 +288,8 @@ async function loadLive(): Promise<void> {
       inbox: mergedInbox(),
       settings: snap.settings,
       findings: snap.findings,
+      vendor_tax: snap.vendor_tax,
+      w9_ready: snap.vendor_tax_ready,
     })
     void syncBookedTrips()
     void autoProcessInbox()
@@ -694,7 +712,8 @@ export async function inboxFileUrl(item: {
 
 /**
  * Record who pays an operator bill: our own cash, the funder, or a card.
- * One of the two things a person decides in the ledger.
+ * One of the two things a person decides in the ledger. Held while the
+ * operator has no W-9 on file.
  */
 export async function chooseFunding(input: {
   ledger_trip_id: string
@@ -706,6 +725,10 @@ export async function chooseFunding(input: {
   const bundle = state.bundles.find((b) => b.trip.id === input.ledger_trip_id)
   const assignment = bundle?.assignments.find((a) => a.id === input.assignment_id)
   if (!bundle || !assignment) return { ok: false, message: 'That bill was not found.' }
+  if (state.w9_ready) {
+    const hold = fundingHold(bundle, assignment.id, state.vendor_tax)
+    if (!hold.ok) return { ok: false, message: hold.reason }
+  }
 
   const own = bundle.fundings.find((f) => f.assignment_id === assignment.id)
   const wholeTrip = bundle.fundings.find((f) => f.assignment_id == null)
@@ -741,6 +764,89 @@ export async function chooseFunding(input: {
 
 export function setTypedCash(cents: Cents | null): void {
   set({ typed_cash_cents: cents })
+}
+
+// ---------------------------------------------------------------------------
+// W-9 and 1099
+
+function isRealDay(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const ms = Date.parse(`${date}T00:00:00Z`)
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === date
+}
+
+/**
+ * Record that an operator's W-9 is on file (or is not), and whether they are
+ * exempt from a 1099. With the W-9 on file the funding choice for their
+ * bills opens up. `receivedOn` is a UTC day; left out, it stays as recorded,
+ * or is today for a W-9 recorded for the first time.
+ */
+export async function markW9(input: {
+  operatorName: string
+  onFile: boolean
+  receivedOn?: IsoDate | null
+  exempt?: boolean
+}): Promise<ActionResult> {
+  if (!state.can_edit) return readOnly()
+  if (!state.w9_ready) {
+    return { ok: false, message: 'W-9 tracking is not switched on yet (migration 0052).' }
+  }
+  const name = input.operatorName.replace(/\s+/g, ' ').trim()
+  const key = vendorKey(name)
+  if (!key) return { ok: false, message: 'There is no operator name to file a W-9 under.' }
+
+  const existing = state.vendor_tax.find((r) => r.vendor_key === key) ?? null
+  let receivedOn: IsoDate | null = null
+  if (input.onFile) {
+    const today = todayUtc()
+    receivedOn = input.receivedOn ?? existing?.w9_received_on ?? today
+    if (!isRealDay(receivedOn)) return { ok: false, message: 'Pick the date the W-9 was received.' }
+    if (receivedOn > today) return { ok: false, message: 'The date received cannot be after today.' }
+  }
+  const record: VendorTaxRecord = {
+    vendor_key: key,
+    display_name: existing?.display_name || name,
+    w9_on_file: input.onFile,
+    w9_received_on: receivedOn,
+    exempt: input.exempt ?? existing?.exempt ?? false,
+    updated_by: actor(),
+    updated_at: new Date().toISOString(),
+  }
+  const who = record.display_name
+  // Say what changed. The W-9 comes first when both did.
+  const w9Changed = (existing?.w9_on_file ?? false) !== record.w9_on_file
+  const exemptChanged = (existing?.exempt ?? false) !== record.exempt
+  const message =
+    !w9Changed && exemptChanged
+      ? record.exempt
+        ? `${who} is marked exempt from a 1099.`
+        : `${who} is no longer marked exempt.`
+      : record.w9_on_file
+        ? `W-9 on file for ${who}.`
+        : w9Changed
+          ? `W-9 taken off for ${who}.`
+          : `No W-9 on file for ${who}.`
+
+  const saved = await persist('Could not save the W-9', () => saveVendorTax(record))
+  if (!saved.ok) return saved
+  if (state.saves) {
+    // The table write is logged by the database; this adds the plain line.
+    await writeAudit({
+      action: 'vendor_w9',
+      dry_run: false,
+      actor: record.updated_by,
+      table_name: 'ledger_vendor_tax',
+      row_id: key,
+      note: message,
+      after: {
+        w9_on_file: record.w9_on_file,
+        w9_received_on: record.w9_received_on,
+        exempt: record.exempt,
+      },
+    }).catch((e) => console.warn('[ledger] audit log write failed', e))
+  }
+  set({ vendor_tax: [...state.vendor_tax.filter((r) => r.vendor_key !== key), record] })
+  return { ok: true, message }
 }
 
 // ---------------------------------------------------------------------------
@@ -1014,5 +1120,7 @@ export function __resetLedgerStoreForTests(): void {
     last_check: null,
     books: null,
     typed_cash_cents: null,
+    vendor_tax: [],
+    w9_ready: false,
   }
 }

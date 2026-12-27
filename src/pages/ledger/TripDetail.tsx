@@ -21,14 +21,16 @@ import {
   type PlannedPosting,
   type TripRow,
 } from '@/domain/ledger'
-import { chooseFunding, dryRunPostings, inboxFileUrl, type LedgerState } from '@/lib/ledgerStore'
+import { chooseFunding, dryRunPostings, inboxFileUrl, type ActionResult, type LedgerState } from '@/lib/ledgerStore'
 import {
   Line,
   MissingChips,
   Money,
   ResultNote,
   StatusList,
+  W9Hold,
   formatDay,
+  fundingHeld,
   useAction,
 } from '@/pages/ledger/ledgerUi'
 
@@ -89,6 +91,8 @@ function FundingChoice({
   assignment: OperatorAssignment
 }) {
   const action = useAction()
+  const [w9Saved, setW9Saved] = useState<ActionResult | null>(null)
+  const hold = fundingHeld(state, row.bundle, assignment.id)
   const own =
     row.bundle.fundings.find((f) => f.assignment_id === assignment.id) ??
     row.bundle.fundings.find((f) => f.assignment_id == null) ??
@@ -103,33 +107,44 @@ function FundingChoice({
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       <div className="lgr-eyebrow">Who pays this operator</div>
-      <div className="lgr-row-btns">
-        {options.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            className={`lgr-btn ${chosen === o.id ? 'is-on' : ''}`}
-            disabled={!state.can_edit || action.busy}
-            aria-pressed={chosen === o.id}
-            onClick={() =>
-              void action.run(() =>
-                chooseFunding({
-                  ledger_trip_id: row.id,
-                  assignment_id: assignment.id,
-                  source: o.id,
-                  funder_name: o.id === 'funder' ? funder : null,
-                }),
-              )
-            }
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-      {chosen === 'undecided' ? (
+      {hold ? (
+        <>
+          {chosen !== 'undecided' ? (
+            <div className="lgr-meta" style={{ marginTop: 0 }}>
+              Chosen: <b>{chosen === 'own_cash' ? 'our cash' : chosen === 'funder' ? funder : 'card'}</b>.
+            </div>
+          ) : null}
+          <W9Hold state={state} hold={hold} onSaved={setW9Saved} />
+        </>
+      ) : (
+        <div className="lgr-row-btns">
+          {options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              className={`lgr-btn ${chosen === o.id ? 'is-on' : ''}`}
+              disabled={!state.can_edit || action.busy}
+              aria-pressed={chosen === o.id}
+              onClick={() =>
+                void action.run(() =>
+                  chooseFunding({
+                    ledger_trip_id: row.id,
+                    assignment_id: assignment.id,
+                    source: o.id,
+                    funder_name: o.id === 'funder' ? funder : null,
+                  }),
+                )
+              }
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {chosen === 'undecided' && !hold ? (
         <div className="lgr-meta">Not chosen yet. The Cash screen suggests one.</div>
       ) : null}
-      <ResultNote result={action.result} />
+      <ResultNote result={action.result ?? w9Saved} />
     </div>
   )
 }

@@ -6,9 +6,10 @@
  * People touch two things here: the exceptions queue and the funding choice.
  */
 
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/ledger.css'
+import { vendorsNeedingW9 } from '@/domain/ledger'
 import { importOldSheetToLive, oldSheetTripCount, refreshLedger } from '@/lib/ledgerStore'
 import { CashTab } from '@/pages/ledger/CashTab'
 import { CheckTab } from '@/pages/ledger/CheckTab'
@@ -57,9 +58,15 @@ export default function LedgerPage() {
   const closeTrip = useCallback(() => go({ trip: null }), [go])
 
   const waiting = state.inbox.filter((i) => i.status === 'new').length
+  // Operators with no W-9 on file. They sit in the exceptions queue too.
+  const w9 = useMemo(
+    () => (state.w9_ready ? vendorsNeedingW9(state.bundles, state.vendor_tax) : []),
+    [state.w9_ready, state.bundles, state.vendor_tax],
+  )
+  const exceptions = waiting + w9.length
   const counts: Record<TabId, number | null> = {
     trips: null,
-    exceptions: waiting,
+    exceptions,
     cash: null,
     check: state.findings.length || null,
   }
@@ -126,7 +133,7 @@ export default function LedgerPage() {
           >
             {t.label}
             {counts[t.id] != null ? (
-              <span className={`n ${t.id === 'exceptions' && waiting > 0 ? 'is-hot' : ''}`}>{counts[t.id]}</span>
+              <span className={`n ${t.id === 'exceptions' && exceptions > 0 ? 'is-hot' : ''}`}>{counts[t.id]}</span>
             ) : null}
           </button>
         ))}
@@ -137,7 +144,7 @@ export default function LedgerPage() {
       ) : tab === 'trips' ? (
         <TripsTab state={state} rows={rows} onOpen={openTrip} />
       ) : tab === 'exceptions' ? (
-        <ExceptionsTab state={state} rows={rows} onOpenTrip={openTrip} onGoToCheck={() => go({ tab: 'check' })} />
+        <ExceptionsTab state={state} rows={rows} w9={w9} onOpenTrip={openTrip} onGoToCheck={() => go({ tab: 'check' })} />
       ) : tab === 'cash' ? (
         <CashTab state={state} onOpenTrip={openTrip} />
       ) : (

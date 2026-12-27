@@ -1,6 +1,6 @@
 /**
  * Trip ledger ↔ Supabase. Rows map one-to-one onto the ledger entities in
- * `@/domain/ledger` (tables from migration 0046).
+ * `@/domain/ledger` (tables from migration 0046; vendor tax records from 0052).
  *
  * Every function here needs a signed-in staff member with the "financials"
  * section: row level security refuses everyone else. Errors are thrown, never
@@ -21,6 +21,7 @@ import {
   type ParsedOperatorInvoice,
   type Referral,
   type SyncFinding,
+  type VendorTaxRecord,
 } from '@/domain/ledger'
 import { db } from '@/lib/db/client'
 
@@ -43,6 +44,7 @@ export const LEDGER_TABLES = {
   inbox: 'ledger_invoice_inbox',
   findings: 'ledger_sync_findings',
   audit: 'ledger_audit_log',
+  vendor_tax: 'ledger_vendor_tax',
 } as const
 
 // ---------------------------------------------------------------------------
@@ -228,6 +230,20 @@ export function findingFromRow(r: Row): StoredFinding {
   }
 }
 
+/** One vendor's W-9 and 1099 record. The row id is the vendor key. */
+export function vendorTaxFromRow(r: Row): VendorTaxRecord {
+  const onFile = r.w9_on_file === true
+  return {
+    vendor_key: String(r.id ?? ''),
+    display_name: String(r.display_name ?? ''),
+    w9_on_file: onFile,
+    w9_received_on: onFile ? str(r.w9_received_on) : null,
+    exempt: r.exempt === true,
+    updated_by: str(r.updated_by),
+    updated_at: str(r.updated_at),
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Entity → row
 
@@ -281,6 +297,18 @@ export function inboxToRow(i: InboxItem): Row {
   }
 }
 
+export function vendorTaxToRow(v: VendorTaxRecord): Row {
+  return {
+    id: v.vendor_key,
+    display_name: v.display_name,
+    w9_on_file: v.w9_on_file,
+    w9_received_on: v.w9_on_file ? v.w9_received_on : null,
+    exempt: v.exempt,
+    updated_by: v.updated_by,
+    updated_at: v.updated_at,
+  }
+}
+
 function settingsToRow(s: LedgerSettings): Row {
   return {
     id: 'default',
@@ -326,6 +354,10 @@ export type LedgerDbSnapshot = {
   inbox: InboxItem[]
   /** Findings from the last check that are still open. */
   findings: StoredFinding[]
+  /** W-9 and 1099 records, one per vendor. */
+  vendor_tax: VendorTaxRecord[]
+  /** False when the vendor tax table is not there yet (migration 0052). */
+  vendor_tax_ready: boolean
 }
 
 function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
@@ -369,9 +401,29 @@ export function assembleBundles(rows: {
   }
 }
 
+/** True when an error says the table itself is missing. */
+export function isMissingTableError(e: unknown): boolean {
+  const message = e instanceof Error ? e.message : String(e)
+  return /does not exist|schema cache|Could not find the table/i.test(message)
+}
+
+/**
+ * Vendor tax records. The table arrives with migration 0052; until then the
+ * rest of the ledger still loads and the W-9 rule stays off.
+ */
+export async function loadVendorTax(): Promise<{ ready: boolean; records: VendorTaxRecord[] }> {
+  try {
+    const rows = await fetchAll(LEDGER_TABLES.vendor_tax, 'id')
+    return { ready: true, records: rows.map(vendorTaxFromRow).filter((r) => r.vendor_key) }
+  } catch (e) {
+    if (isMissingTableError(e)) return { ready: false, records: [] }
+    throw e
+  }
+}
+
 export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
   const T = LEDGER_TABLES
-  const [settingsRows, trips, assignments, invoices, fundings, events, referrals, inbox] =
+  const [settingsRows, trips, assignments, invoices, fundings, events, referrals, inbox, vendorTax] =
     await Promise.all([
       fetchAll(T.settings, 'id'),
       fetchAll(T.trips, 'id'),
@@ -381,6 +433,7 @@ export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
       fetchAll(T.events, 'id'),
       fetchAll(T.referrals, 'id'),
       fetchAll(T.inbox, 'id'),
+      loadVendorTax(),
     ])
   const { data: findingRows, error: findingError } = await db()
     .from(T.findings)
@@ -406,6 +459,8 @@ export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
     loose_events,
     inbox: inbox.map(inboxFromRow),
     findings: ((findingRows ?? []) as Row[]).map(findingFromRow),
+    vendor_tax: vendorTax.records,
+    vendor_tax_ready: vendorTax.ready,
   }
 }
 
@@ -460,6 +515,10 @@ export async function saveFunding(funding: Funding): Promise<void> {
 
 export async function saveInboxItem(item: InboxItem): Promise<void> {
   await upsert(LEDGER_TABLES.inbox, [inboxToRow(item)])
+}
+
+export async function saveVendorTax(record: VendorTaxRecord): Promise<void> {
+  await upsert(LEDGER_TABLES.vendor_tax, [vendorTaxToRow(record)])
 }
 
 /**
