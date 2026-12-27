@@ -18,6 +18,21 @@ export type OperatorRow = {
    * Default both when unset.
    */
   quote_link_channel?: 'sms' | 'email' | 'both' | null
+  /**
+   * What the office holds on the operator (database update 0056). Staff
+   * pages only: none of it ever reaches a client.
+   */
+  /** Insurance cover in whole US cents. */
+  insurance_amount_cents?: number | null
+  insurance_notes?: string | null
+  verified_address?: string | null
+  billing_address?: string | null
+  billing_email?: string | null
+  website?: string | null
+  faa_office?: string | null
+  best_use?: string | null
+  /** How many aircraft the operator says it flies. */
+  fleet_size?: number | null
 }
 
 export type AircraftRow = {
@@ -27,6 +42,8 @@ export type AircraftRow = {
   tail: string
   type_name: string | null
   category: string | null
+  /** Class as staff sort it (piston, turboprop, light jet). Database update 0056. */
+  aircraft_class?: string | null
   engines: string | null
   cargo_pax?: string | null
   crew?: string | null

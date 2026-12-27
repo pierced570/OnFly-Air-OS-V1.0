@@ -16,6 +16,7 @@ import {
   patchCachedOperator,
   type LoadedNetwork,
 } from '@/lib/networkData'
+import { OPERATOR_ON_FILE_COLUMNS, type OperatorOnFileKey } from '@/domain/operatorOnFile'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 
 const STORAGE_KEY = 'onfly.network.sheet.overrides.v1'
@@ -113,11 +114,14 @@ export async function ensureNetworkSheetLoaded(): Promise<NetworkSheetRow[]> {
   return snapshot
 }
 
-export function updateSheetAircraftField(
+/** Where a save ended up: in the database for everyone, or in this browser only. */
+export type SheetSaveResult = 'database' | 'browser'
+
+function stageAircraftField(
   aircraftId: string,
   field: keyof NetworkSheetAircraftPatch,
   value: string | number | boolean | null,
-): void {
+): NetworkSheetAircraftPatch {
   const prev = overlay.aircraft[aircraftId] ?? {}
   const next: NetworkSheetAircraftPatch = { ...prev, [field]: value }
   overlay.aircraft[aircraftId] = next
@@ -125,34 +129,149 @@ export function updateSheetAircraftField(
     [field]: value,
   } as Partial<import('@/lib/types').AircraftRow>)
   bump()
+  return next
+}
+
+export function updateSheetAircraftField(
+  aircraftId: string,
+  field: keyof NetworkSheetAircraftPatch,
+  value: string | number | boolean | null,
+): void {
+  const next = stageAircraftField(aircraftId, field, value)
+  if (field === 'aircraft_class') {
+    void persistAircraftClassToDb(aircraftId, value == null ? null : String(value))
+    return
+  }
   void persistAircraftToDb(aircraftId, next)
 }
 
-export function updateSheetOperatorField(
+/** Save the class of one aircraft and say where it ended up. */
+export async function saveAircraftClass(
+  aircraftId: string,
+  value: string | null,
+): Promise<SheetSaveResult> {
+  stageAircraftField(aircraftId, 'aircraft_class', value)
+  return (await persistAircraftClassToDb(aircraftId, value)) ? 'database' : 'browser'
+}
+
+function stageOperatorField(
   operatorId: string,
   field: keyof NetworkSheetOperatorPatch,
-  value: string | null,
-): void {
+  value: string | number | null,
+): NetworkSheetOperatorPatch {
   const prev = overlay.operators[operatorId] ?? {}
   const next: NetworkSheetOperatorPatch = { ...prev, [field]: value }
   overlay.operators[operatorId] = next
   patchCachedOperator(operatorId, {
     [field]: value,
   } as Partial<import('@/lib/types').OperatorRow>)
+  return next
+}
+
+/** Save one of the operator details on file and say where it ended up. */
+export async function saveOperatorOnFile(
+  operatorId: string,
+  field: OperatorOnFileKey,
+  value: string | number | null,
+): Promise<SheetSaveResult> {
+  stageOperatorField(operatorId, field, value)
+  bump()
+  return (await persistOperatorOnFileToDb(operatorId, field, value)) ? 'database' : 'browser'
+}
+
+export function updateSheetOperatorField(
+  operatorId: string,
+  field: keyof NetworkSheetOperatorPatch,
+  value: string | number | null,
+): void {
+  const next = stageOperatorField(operatorId, field, value)
   if (field === 'contact_email' && value) {
+    const email = String(value)
     const name =
       net?.operators.find((o) => o.id === operatorId)?.name ?? operatorId
     void import('@/lib/operatorComplianceStore').then((m) => {
       m.ensureOperatorCompliance({
         operator_id: operatorId,
         operator_name: name,
-        contact_email: value,
+        contact_email: email,
       })
-      m.setOperatorContactEmail(operatorId, value)
+      m.setOperatorContactEmail(operatorId, email)
     })
   }
   bump()
+  if (isOnFileField(field)) {
+    void persistOperatorOnFileToDb(operatorId, field, value)
+    return
+  }
   void persistOperatorToDb(operatorId, next)
+}
+
+function isOnFileField(field: string): field is OperatorOnFileKey {
+  return (OPERATOR_ON_FILE_COLUMNS as readonly string[]).includes(field)
+}
+
+/**
+ * Once the database holds a value, this browser stops keeping its own copy
+ * of it, so a later change made elsewhere is not hidden here. Left alone if
+ * the field was changed again while the save was on its way.
+ */
+function forgetStagedField(
+  kind: 'operators' | 'aircraft',
+  id: string,
+  field: string,
+  value: unknown,
+): void {
+  const patch = overlay[kind][id] as Record<string, unknown> | undefined
+  if (!patch || !(field in patch) || patch[field] !== value) return
+  delete patch[field]
+  if (!Object.keys(patch).length) delete overlay[kind][id]
+  persist()
+}
+
+/**
+ * The details on file (database update 0056) are saved one field at a time
+ * and apart from the rest: where the database does not have the columns yet
+ * the save is refused, and that must not take a name or note change with it.
+ * True only when the database changed the operator's row.
+ */
+async function persistOperatorOnFileToDb(
+  operatorId: string,
+  field: OperatorOnFileKey,
+  value: string | number | null,
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false
+  const { data, error } = await supabase
+    .from('operators')
+    .update({ [field]: value })
+    .eq('id', operatorId)
+    .select('id')
+  if (error) {
+    console.warn('[network-sheet] operator details update failed', error.message)
+    return false
+  }
+  if (!data?.length) return false
+  forgetStagedField('operators', operatorId, field, value)
+  return true
+}
+
+/** The aircraft class (database update 0056), saved apart from the rest for the same reason. */
+async function persistAircraftClassToDb(
+  aircraftId: string,
+  value: string | null,
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) return false
+  const { data, error } = await supabase
+    .from('aircraft')
+    .update({ aircraft_class: value })
+    .eq('id', aircraftId)
+    .select('id')
+  if (error) {
+    console.warn('[network-sheet] aircraft class update failed', error.message)
+    return false
+  }
+  if (!data?.length) return false
+  forgetStagedField('aircraft', aircraftId, 'aircraft_class', value)
+  return true
 }
 
 async function persistAircraftToDb(
@@ -162,6 +281,8 @@ async function persistAircraftToDb(
   if (!isSupabaseConfigured || !supabase) return
   const body: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(patch)) {
+    // The class is saved on its own (persistAircraftClassToDb).
+    if (k === 'aircraft_class') continue
     if (v !== undefined) body[k] = v
   }
   if (!Object.keys(body).length) return

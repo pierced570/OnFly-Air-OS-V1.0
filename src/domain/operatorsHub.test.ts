@@ -6,10 +6,11 @@ import {
 } from './operatorsHub'
 
 describe('operatorsHub', () => {
-  it('exposes worked-with and find-new modes', () => {
+  it('exposes worked-with, find-new and records modes', () => {
     expect(OPERATORS_HUB_MODES.map((m) => m.id)).toEqual([
       'worked_with',
       'find_new',
+      'records',
     ])
   })
 
@@ -18,6 +19,9 @@ describe('operatorsHub', () => {
     expect(parseOperatorsHubMode('find')).toBe('find_new')
     expect(parseOperatorsHubMode('flightlist')).toBe('find_new')
     expect(parseOperatorsHubMode('priority')).toBe('worked_with')
+    expect(parseOperatorsHubMode('records')).toBe('records')
+    expect(parseOperatorsHubMode('Records ')).toBe('records')
+    expect(parseOperatorsHubMode('something else')).toBe('worked_with')
   })
 
   it('recognizes FlightList PRO vault labels', () => {

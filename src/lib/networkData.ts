@@ -2,13 +2,22 @@ import type { AircraftRow, NetworkFixture, OperatorRow } from '@/lib/types'
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { syncWatchedFromFleet } from '@/lib/watchedTailsStore'
 import { typeSpecMap } from '@/domain/networkSheet'
+import { OPERATOR_ON_FILE_COLUMNS } from '@/domain/operatorOnFile'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
 
 export type { OperatorRow, AircraftRow }
 
 export type NetworkLoadSource = 'live' | 'fixture'
 
-export type LoadedNetwork = NetworkFixture & { source: NetworkLoadSource }
+export type LoadedNetwork = NetworkFixture & {
+  source: NetworkLoadSource
+  /**
+   * Whether the live database has the columns of database update 0056:
+   * the operator details on file, and the class of each aircraft. Unset
+   * when the list is the bundled one.
+   */
+  on_file_live?: { operators: boolean; aircraft: boolean }
+}
 
 let cached: LoadedNetwork | null = null
 const listeners = new Set<() => void>()
@@ -224,6 +233,31 @@ function mergeFixtureFleetFields(
   })
 }
 
+function textOrNull(v: unknown): string | null {
+  const s = v == null ? '' : String(v).trim()
+  return s || null
+}
+
+function wholeOrNull(v: unknown): number | null {
+  const n = v == null || v === '' ? NaN : Number(v)
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null
+}
+
+/** The operator details on file (database update 0056) off one database row. */
+function onFileFromRow(row: Record<string, unknown>): Partial<OperatorRow> {
+  return {
+    insurance_amount_cents: wholeOrNull(row.insurance_amount_cents),
+    insurance_notes: textOrNull(row.insurance_notes),
+    verified_address: textOrNull(row.verified_address),
+    billing_address: textOrNull(row.billing_address),
+    billing_email: textOrNull(row.billing_email),
+    website: textOrNull(row.website),
+    faa_office: textOrNull(row.faa_office),
+    best_use: textOrNull(row.best_use),
+    fleet_size: wholeOrNull(row.fleet_size),
+  }
+}
+
 export async function loadNetwork(): Promise<LoadedNetwork> {
   if (cached) return cached
 
@@ -234,6 +268,8 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
       { data: specs, error: sErr },
       { data: contacts, error: cErr },
       { data: rates, error: rErr },
+      { data: opOnFile, error: oxErr },
+      { data: acClass, error: axErr },
     ] = await Promise.all([
       supabase
         .from('operators')
@@ -253,6 +289,10 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
       supabase
         .from('rates_block')
         .select('operator_id,type_name,rate_per_nm,effective_from,effective_to'),
+      // The columns of database update 0056 are asked for on their own, so
+      // a database that does not have them yet still loads the rest as before.
+      supabase.from('operators').select(`id,${OPERATOR_ON_FILE_COLUMNS.join(',')}`),
+      supabase.from('aircraft').select('id,aircraft_class'),
     ])
     // Only use live DB when it actually has fleet rows — empty project
     // must fall through to the bundled fixture or intake/quote recommend nothing.
@@ -279,6 +319,19 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
         ? buildRateByKey(rates as Array<Record<string, unknown>> | null)
         : new Map<string, number>()
 
+      const onFileByOp = new Map<string, Partial<OperatorRow>>()
+      if (!oxErr && opOnFile) {
+        for (const row of opOnFile as unknown as Array<Record<string, unknown>>) {
+          onFileByOp.set(String(row.id), onFileFromRow(row))
+        }
+      }
+      const classByAircraft = new Map<string, string | null>()
+      if (!axErr && acClass) {
+        for (const row of acClass as unknown as Array<Record<string, unknown>>) {
+          classByAircraft.set(String(row.id), textOrNull(row.aircraft_class))
+        }
+      }
+
       const ops: OperatorRow[] = operators.map((o) => {
         const ct = contactByOp.get(o.id as string)
         const ch = o.quote_link_channel as string | null | undefined
@@ -295,6 +348,7 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
           notes: (o.notes as string | null) ?? null,
           quote_link_channel:
             ch === 'sms' || ch === 'email' || ch === 'both' ? ch : 'both',
+          ...onFileByOp.get(o.id as string),
         }
       })
 
@@ -337,6 +391,9 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
             fet_applies: null,
             needs_info: (a.needs_info as AircraftRow['needs_info']) ?? [],
             active: Boolean(a.active),
+            ...(classByAircraft.has(a.id as string)
+              ? { aircraft_class: classByAircraft.get(a.id as string) ?? null }
+              : {}),
           }
         }),
         fixture,
@@ -363,6 +420,7 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
           needs_info_tasks: acs.reduce((n, a) => n + a.needs_info.length, 0),
         },
         source: 'live',
+        on_file_live: { operators: !oxErr, aircraft: !axErr },
       }
       syncWatchedFromFleet(acs)
       bump()

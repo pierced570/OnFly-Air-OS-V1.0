@@ -25,6 +25,7 @@ export type NetworkSheetAircraftPatch = {
   cargo_pax?: string | null
   active?: boolean
   notes?: string | null
+  aircraft_class?: string | null
 }
 
 export type NetworkSheetOperatorPatch = {
@@ -37,6 +38,16 @@ export type NetworkSheetOperatorPatch = {
   notes?: string | null
   /** sms | email | both — where quote links are sent */
   quote_link_channel?: string | null
+  /** What the office holds on the operator. Staff pages only. */
+  insurance_amount_cents?: number | null
+  insurance_notes?: string | null
+  verified_address?: string | null
+  billing_address?: string | null
+  billing_email?: string | null
+  website?: string | null
+  faa_office?: string | null
+  best_use?: string | null
+  fleet_size?: number | null
 }
 
 export type TypeSpecLite = {

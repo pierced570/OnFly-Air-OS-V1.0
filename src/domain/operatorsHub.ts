@@ -1,5 +1,5 @@
 /**
- * Network → Operators — two simple modes.
+ * Network → Operators — three simple modes.
  * Pure TypeScript.
  */
 
@@ -14,6 +14,11 @@ export const OPERATORS_HUB_MODES = [
     label: 'Find new operators',
     blurb: 'FlightList PRO login + link',
   },
+  {
+    id: 'records',
+    label: 'Operator records',
+    blurb: 'Insurance, addresses, billing, fleet',
+  },
 ] as const
 
 export type OperatorsHubModeId = (typeof OPERATORS_HUB_MODES)[number]['id']
@@ -27,6 +32,7 @@ export function parseOperatorsHubMode(
 ): OperatorsHubModeId {
   const id = (raw ?? '').trim().toLowerCase()
   if (id === 'find' || id === 'find_new' || id === 'flightlist') return 'find_new'
+  if (id === 'records' || id === 'record' || id === 'on_file') return 'records'
   if (id === 'worked' || id === 'worked_with' || id === 'priority') {
     return 'worked_with'
   }

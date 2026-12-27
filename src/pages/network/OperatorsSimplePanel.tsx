@@ -1,5 +1,6 @@
 /**
- * Network → Operators — worked-with priority lists + FlightList PRO find-new.
+ * Network → Operators — worked-with priority lists, FlightList PRO find-new,
+ * and the record the office holds on each operator.
  */
 
 import { useEffect } from 'react'
@@ -11,6 +12,7 @@ import {
 } from '@/domain/operatorsHub'
 import { BasePriorityPanel } from '@/pages/network/BasePriorityPanel'
 import { FindNewOperatorsPanel } from '@/pages/network/FindNewOperatorsPanel'
+import { OperatorRecordsPanel } from '@/pages/network/OperatorRecordsPanel'
 
 export function OperatorsSimplePanel() {
   const [params, setParams] = useSearchParams()
@@ -63,7 +65,13 @@ export function OperatorsSimplePanel() {
         })}
       </div>
 
-      {mode === 'find_new' ? <FindNewOperatorsPanel /> : <BasePriorityPanel />}
+      {mode === 'find_new' ? (
+        <FindNewOperatorsPanel />
+      ) : mode === 'records' ? (
+        <OperatorRecordsPanel />
+      ) : (
+        <BasePriorityPanel />
+      )}
     </div>
   )
 }
