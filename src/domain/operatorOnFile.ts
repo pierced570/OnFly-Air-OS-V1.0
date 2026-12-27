@@ -40,8 +40,8 @@ export const OPERATOR_ON_FILE_FIELDS: readonly OperatorOnFileField[] = [
   { key: 'best_use', label: 'Best use', kind: 'lines', placeholder: 'What we call them for' },
   { key: 'verified_address', label: 'Verified address', kind: 'lines', placeholder: 'Street, city, state, ZIP' },
   { key: 'billing_address', label: 'Billing address', kind: 'lines', placeholder: 'Where their bills are addressed' },
-  { key: 'billing_email', label: 'Billing email', kind: 'email', placeholder: 'accounts@operator.com' },
-  { key: 'website', label: 'Website', kind: 'web', placeholder: 'operator.com' },
+  { key: 'billing_email', label: 'Billing email', kind: 'email', placeholder: 'accounts@example.com' },
+  { key: 'website', label: 'Website', kind: 'web', placeholder: 'example.com' },
   { key: 'faa_office', label: 'FAA office', kind: 'line', placeholder: 'District office that holds their certificate' },
 ]
 
