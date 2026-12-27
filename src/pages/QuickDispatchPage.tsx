@@ -26,11 +26,16 @@ import {
   SERVICE_TYPES,
   SERVICE_TYPE_LABEL,
   SERVICE_VENDOR_LABEL,
+  cargoPieceForFit,
+  emptyCargoRow,
   newJobPrefillFromNotes,
   newJobPrefillFromRequest,
+  notesWithCargoRow,
+  type CargoRow,
   type NewJobPrefill,
   type ServiceType,
 } from '@/domain/newJob'
+import { FitStrip } from '@/components/aircraft/FitStrip'
 import {
   addClient,
   addClientContact,
@@ -175,6 +180,8 @@ export default function QuickDispatchPage({
   const [referredById, setReferredById] = useState('')
   const [referralShareOverride, setReferralShareOverride] = useState('')
   const [notes, setNotes] = useState('')
+  /** Optional "What are we moving?" row — saved as the first line of the notes. */
+  const [cargoRow, setCargoRow] = useState<CargoRow>(emptyCargoRow)
   const [pickupStop, setPickupStop] = useState<PortalStopLocation>(() =>
     emptyPortalStop(),
   )
@@ -348,7 +355,7 @@ export default function QuickDispatchPage({
           pax: cargoOnly ? 0 : l.pax,
           pickup_time: l.pickup_time.trim(),
         })),
-        notes,
+        notes: ground ? notes : notesWithCargoRow(notes, cargoRow),
         po: po.trim(),
         request_id: request?.id ?? null,
         operators: askOperators,
@@ -441,7 +448,7 @@ export default function QuickDispatchPage({
           referralShareOverride === ''
             ? null
             : Number(referralShareOverride) || 0,
-        notes: notes.trim(),
+        notes: ground ? notes.trim() : notesWithCargoRow(notes, cargoRow),
         operator2: addSecondOp && !ground
           ? {
               operator_name: operator2.trim(),
@@ -552,6 +559,10 @@ export default function QuickDispatchPage({
       : Math.max(0, ...legs.map((l) => l.pax)) || undefined,
   })
   const vendorLabel = SERVICE_VENDOR_LABEL[serviceType]
+  // Will it fit? The typed row first, else the biggest piece the notes describe.
+  const cargoCheck = cargoPieceForFit(cargoRow, notes)
+  const peopleOnBoard = cargoOnly ? 0 : Math.max(0, ...legs.map((l) => l.pax))
+  const setCargo = (patch: Partial<CargoRow>) => setCargoRow((r) => ({ ...r, ...patch }))
 
   return (
     <div
@@ -957,6 +968,59 @@ export default function QuickDispatchPage({
           + Add Leg
         </button>
       </section>
+
+      {/* What are we moving? — optional; shows which aircraft will take it */}
+      {!ground ? (
+        <section className="space-y-2" data-testid="new-job-cargo">
+          <div className="text-xs font-medium uppercase tracking-wider text-muted">
+            What are we moving?{' '}
+            <span className="normal-case tracking-normal">(optional)</span>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {(
+              [
+                ['length', 'Length in', '48'],
+                ['width', 'Width in', '40'],
+                ['height', 'Height in', '36'],
+                ['weight', 'Weight lb', '400'],
+              ] as const
+            ).map(([key, text, hint]) => (
+              <label key={key} className={label}>
+                <span className="whitespace-nowrap">{text}</span>
+                <input
+                  className={`${input} min-h-11 px-2.5`}
+                  inputMode="decimal"
+                  value={cargoRow[key]}
+                  onChange={(e) => setCargo({ [key]: e.target.value })}
+                  placeholder={hint}
+                  data-testid={`new-job-cargo-${key}`}
+                />
+              </label>
+            ))}
+          </div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-cream">
+            <input
+              type="checkbox"
+              className="h-5 w-5 shrink-0 accent-[#C9A227]"
+              checked={cargoRow.keepUpright}
+              onChange={(e) => setCargo({ keepUpright: e.target.checked })}
+            />
+            Keep upright
+          </label>
+          {cargoCheck.from === 'notes' ? (
+            <p className="text-xs text-muted">
+              Using the size in the notes: {cargoCheck.summary}.
+            </p>
+          ) : null}
+          {cargoCheck.piece ? (
+            <FitStrip piece={cargoCheck.piece} people={peopleOnBoard} />
+          ) : (
+            <p className="text-xs text-muted">
+              Add length, width and height to see which aircraft will take it.
+            </p>
+          )}
+        </section>
+      ) : null}
 
       {/* Pickup / drop-off for tracking portal — award only, optional */}
       {mode === 'award' ? (

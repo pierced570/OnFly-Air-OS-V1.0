@@ -4,6 +4,8 @@
  * links that open the form. Pure TypeScript.
  */
 
+import { pieceFromInputs, type CargoPiece } from '@/domain/cargoFit'
+import { composeDimsLine, parseDims, totalWeightLbs } from '@/domain/dimsParser'
 import type { TripRequestRecord } from '@/domain/tripRequest'
 
 export const SERVICE_TYPES = ['air_cargo', 'air_pax', 'ground'] as const
@@ -196,4 +198,92 @@ export function legacyIntakeRedirect(
 /** Old `?tool=` values on Dispatch that now mean the New job form. */
 export function isRetiredDispatchTool(tool: string | null): boolean {
   return tool === 'newtrip' || tool === 'scratchpad' || tool === 'parse'
+}
+
+// ───────── "What are we moving?" — the optional cargo row ─────────
+
+/** The cargo row on the New job form, as typed. Inches and pounds. */
+export type CargoRow = {
+  length: string
+  width: string
+  height: string
+  weight: string
+  keepUpright: boolean
+}
+
+export function emptyCargoRow(): CargoRow {
+  return { length: '', width: '', height: '', weight: '', keepUpright: false }
+}
+
+const UPRIGHT_WORDS = /keep upright|this side up|upright only|do not tip|don't tip/i
+
+/**
+ * The row as a notes line the dims parser reads back: "48x40x36 @ 400ea".
+ * Empty until length, width and height are all filled in.
+ */
+export function cargoRowLine(row: CargoRow): string {
+  const piece = pieceFromInputs(row)
+  if (!piece) return ''
+  const line = composeDimsLine({
+    count: 1,
+    l: String(piece.lengthIn),
+    w: String(piece.widthIn),
+    h: String(piece.heightIn),
+    weightLbs: piece.weightLb ?? null,
+  })
+  return piece.keepUpright ? `${line} keep upright` : line
+}
+
+/**
+ * The notes to save with a job: the cargo line first, then what was typed.
+ * The form keeps cargo in the notes, so nothing new is stored. When the notes
+ * already give the same size the line is not added twice.
+ */
+export function notesWithCargoRow(notes: string, row: CargoRow): string {
+  const text = notes.trim()
+  const piece = pieceFromInputs(row)
+  const line = cargoRowLine(row)
+  if (!piece || !line) return text
+  const already = parseDims(text).pieces.some(
+    (p) => p.l_in === piece.lengthIn && p.w_in === piece.widthIn && p.h_in === piece.heightIn,
+  )
+  if (already) return text
+  return text ? `${line}\n${text}` : line
+}
+
+/**
+ * The piece to check against aircraft doors: the cargo row when it is filled
+ * in, otherwise the biggest piece the notes describe.
+ */
+export function cargoPieceForFit(
+  row: CargoRow,
+  notes: string,
+): { piece: CargoPiece | null; from: 'row' | 'notes' | null; summary: string } {
+  const typed = pieceFromInputs(row)
+  if (typed) return { piece: typed, from: 'row', summary: '' }
+  const pieces = parseDims(notes).pieces.filter((p) => p.l_in > 0 && p.w_in > 0 && p.h_in > 0)
+  if (pieces.length === 0) return { piece: null, from: null, summary: '' }
+  const size = (p: (typeof pieces)[number]) => Math.max(p.l_in, p.w_in, p.h_in)
+  const biggest = pieces.reduce((a, b) =>
+    size(b) > size(a) || (size(b) === size(a) && b.l_in * b.w_in * b.h_in > a.l_in * a.w_in * a.h_in) ? b : a,
+  )
+  const count = Math.max(1, biggest.count || 1)
+  const total = totalWeightLbs(pieces)
+  const piece: CargoPiece = {
+    lengthIn: biggest.l_in,
+    widthIn: biggest.w_in,
+    heightIn: biggest.h_in,
+    ...(total > 0 ? { weightLb: total / count } : {}),
+    ...(count > 1 ? { count } : {}),
+    ...(UPRIGHT_WORDS.test(notes) ? { keepUpright: true } : {}),
+  }
+  const many = pieces.length > 1 || count > 1
+  const summary = [
+    `${biggest.l_in} × ${biggest.w_in} × ${biggest.h_in} in`,
+    total > 0 ? `${Math.round(total).toLocaleString('en-US')} lb${many ? ' in all' : ''}` : '',
+    pieces.length > 1 ? `largest of ${pieces.length} sizes` : count > 1 ? `${count} pieces` : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return { piece, from: 'notes', summary }
 }
