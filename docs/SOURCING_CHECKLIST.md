@@ -21,7 +21,7 @@ Vault logins (Adobe, social, Chase, etc.) stay in Logins & keys — they are not
 
 ### 1. Anthropic Claude — **DONE (2026-07-18)**
 - Key saved to vault (Claude API Key) + Supabase secret `ANTHROPIC_API_KEY`
-- Edge `llm-extract` prefers Claude (`claude-sonnet-4-5-20250929`)
+- Edge `llm-extract` prefers Claude (`claude-sonnet-5-6`)
 - Flip `VITE_LLM_ADAPTER=real` on Vercel when ready
 
 ### 2. ADS-B provider — **pick one commercial path** (skip RapidAPI ADSBX)

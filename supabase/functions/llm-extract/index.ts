@@ -1,7 +1,7 @@
 /**
  * LLM helpers — Anthropic Claude (preferred) with optional OpenAI fallback.
  * Secrets: ANTHROPIC_API_KEY (preferred), OPENAI_API_KEY (legacy fallback)
- * Optional: ANTHROPIC_MODEL (default claude-sonnet-4-5-20250929)
+ * Optional: ANTHROPIC_MODEL (default claude-sonnet-5-6)
  *
  * Modes: extract_trip, plain_english, extract_d085 (all take `text`), and
  * extract_invoice (takes `text`, a `file`, or both; see ./invoice.ts, which
@@ -150,7 +150,7 @@ async function anthropicChat(
   jsonMode: boolean,
 ): Promise<string> {
   const model =
-    Deno.env.get('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-4-5-20250929'
+    Deno.env.get('ANTHROPIC_MODEL')?.trim() || 'claude-sonnet-5-6'
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -160,7 +160,8 @@ async function anthropicChat(
     },
     body: JSON.stringify({
       model,
-      max_tokens: 1024,
+      // Current models always think first, and thinking shares this budget.
+      max_tokens: 8000,
       system: jsonMode
         ? `${system}\n\nRespond with a single JSON object only.`
         : system,
