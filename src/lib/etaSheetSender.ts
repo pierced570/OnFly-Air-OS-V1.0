@@ -10,7 +10,10 @@ import {
   renderEtaSheetEmailHtml,
   renderEtaSheetEmailText,
 } from '@/domain/etaSheetEmail'
+import { GROUND_HELD_SEND_REASON, customerSendsHeld } from '@/domain/brokerAuthority'
+import { serviceTypeOfTrip } from '@/domain/newJob'
 import { absoluteAppUrl } from '@/lib/appUrl'
+import { groundQuotesAllowedNow } from '@/lib/brokerAuthorityStore'
 import { buildEtaSheetEmailTemplate } from '@/lib/buildEtaSheetEmail'
 import {
   computeEtaSheetFromBookedTrip,
@@ -215,6 +218,10 @@ export async function sendBookedEtaSheetToTrackers(opts: {
   recipients: string[]
   cc?: string[]
 }): Promise<{ sentTo: string[] }> {
+  // Nothing about a ground job goes to a customer until authority is confirmed.
+  if (customerSendsHeld(serviceTypeOfTrip(opts.trip), groundQuotesAllowedNow())) {
+    throw new Error(GROUND_HELD_SEND_REASON)
+  }
   const sheet = computeEtaSheetFromBookedTrip(opts.trip, new Date(), {
     clientFacing: true,
   })
@@ -263,6 +270,10 @@ export async function sendClientTrackingUpdate(
 ): Promise<{ sentTo: string[]; subject: string }> {
   const trip = getTrip(input.tripId)
   if (!trip) throw new Error('Trip not loaded in this session')
+  // Nothing about a ground job goes to a customer until authority is confirmed.
+  if (customerSendsHeld(serviceTypeOfTrip(trip), groundQuotesAllowedNow())) {
+    throw new Error(GROUND_HELD_SEND_REASON)
+  }
   const body = input.body.trim()
   if (!body) throw new Error('Update message required')
 

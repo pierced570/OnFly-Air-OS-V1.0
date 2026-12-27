@@ -52,6 +52,9 @@ import { getReferral } from '@/lib/referralStore'
 import { computeReferralShareAmount } from '@/domain/referrals'
 import { buildQuickDispatchChain } from '@/domain/quickDispatchChain'
 import type { ServiceType } from '@/domain/newJob'
+import { serviceTypeOfTrip } from '@/domain/newJob'
+import { GROUND_HELD_SEND_REASON, customerSendsHeld } from '@/domain/brokerAuthority'
+import { groundQuotesAllowedNow } from '@/lib/brokerAuthorityStore'
 import {
   normalizePortalStop,
   portalStopToAddressLine,
@@ -2948,6 +2951,10 @@ export async function sendTripInvoiceEmail(
 ): Promise<{ poNumber: string; emailed: boolean }> {
   let trip = trips.get(tripId)
   if (!trip) throw new Error('trip not found')
+  // Nothing about a ground job goes to a customer until authority is confirmed.
+  if (customerSendsHeld(serviceTypeOfTrip(trip), groundQuotesAllowedNow())) {
+    throw new Error(GROUND_HELD_SEND_REASON)
+  }
   const confirmedType = opts.aircraftType?.trim()
   if (confirmedType) {
     mutateTrip(tripId, (t) => {

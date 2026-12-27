@@ -8,6 +8,8 @@ import {
   type FormEvent,
 } from 'react'
 import { AirportSelect } from '@/components/AirportSelect'
+import { customerServiceModes } from '@/domain/brokerAuthority'
+import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { DimUnitToggle } from '@/components/DimUnitToggle'
 import { DimsTripleInput } from '@/components/DimsTripleInput'
 import { NumericDraftInput } from '@/components/NumericDraftInput'
@@ -264,6 +266,15 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
     [draft],
   )
 
+  // Door options are ground transport: shown to customers only once authority is confirmed.
+  const groundOk = useGroundQuotesAllowed()
+  const serviceModes = customerServiceModes(variant !== 'portal' || groundOk)
+  const serviceModeAllowed = serviceModes.includes(draft.service_mode)
+  useEffect(() => {
+    // A draft that arrived asking for door service drops back to airport-to-airport.
+    if (!serviceModeAllowed) setDraft((d) => ({ ...d, service_mode: 'a2a' }))
+  }, [serviceModeAllowed])
+
   const needsAddresses =
     draft.service_mode === 'd2d' || draft.service_mode === 'mixed'
 
@@ -362,6 +373,10 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
   ) {
     e.preventDefault()
     let next = foldPerLegPayloadIntoDraft({ ...draft })
+    // A customer cannot ask for ground legs until freight broker authority is confirmed.
+    if (!serviceModes.includes(next.service_mode)) {
+      next = { ...next, service_mode: 'a2a' }
+    }
     if (variant === 'dispatch' && !next.email.trim() && next.client_id) {
       const hit = clientOptions.find((c) => c.id === next.client_id)
       if (hit) next = { ...next, email: hit.email }
@@ -708,7 +723,9 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
                 'Ground on one end, your team or an FBO handoff on the other.',
               ],
             ] as const
-          ).map(([id, label, blurb]) => (
+          )
+            .filter(([id]) => serviceModes.includes(id))
+            .map(([id, label, blurb]) => (
             <button
               key={id}
               type="button"

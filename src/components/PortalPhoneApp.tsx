@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
+import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { MapBackdrop } from '@/components/MapBackdrop'
 import { PortalInstallBanner } from '@/components/PortalInstallBanner'
 import { PortalPodCard } from '@/components/PortalPodCard'
@@ -340,6 +341,7 @@ export function PortalPhoneApp(props: {
   const [moving, setMoving] = useState<'cargo' | 'pax'>('cargo')
   const [loadText, setLoadText] = useState('')
   const [poText, setPoText] = useState('')
+  const groundOk = useGroundQuotesAllowed()
   const [pickup, setPickup] = useState(false)
   const [deliver, setDeliver] = useState(false)
   const [courierAddr, setCourierAddr] = useState('')
@@ -715,13 +717,17 @@ export function PortalPhoneApp(props: {
       draft.urgent_phone = acctOps || acctDesk || ''
       draft.cargo_only = moving === 'cargo'
       draft.timing = need === 'asap' ? 'asap' : 'scheduled'
-      draft.service_mode = pickup || deliver ? 'd2d' : 'a2a'
+      // The ground courier add-on is offered only once freight broker authority is confirmed.
+      const pickupOn = groundOk && pickup
+      const deliverOn = groundOk && deliver
+      const courier = pickupOn || deliverOn ? courierAddr : ''
+      draft.service_mode = pickupOn || deliverOn ? 'd2d' : 'a2a'
       draft.po_number = poText.trim()
       draft.notes = [
         notes.trim(),
         loadText.trim() ? `Load: ${loadText.trim()}` : '',
         need !== 'asap' ? `Need: ${need}` : '',
-        courierAddr.trim() ? `Courier address: ${courierAddr.trim()}` : '',
+        courier.trim() ? `Courier address: ${courier.trim()}` : '',
       ]
         .filter(Boolean)
         .join('\n')
@@ -730,10 +736,10 @@ export function PortalPhoneApp(props: {
           ...draft.legs[0]!,
           origin_icao: origin,
           dest_icao: dest,
-          pickup_address: pickup ? courierAddr : '',
-          dropoff_address: deliver ? courierAddr : '',
-          pickup_tbd: pickup && !courierAddr.trim(),
-          dropoff_tbd: deliver && !courierAddr.trim(),
+          pickup_address: pickupOn ? courier : '',
+          dropoff_address: deliverOn ? courier : '',
+          pickup_tbd: pickupOn && !courier.trim(),
+          dropoff_tbd: deliverOn && !courier.trim(),
           payload: moving === 'cargo' ? 'cargo' : 'pax',
           cargo_notes: moving === 'cargo' ? loadText : '',
           cargo_dims_status: 'not_yet',
@@ -1296,14 +1302,18 @@ export function PortalPhoneApp(props: {
                   <span>Load</span>
                   <b>{selected.load}</b>
                 </div>
+                {groundOk || !/door/i.test(selected.service) ? (
                 <div className="m-fact">
                   <span>Service</span>
                   <b>{selected.service}</b>
                 </div>
+                ) : null}
+                {groundOk ? (
                 <div className="m-fact">
                   <span>Courier</span>
                   <b>{selected.courier}</b>
                 </div>
+                ) : null}
                 <div className="m-fact">
                   <span>Dispatcher</span>
                   <b>
@@ -1555,6 +1565,8 @@ export function PortalPhoneApp(props: {
                       </div>
                     </div>
                   </div>
+                  {groundOk ? (
+                  <>
                   <label>Ground courier</label>
                   <div className="m-2">
                     <button
@@ -1584,6 +1596,8 @@ export function PortalPhoneApp(props: {
                         />
                       </div>
                     </>
+                  ) : null}
+                  </>
                   ) : null}
                   <label>Need it</label>
                   <Seg
