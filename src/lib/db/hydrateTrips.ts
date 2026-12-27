@@ -2,6 +2,7 @@
  * Hydrate trips + legs + offers from Supabase into the session tripStore.
  */
 
+import { isServiceType } from '@/domain/newJob'
 import type { TripState } from '@/domain/stateMachine'
 import type { ChainLeg, EtaDefaults, ServicePattern } from '@/domain/etaChain'
 import { isPortalOpsStageKey } from '@/domain/portalTracking'
@@ -190,6 +191,7 @@ function mapTripShellRow(
       typeof meta.request_id === 'string' && meta.request_id.trim()
         ? meta.request_id.trim()
         : undefined,
+    service_type: isServiceType(meta.service_type) ? meta.service_type : null,
     portal_pickup_address:
       typeof meta.portal_pickup_address === 'string'
         ? meta.portal_pickup_address

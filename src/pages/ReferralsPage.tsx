@@ -265,7 +265,7 @@ export default function ReferralsPage() {
 
               {monthTabs.length === 0 ? (
                 <p className="text-sm text-muted">
-                  No financial rows yet. Attach this name on Quick Dispatch or Edit on{' '}
+                  No financial rows yet. Attach this name on New job or Edit on{' '}
                   <Link className="text-gold" to="/financials">
                     Financials
                   </Link>

@@ -41,6 +41,7 @@ import { getEtaDefaults } from '@/lib/etaDefaultsStore'
 import { getReferral } from '@/lib/referralStore'
 import { computeReferralShareAmount } from '@/domain/referrals'
 import { buildQuickDispatchChain } from '@/domain/quickDispatchChain'
+import type { ServiceType } from '@/domain/newJob'
 import {
   normalizePortalStop,
   portalStopToAddressLine,
@@ -176,6 +177,65 @@ function buildQuickLegs(
     id: crypto.randomUUID(),
     seq: seq++,
     type: 'offload',
+    label: 'Delivered / POD',
+    status: 'pending',
+    origin: meta.legs.at(-1)?.dest_icao,
+    dest: meta.legs.at(-1)?.dest_icao,
+    est_start: null,
+    est_end: null,
+    actual_start: null,
+    actual_end: null,
+    one_tap_token: tapToken('del'),
+    party: 'driver',
+  })
+  return legs
+}
+
+/**
+ * Ground job: one pickup and one drive per leg, then the hand-off. No
+ * aircraft legs, so nothing here asks for a tail or polls a tracker.
+ */
+function buildGroundLegs(meta: QuickDispatchMeta): TripLegRow[] {
+  const legs: TripLegRow[] = []
+  let seq = 1
+  for (const [i, leg] of meta.legs.entries()) {
+    const o = leg.origin_icao || '?'
+    const d = leg.dest_icao || '?'
+    legs.push({
+      id: crypto.randomUUID(),
+      seq: seq++,
+      type: 'truck_pickup',
+      label: `Pickup at ${o}`,
+      status: i === 0 ? 'active' : 'pending',
+      origin: o,
+      dest: o,
+      est_start: null,
+      est_end: null,
+      actual_start: null,
+      actual_end: null,
+      one_tap_token: tapToken('pu'),
+      party: 'driver',
+    })
+    legs.push({
+      id: crypto.randomUUID(),
+      seq: seq++,
+      type: 'ground_stop',
+      label: `Drive ${o}→${d}`,
+      status: 'pending',
+      origin: o,
+      dest: d,
+      est_start: null,
+      est_end: null,
+      actual_start: null,
+      actual_end: null,
+      one_tap_token: tapToken('drv'),
+      party: 'driver',
+    })
+  }
+  legs.push({
+    id: crypto.randomUUID(),
+    seq: seq++,
+    type: 'truck_delivery',
     label: 'Delivered / POD',
     status: 'pending',
     origin: meta.legs.at(-1)?.dest_icao,
@@ -327,6 +387,10 @@ export type QuickDispatchOperator2 = {
 export type QuickDispatchMeta = {
   client_id: string
   client_name: string
+  /** Service line. Missing on trips booked before New job — read as air. */
+  service_type?: ServiceType
+  /** Trip request this job answers, so the request leaves the queue. */
+  request_id?: string | null
   po: string
   timing: 'asap' | 'scheduled'
   roundtrip: boolean
@@ -511,6 +575,8 @@ export type TripStoreRow = {
   client_name?: string | null
   /** Portal / dispatch request that spawned this trip. */
   request_id?: string
+  /** Service line picked on New job — air cargo, air with people, or ground. */
+  service_type?: ServiceType | null
   /** Closest piston / turboprop / jet shortlist (Phase A). */
   shortlist?: BandShortlist | null
   po_number?: string | null
@@ -1015,6 +1081,14 @@ export function createTripFromCandidates(opts: {
   service_pattern?: ServicePattern | null
   forklift_required?: boolean
   forklift_recommended?: boolean
+  /**
+   * Build the offer rows for this trip (contact overrides, no cap). Default:
+   * one offer per candidate, first five.
+   */
+  buildOffers?: (tripId: string) => OfferRow[]
+  service_type?: ServiceType | null
+  request_id?: string | null
+  po_number?: string | null
 }): TripStoreRow {
   const id = crypto.randomUUID()
   const chain = copyChainToTrip(
@@ -1033,11 +1107,14 @@ export function createTripFromCandidates(opts: {
     payload_summary: opts.payload_summary,
     ready_label: opts.ready_label,
     candidates: opts.candidates,
-    offers: opts.candidates.slice(0, 5).map((c, i) =>
-      buildOfferRow(id, c, i),
-    ),
+    offers: opts.buildOffers
+      ? opts.buildOffers(id)
+      : opts.candidates.slice(0, 5).map((c, i) => buildOfferRow(id, c, i)),
     client_id: opts.client_id,
     client_name: opts.client_name?.trim() || null,
+    service_type: opts.service_type ?? null,
+    request_id: opts.request_id?.trim() || undefined,
+    po_number: opts.po_number?.trim() || null,
     shortlist: null,
     eta_chain: chain,
     service_pattern: opts.service_pattern ?? null,
@@ -1094,15 +1171,20 @@ export function createQuickDispatchTrip(meta: QuickDispatchMeta): TripStoreRow {
   const lane = meta.legs
     .map((l) => `${l.origin_icao || '?'}→${l.dest_icao || '?'}`)
     .join(' · ')
+  const ground = meta.service_type === 'ground'
   // Materialize ETA spine from desk repo/live times so Tracking + ETA sheet work.
-  const chain = copyChainToTrip(
-    buildQuickDispatchChain(meta.legs, { timing: meta.timing }),
-  )
-  const legs = chain.length
-    ? asTripLegs(materializeChainToLegs(chain))
-    : buildQuickLegs(meta)
-  const tailNorm = normalizeAircraftTail(meta.tail || '')
-  const hasTail = isAssignableAircraftTail(tailNorm)
+  const chain = ground
+    ? []
+    : copyChainToTrip(
+        buildQuickDispatchChain(meta.legs, { timing: meta.timing }),
+      )
+  const legs = ground
+    ? buildGroundLegs(meta)
+    : chain.length
+      ? asTripLegs(materializeChainToLegs(chain))
+      : buildQuickLegs(meta)
+  const tailNorm = ground ? '' : normalizeAircraftTail(meta.tail || '')
+  const hasTail = !ground && isAssignableAircraftTail(tailNorm)
   // Synthetic selected offer so portal_award_by_token can recover the tail when
   // session_meta.quick is missing / late on magic-link hydrate.
   const qdOffer: OfferRow | null = hasTail
@@ -1148,20 +1230,24 @@ export function createQuickDispatchTrip(meta: QuickDispatchMeta): TripStoreRow {
     code: allocateTripCode(),
     state: 'booked',
     lane,
-    payload_summary: meta.cargo_only
-      ? `cargo · ${hasTail ? tailNorm : 'TBD'}`
-      : `${meta.legs.reduce((n, l) => n + l.pax, 0)} pax · ${
-          hasTail ? tailNorm : 'TBD'
-        }`,
+    payload_summary: ground
+      ? `ground · ${meta.operator_name.trim() || 'vendor TBD'}`
+      : meta.cargo_only
+        ? `cargo · ${hasTail ? tailNorm : 'TBD'}`
+        : `${meta.legs.reduce((n, l) => n + l.pax, 0)} pax · ${
+            hasTail ? tailNorm : 'TBD'
+          }`,
     ready_label: meta.timing === 'asap' ? 'ASAP' : meta.legs[0]?.date || 'scheduled',
     candidates: [],
     offers: qdOffer ? [qdOffer] : [],
     quick: quickMeta,
+    service_type: meta.service_type ?? (meta.cargo_only ? 'air_cargo' : 'air_pax'),
+    request_id: meta.request_id?.trim() || undefined,
     po_number: meta.po?.trim() || null,
     client_id: meta.client_id,
     client_name: meta.client_name?.trim() || null,
     eta_chain: chain,
-    service_pattern: 'A2A',
+    service_pattern: ground ? 'D2D' : 'A2A',
     promised_delivery: projectedDeliveryUtc(chain),
     eta_defaults_snapshot: { ...getEtaDefaults() },
     thread_number: null,

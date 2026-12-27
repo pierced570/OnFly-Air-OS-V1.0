@@ -3,6 +3,7 @@
  * Not a parallel status field; never write these to the DB.
  */
 
+import { newJobHref } from '@/domain/newJob'
 import type { TripState } from '@/domain/stateMachine'
 
 export const PIPELINE_STAGES = [
@@ -163,7 +164,7 @@ export function buildPipeline(input: {
       } · ${r.summary}${
         r.hard_quote_requested_at ? ' · HARD QUOTE' : ''
       }${r.email ? ` · ${r.email}` : ''}`,
-      href: `/trips/new?request=${r.id}`,
+      href: newJobHref({ requestId: r.id }),
       ref: r.ref,
     })
   }

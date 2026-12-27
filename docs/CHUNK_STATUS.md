@@ -36,7 +36,7 @@ Updated as we convert mocks → durable/live paths.
 
 ## Estimated quote + ETA email (request flow)
 
-- Quote composer → **Approve & send estimated quote + ETA sheet** (`sendEstimatedQuote`)
+- Quote composer → **Approve & send estimated quote + ETA sheet** (`sendEstimatedQuote` — retired; New job on Dispatch replaces it)
 - HTML includes totals + domain ETA chain (stop-local + Zulu); carrier unnamed
 - Recipients from request email / client requesters (editable To:)
 - Hard quote select also emails quote + ETA + accept link when a chain exists

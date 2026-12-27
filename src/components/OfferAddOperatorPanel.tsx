@@ -1,6 +1,6 @@
 /**
  * Inline "Send to new operator" on Dispatch center — recommend (top 3) +
- * search + quick-add, same shape as Parse & shortlist.
+ * search + quick-add.
  */
 
 import { useEffect, useMemo, useState } from 'react'

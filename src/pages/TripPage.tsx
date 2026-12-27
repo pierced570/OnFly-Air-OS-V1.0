@@ -59,7 +59,7 @@ export default function TripPage() {
         <p className="mt-2 text-sm text-muted">
           Open a trip from Dispatch center, or create one with{' '}
           <Link className="text-gold" to="/dispatch?tool=quick">
-            Quick Dispatch
+            New job
           </Link>
           .
         </p>
@@ -180,7 +180,7 @@ export default function TripPage() {
         <h2 className="text-xs uppercase tracking-wider text-muted">One-tap legs</h2>
         {trip.legs.length === 0 ? (
           <p className="mt-3 text-sm text-muted">
-            No execution legs yet — book via Quick Dispatch or accept an offer.
+            No execution legs yet — award the trip or accept an offer.
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
@@ -402,7 +402,7 @@ export default function TripPage() {
           </Link>
         ) : null}
         <Link to="/dispatch?tool=quick" className="text-muted hover:text-cream">
-          Quick Dispatch another
+          New job
         </Link>
       </div>
     </div>

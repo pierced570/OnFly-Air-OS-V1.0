@@ -1,5 +1,5 @@
 /**
- * Dispatch Center — Quick Dispatch or Quote a trip, plus Active attention list.
+ * Dispatch Center — one New job form, plus the Active attention list.
  * Trip spine unchanged; deep links (?tool= / ?drawer=&focus=) still work.
  */
 
@@ -30,13 +30,14 @@ import {
   type DispatchDrawerId,
   listFinishedTripRows,
 } from '@/domain/dispatchCenter'
+import { isRetiredDispatchTool } from '@/domain/newJob'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
+import { NewWorkActions } from '@/components/NewWorkActions'
 import { absoluteAppUrl } from '@/lib/appUrl'
 import { takeDeskFlash, type DeskFlash } from '@/lib/deskFlash'
 import {
   deleteRequest,
   listRequests,
-  pushScratchPadToTripRequest,
   subscribeRequests,
 } from '@/lib/requestStore'
 import {
@@ -62,21 +63,8 @@ import {
 
 const QuickDispatchPage = lazy(() => import('@/pages/QuickDispatchPage'))
 const ChatPage = lazy(() => import('@/pages/ChatPage'))
-const NewTripPage = lazy(() => import('@/pages/NewTripPage'))
 
-type ToolId = 'quick' | 'chat' | 'newtrip'
-
-/** Work tools drawer — Quick Dispatch + Start new request (scratchpad) are top-of-page. */
-const TOOLS: {
-  id: ToolId | 'scratchpad' | 'parse'
-  label: string
-  hint: string
-}[] = [
-  { id: 'scratchpad', label: 'Scratchpad', hint: 'Same full-page notes as pre-login' },
-  { id: 'parse', label: 'Parse & shortlist', hint: 'Same desk flow as login → parse' },
-  { id: 'newtrip', label: 'Start new request', hint: 'Full trip request form' },
-  { id: 'chat', label: 'Trip contacts', hint: 'Click-to-call on trips going out' },
-]
+type ToolId = 'quick' | 'chat'
 
 function Chip({
   children,
@@ -205,9 +193,12 @@ function CardList({
   onDeleteCard,
   showBookedActions,
   showTrackingActions,
+  showNewWorkActions,
 }: {
   cards: DispatchCard[]
   onDeleteCard: (card: DispatchCard) => void
+  /** Trip requests — Request quotes / Award now, or open the request in New job. */
+  showNewWorkActions?: boolean
   /** Approved drawer — invoice + ETA sheet actions. */
   showBookedActions?: boolean
   /** Live tracking — portal, trip contacts, Log as complete. */
@@ -220,7 +211,9 @@ function CardList({
     <ul className="space-y-3">
       {cards.map((c) => {
         const tripId = c.trip_id ?? (c.kind === 'trip' ? c.id : undefined)
-        const stayOnCard = Boolean(showBookedActions || showTrackingActions)
+        const stayOnCard = Boolean(
+          showBookedActions || showTrackingActions || showNewWorkActions,
+        )
         return (
           <li
             key={`${c.kind}-${c.id}`}
@@ -305,6 +298,17 @@ function CardList({
             {showTrackingActions && tripId ? (
               <LiveTrackingCardActions tripId={tripId} />
             ) : null}
+            {showNewWorkActions && c.kind === 'trip' && tripId ? (
+              <NewWorkActions tripId={tripId} />
+            ) : null}
+            {showNewWorkActions && c.kind === 'request' ? (
+              <Link
+                to={c.href}
+                className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-gold px-4 text-sm font-semibold text-ink hover:bg-gold-lt"
+              >
+                Open in New job →
+              </Link>
+            ) : null}
           </li>
         )
       })}
@@ -380,7 +384,7 @@ function OfferUpdateForm({
         Update request
       </div>
       <p className="text-xs text-muted">
-        Same mission fields as Parse & shortlist. Changes show on existing offer
+        Same mission fields as the trip offer. Changes show on existing offer
         links — no re-ping.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -893,10 +897,13 @@ export default function DispatchCenterPage() {
         : 'requests',
   )
   // The open tool lives in the URL (?tool=quick) — Back closes it, links work.
+  // Old tools (?tool=newtrip|scratchpad|parse) all mean New job now.
   const tool: ToolId | null =
-    toolParam === 'quick' || toolParam === 'chat' || toolParam === 'newtrip'
-      ? toolParam
-      : null
+    toolParam === 'quick' || isRetiredDispatchTool(toolParam)
+      ? 'quick'
+      : toolParam === 'chat'
+        ? 'chat'
+        : null
   const openTool = (id: ToolId) => {
     const next = new URLSearchParams(searchParams)
     next.set('tool', id)
@@ -911,7 +918,6 @@ export default function DispatchCenterPage() {
   const [showAllFinished, setShowAllFinished] = useState(false)
   /** null = follow the default (open while something still needs an invoice). */
   const [finishedOpen, setFinishedOpen] = useState<boolean | null>(null)
-  const [pushError, setPushError] = useState<string | null>(null)
   const [approvingId, setApprovingId] = useState<string | null>(null)
   const [approveError, setApproveError] = useState<string | null>(null)
   const [deskFlash, setDeskFlashBanner] = useState<DeskFlash | null>(null)
@@ -949,20 +955,11 @@ export default function DispatchCenterPage() {
   }, [deskFlash])
 
   // Deep link from desk send / share: /dispatch?drawer=offers&focus=<tripId>
-  // Quick Dispatch: /dispatch?tool=quick
-  // Scratchpad / parse use the same routes as pre-login: /scratch and /desk
+  // New job: /dispatch?tool=quick
   useEffect(() => {
-    if (toolParam === 'scratchpad') {
-      nav('/scratch', { replace: true })
-      return
-    }
-    if (toolParam === 'parse') {
-      nav('/desk', { replace: true })
-      return
-    }
     if (!drawerParam || !DRAWER_IDS.has(drawerParam)) return
     setOpenDrawer(drawerParam as DispatchDrawerId)
-  }, [drawerParam, toolParam, nav])
+  }, [drawerParam])
 
   // Pull operator Yes/No / quotes into this browser without a manual refresh.
   useEffect(() => startLiveTripRefresh(4000), [])
@@ -1187,29 +1184,13 @@ export default function DispatchCenterPage() {
   const scratchPreview = scratch.body.trim()
 
 
-  function pushToTripRequests() {
-    setPushError(null)
-    try {
-      pushScratchPadToTripRequest()
-      setOpenDrawer('requests')
-    } catch (e) {
-      setPushError(e instanceof Error ? e.message : String(e))
-    }
-  }
-
   function eraseScratchPad() {
     if (!scratchPreview) return
-    if (!window.confirm('Erase Scratchpad notes? This cannot be undone.')) return
+    if (!window.confirm('Erase the call notes? This cannot be undone.')) return
     clearScratchPad()
-    setPushError(null)
   }
 
   if (tool) {
-    const Tool = {
-      quick: QuickDispatchPage,
-      chat: ChatPage,
-      newtrip: NewTripPage,
-    }[tool]
     return (
       <div className="mx-auto max-w-5xl space-y-3 p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1221,9 +1202,7 @@ export default function DispatchCenterPage() {
             ← Back to Dispatch center
           </button>
           <span className="text-xs uppercase tracking-wider text-muted">
-            {tool === 'quick'
-              ? 'Quick Dispatch'
-              : TOOLS.find((t) => t.id === tool)?.label}
+            {tool === 'quick' ? 'New job' : 'Trip contacts'}
           </span>
         </div>
         <div className="min-h-[70vh] overflow-hidden rounded-lg border border-border bg-ink">
@@ -1232,7 +1211,7 @@ export default function DispatchCenterPage() {
               <p className="p-6 text-sm text-muted">Loading tool…</p>
             }
           >
-            {tool === 'quick' ? <QuickDispatchPage embedded /> : <Tool />}
+            {tool === 'quick' ? <QuickDispatchPage embedded /> : <ChatPage />}
           </Suspense>
         </div>
     </div>
@@ -1251,44 +1230,20 @@ export default function DispatchCenterPage() {
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => openTool('quick')}
-          className="rounded-2xl border border-gold/50 bg-gold/10 px-5 py-5 text-left transition hover:border-gold hover:bg-gold/15"
-        >
-          <div className="text-lg font-semibold text-gold">Quick Dispatch</div>
-          <p className="mt-1 text-sm text-muted">
-            Known trip — pick operator, price, book now
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => openTool('newtrip')}
-          className="rounded-2xl border border-border bg-surface px-5 py-5 text-left transition hover:border-gold/40"
-        >
-          <div className="text-lg font-semibold text-cream">Quote a trip</div>
-          <p className="mt-1 text-sm text-muted">
-            Record request → ping operators → hard quote client
-          </p>
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => openTool('quick')}
+        data-testid="new-job-open"
+        className="w-full rounded-2xl border border-gold/50 bg-gold/10 px-5 py-5 text-left transition hover:border-gold hover:bg-gold/15"
+      >
+        <div className="text-lg font-semibold text-gold">New job</div>
+        <p className="mt-1 text-sm text-muted">
+          Air cargo, air with people or ground — award it now, or request
+          quotes from operators
+        </p>
+      </button>
 
       <div className="flex flex-wrap gap-2 text-xs">
-        <button
-          type="button"
-          onClick={() => nav('/scratch')}
-          className="rounded-lg border border-border px-3 py-2 text-muted hover:text-cream"
-        >
-          Scratchpad
-        </button>
-        <button
-          type="button"
-          onClick={() => nav('/desk')}
-          className="rounded-lg border border-border px-3 py-2 text-muted hover:text-cream"
-        >
-          Parse &amp; shortlist
-        </button>
         <button
           type="button"
           onClick={() => openTool('chat')}
@@ -1356,43 +1311,26 @@ export default function DispatchCenterPage() {
       {scratchPreview ? (
         <div className="rounded-xl border border-gold/40 bg-gold/5 px-3.5 py-3">
           <div className="text-xs font-semibold uppercase tracking-[0.14em] text-gold">
-            Scratchpad has notes
+            Call notes waiting
           </div>
           <pre className="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap font-mono text-xs text-cream/85">
             {scratchPreview.slice(0, 600)}
             {scratchPreview.length > 600 ? '…' : ''}
           </pre>
-          {pushError ? (
-            <p className="mt-2 text-xs text-late">{pushError}</p>
-          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => nav('/desk')}
+              onClick={() => openTool('quick')}
               className="rounded-lg bg-gold px-3 py-2 text-xs font-semibold text-ink hover:bg-gold-lt"
             >
-              Parse & shortlist
-            </button>
-            <button
-              type="button"
-              onClick={() => nav('/scratch')}
-              className="rounded-lg border border-gold/50 px-3 py-2 text-xs font-medium text-gold hover:bg-gold/10"
-            >
-              Open scratchpad
-            </button>
-            <button
-              type="button"
-              onClick={pushToTripRequests}
-              className="rounded-lg border border-gold/50 px-3 py-2 text-xs font-medium text-gold hover:bg-gold/10"
-            >
-              Push to trip requests
+              Use in New job
             </button>
             <button
               type="button"
               onClick={eraseScratchPad}
               className="rounded-lg border border-border px-3 py-2 text-xs text-muted hover:border-late/50 hover:text-late"
             >
-              Erase Scratchpad
+              Erase notes
             </button>
           </div>
         </div>
@@ -1415,7 +1353,7 @@ export default function DispatchCenterPage() {
 
         {attention.length === 0 ? (
           <p className="rounded-xl border border-border/70 bg-surface px-4 py-6 text-sm text-muted">
-            Nothing waiting. Start with Quick Dispatch or Quote a trip.
+            Nothing waiting. Start a New job.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -1523,6 +1461,7 @@ export default function DispatchCenterPage() {
               onDeleteCard={removeWaterfallCard}
               showBookedActions={focusedStage === 'approved'}
               showTrackingActions={focusedStage === 'tracking'}
+              showNewWorkActions={focusedStage === 'requests'}
             />
           )}
         </section>

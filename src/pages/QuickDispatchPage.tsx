@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AirportSelect } from '@/components/AirportSelect'
 import {
   AircraftTailFleetSelect,
@@ -21,24 +21,26 @@ import {
   isAssignableAircraftTail,
   normalizeAircraftTail,
 } from '@/domain/aircraftTail'
+import { finderHref } from '@/domain/networkHub'
 import {
-  listBaseGeneratedEmails,
-} from '@/domain/clientBaseEmails'
+  SERVICE_TYPES,
+  SERVICE_TYPE_LABEL,
+  SERVICE_VENDOR_LABEL,
+  newJobPrefillFromNotes,
+  newJobPrefillFromRequest,
+  type NewJobPrefill,
+  type ServiceType,
+} from '@/domain/newJob'
 import {
   addClient,
   addClientContact,
   getClient,
   listAlwaysInvoiceEmails,
   listClients,
-  listEtaTrackingContacts,
-  rememberEmailsOnClient,
   recordPoUsed,
   subscribeClients,
   type ClientProfile,
 } from '@/lib/clientStore'
-import {
-  invoiceSometimesBubbleContacts,
-} from '@/domain/clientInvoiceRecipients'
 import { formatInvoicePoHint, tripRefLabel } from '@/domain/invoicePoHint'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
 import { clientLastPoHint } from '@/lib/resolveClientLastPo'
@@ -53,7 +55,23 @@ import {
   subscribeReferrals,
 } from '@/lib/referralStore'
 import { computeReferralShareAmount } from '@/domain/referrals'
-import { ensureDeskOperatorsLoaded } from '@/lib/deskOperatorSearch'
+import {
+  ensureDeskOperatorsLoaded,
+  type DeskOperatorHit,
+} from '@/lib/deskOperatorSearch'
+import { offerContactProblem, requestQuotesForNewJob } from '@/lib/newJobFlow'
+import {
+  attachRequestTripLink,
+  getRequest,
+  updateRequestStatus,
+} from '@/lib/requestStore'
+import { parseNotesToDeskDraft } from '@/lib/scratchDeskFlow'
+import {
+  clearScratchPad,
+  getScratchPad,
+  setScratchPadBody,
+  subscribeScratchPad,
+} from '@/lib/scratchPadStore'
 
 type Leg = {
   id: string
@@ -89,12 +107,7 @@ const seg = (on: boolean) =>
     on ? 'bg-gold text-ink' : 'bg-surface-2 text-muted',
   ].join(' ')
 
-function parseCc(raw: string): string[] {
-  return raw
-    .split(/[,;\s]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.includes('@'))
-}
+type CoverMode = 'award' | 'quotes'
 
 export default function QuickDispatchPage({
   embedded = false,
@@ -103,7 +116,12 @@ export default function QuickDispatchPage({
   embedded?: boolean
 } = {}) {
   const nav = useNavigate()
+  const [params] = useSearchParams()
   const clients = useSyncExternalStore(subscribeClients, listClients, listClients)
+  const pad = useSyncExternalStore(subscribeScratchPad, getScratchPad, getScratchPad)
+  /** Trip request this job answers (`?request=`), if it is still in the queue. */
+  const requestId = params.get('request')
+  const request = requestId ? getRequest(requestId) : undefined
   const referrers = useSyncExternalStore(
     subscribeReferrals,
     listActiveReferrals,
@@ -120,7 +138,18 @@ export default function QuickDispatchPage({
   const [po, setPo] = useState('')
   const [timing, setTiming] = useState<'asap' | 'scheduled'>('asap')
   const [roundtrip, setRoundtrip] = useState(false)
-  const [cargoOnly, setCargoOnly] = useState(true)
+  const [serviceType, setServiceType] = useState<ServiceType>('air_cargo')
+  const ground = serviceType === 'ground'
+  const cargoOnly = serviceType !== 'air_pax'
+  /** The fork: award to an operator now, or send trip offers and wait for quotes. */
+  const [coverMode, setCoverMode] = useState<CoverMode>('award')
+  const mode: CoverMode = ground ? 'award' : coverMode
+  const [askOperators, setAskOperators] = useState<DeskOperatorHit[]>([])
+  const [askDraft, setAskDraft] = useState('')
+  /** Operators whose email is being typed — keep the box while it fills in. */
+  const [askEditing, setAskEditing] = useState<string[]>([])
+  const [parsing, setParsing] = useState(false)
+  const [notesUsed, setNotesUsed] = useState(false)
   const [legs, setLegs] = useState<Leg[]>([newLeg()])
 
   const [operator, setOperator] = useState('')
@@ -142,12 +171,7 @@ export default function QuickDispatchPage({
   }, [])
 
   const [clientPrice, setClientPrice] = useState('')
-  const [payTerms, setPayTerms] = useState('Net 30')
-
   const [sendInvoice, setSendInvoice] = useState(true)
-  const [invoiceEmail, setInvoiceEmail] = useState('')
-  const [invoiceCc, setInvoiceCc] = useState('')
-  const [etaEmails, setEtaEmails] = useState('')
   const [referredById, setReferredById] = useState('')
   const [referralShareOverride, setReferralShareOverride] = useState('')
   const [notes, setNotes] = useState('')
@@ -200,40 +224,6 @@ export default function QuickDispatchPage({
         })
       : null
 
-  const legIcaos = useMemo(() => {
-    const out: string[] = []
-    for (const l of legs) {
-      if (l.origin_icao.trim()) out.push(l.origin_icao.trim().toUpperCase())
-      if (l.dest_icao.trim()) out.push(l.dest_icao.trim().toUpperCase())
-    }
-    return out
-  }, [legs])
-
-  const baseEmailSuggestions = useMemo(() => {
-    if (!client) return []
-    return listBaseGeneratedEmails(
-      {
-        email: client.email,
-        invoice_email: client.invoice_email,
-        website: client.profile.website,
-        contactEmails: client.contacts.map((c) => c.email),
-        bases: client.profile.bases,
-        frequent_lanes: client.profile.frequent_lanes,
-      },
-      { legIcaos },
-    )
-  }, [client, legIcaos])
-
-  // When client changes, clear ETA To — do not auto-select every tracker /
-  // base mailbox. Desk taps chips to add who should get the sheet.
-  useEffect(() => {
-    if (!clientId) {
-      setEtaEmails('')
-      return
-    }
-    setEtaEmails('')
-  }, [clientId])
-
   function selectClient(id: string) {
     setClientId(id)
     const c = getClient(id)
@@ -242,58 +232,156 @@ export default function QuickDispatchPage({
     // auto-fill the input — that +1's past what the desk typed.
     clientLastPoHint(id, { sync: true })
     setPo('')
-    setPayTerms(c.pay_terms || 'Net 30')
-    // Single primary invoice To hint only — never dump every AP / sometimes
-    // contact into CC. Desk adds CC from directory chips.
-    const invoiceTargets = listAlwaysInvoiceEmails(id)
-    setInvoiceEmail(invoiceTargets[0] || c.invoice_email || c.email || '')
-    setInvoiceCc('')
-    // ETA To cleared by effect when clientId updates
   }
 
-  function toggleEmailList(
-    raw: string,
-    setRaw: (next: string) => void,
-    email: string,
-  ) {
-    const key = email.trim().toLowerCase()
-    const current = parseCc(raw)
-    const has = current.some((e) => e.toLowerCase() === key)
-    setRaw(
-      (has
-        ? current.filter((e) => e.toLowerCase() !== key)
-        : [...current, email.trim()]
-      ).join(', '),
-    )
+  /** Fill the form from a trip request or parsed call notes. */
+  function applyPrefill(pre: NewJobPrefill, contactEmail?: string) {
+    setServiceType(pre.service_type)
+    setTiming(pre.timing)
+    setRoundtrip(pre.roundtrip)
+    if (pre.legs.length) {
+      setLegs(
+        pre.legs.map((l) => ({
+          ...newLeg(),
+          origin_icao: l.origin_icao,
+          dest_icao: l.dest_icao,
+          date: l.date,
+          pax: l.pax,
+          pickup_time: l.pickup_time,
+        })),
+      )
+    }
+    if (pre.notes) setNotes(pre.notes)
+    const wanted = pre.client_name.toLowerCase()
+    const match =
+      (pre.client_id ? getClient(pre.client_id) : undefined) ??
+      (wanted
+        ? listClients().find((c) => c.name.trim().toLowerCase() === wanted)
+        : undefined)
+    if (match) {
+      selectClient(match.id)
+    } else if (pre.client_name) {
+      // Not in the directory yet — one tap to save it.
+      setShowNew(true)
+      setNewName(pre.client_name)
+      if (contactEmail) setNewContactEmail(contactEmail)
+    }
+    if (pre.po) setPo(pre.po)
+  }
+
+  useEffect(() => {
+    if (request) applyPrefill(newJobPrefillFromRequest(request), request.email)
+    // Refill only when a different request is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on request id
+  }, [request?.id])
+
+  async function fillFromNotes() {
+    const body = pad.body.trim()
+    if (!body) return
+    setError(null)
+    setParsing(true)
+    try {
+      const { draft } = await parseNotesToDeskDraft(body)
+      applyPrefill(newJobPrefillFromNotes(draft))
+      setNotesUsed(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read the notes')
+    } finally {
+      setParsing(false)
+    }
+  }
+
+  /** Common checks for both ways forward. */
+  function tripInfoError(): string | null {
+    if (!client) return 'Select or create a client'
+    for (const [i, leg] of legs.entries()) {
+      if (!leg.origin_icao.trim() || !leg.dest_icao.trim()) {
+        return `Leg ${i + 1}: origin and destination required`
+      }
+      if (timing === 'scheduled' && !leg.date) {
+        return `Leg ${i + 1}: date required for scheduled`
+      }
+    }
+    return null
+  }
+
+  /** The job is on a trip now — take its request off the queue. */
+  function closeRequest(tripId: string) {
+    if (request) {
+      attachRequestTripLink(request.id, { tripId })
+      updateRequestStatus(request.id, 'quoted')
+    }
+    if (notesUsed) clearScratchPad()
+  }
+
+  /** Request quotes — create the trip, send trip offers, land on Trip offers. */
+  async function requestQuotes() {
+    setError(null)
+    setBusy(true)
+    try {
+      const bad = tripInfoError()
+      if (bad || !client) {
+        setError(bad ?? 'Select or create a client')
+        return
+      }
+      if (!askOperators.length) {
+        setError('Pick at least one operator to ask')
+        return
+      }
+      const unreachable = askOperators
+        .map((o) => offerContactProblem(o))
+        .find(Boolean)
+      if (unreachable) {
+        setError(unreachable)
+        return
+      }
+      const trip = await requestQuotesForNewJob({
+        client_id: client.id,
+        client_name: client.name,
+        service_type: serviceType,
+        timing,
+        roundtrip,
+        legs: legs.map((l) => ({
+          origin_icao: l.origin_icao,
+          dest_icao: l.dest_icao,
+          date: l.date,
+          pax: cargoOnly ? 0 : l.pax,
+          pickup_time: l.pickup_time.trim(),
+        })),
+        notes,
+        po: po.trim(),
+        request_id: request?.id ?? null,
+        operators: askOperators,
+      })
+      if (po.trim()) recordPoUsed(client.id, po.trim(), { tripRef: tripRefLabel(trip) })
+      closeRequest(trip.id)
+      await flushPersistTrip(trip.id)
+      nav(`/dispatch?drawer=offers&focus=${encodeURIComponent(trip.id)}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not send the trip offers')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function dispatchNow() {
     setError(null)
     setBusy(true)
     try {
-      if (!client) {
-        setError('Select or create a client')
+      const bad = tripInfoError()
+      if (bad || !client) {
+        setError(bad ?? 'Select or create a client')
         return
-      }
-      for (const [i, leg] of legs.entries()) {
-        if (!leg.origin_icao.trim() || !leg.dest_icao.trim()) {
-          setError(`Leg ${i + 1}: origin and destination ICAO required`)
-          return
-        }
-        if (timing === 'scheduled' && !leg.date) {
-          setError(`Leg ${i + 1}: date required for scheduled`)
-          return
-        }
       }
       if (!operator.trim()) {
-        setError('Operator required')
+        setError(`${SERVICE_VENDOR_LABEL[serviceType]} required`)
         return
       }
-      if (!isAssignableAircraftTail(tail)) {
+      if (!ground && !isAssignableAircraftTail(tail)) {
         setError('Real tail number required (not TBD) — needed for live tracking')
         return
       }
-      if (addSecondOp) {
+      if (addSecondOp && !ground) {
         if (!operator2.trim()) {
           setError('Second operator name required')
           return
@@ -306,8 +394,12 @@ export default function QuickDispatchPage({
 
       const poTyped = po.trim()
       const poFinal = poTyped || suggestedPo
-      const invoiceCcList = parseCc(invoiceCc)
-      const etaList = parseCc(etaEmails)
+      // Recipients are picked on Approved, right before anything sends.
+      const invoiceEmail =
+        listAlwaysInvoiceEmails(client.id)[0] ||
+        client.invoice_email ||
+        client.email ||
+        ''
 
       if (sendInvoice) {
         if (!(Number(clientPrice) > 0)) {
@@ -320,41 +412,28 @@ export default function QuickDispatchPage({
           )
           return
         }
-        const { listInvoiceEmails } = await import('@/lib/clientStore')
-        const toProbe = invoiceEmail.trim()
-          ? [invoiceEmail.trim()]
-          : listInvoiceEmails(client.id)
-        if (!toProbe.length) {
-          setError(
-            'Invoice To email required — add an AP address before preparing the draft',
-          )
-          return
-        }
       }
-
-      rememberEmailsOnClient(
-        client.id,
-        invoiceEmail,
-        invoiceCcList,
-        etaList,
-      )
 
       const trip = createQuickDispatchTrip({
         client_id: client.id,
         client_name: client.name,
+        service_type: serviceType,
+        request_id: request?.id ?? null,
         po: poFinal,
         timing,
         roundtrip,
         cargo_only: cargoOnly,
         operator_name: operator.trim(),
-        aircraft_type: unifyAircraftType(aircraftType) || aircraftType.trim(),
-        tail: normalizeAircraftTail(tail),
+        aircraft_type: ground
+          ? ''
+          : unifyAircraftType(aircraftType) || aircraftType.trim(),
+        tail: ground ? '' : normalizeAircraftTail(tail),
         vendor_cost: combinedVendorCost,
         client_price: Number(clientPrice) || 0,
-        pay_terms: payTerms,
+        pay_terms: client.pay_terms || 'Net 30',
         invoice_email: invoiceEmail.trim(),
-        cc_emails: invoiceCcList,
-        eta_emails: etaList,
+        cc_emails: [],
+        eta_emails: [],
         send_invoice: sendInvoice,
         referred_by: selectedReferrer?.name ?? '',
         referral_id: selectedReferrer?.id ?? null,
@@ -363,7 +442,7 @@ export default function QuickDispatchPage({
             ? null
             : Number(referralShareOverride) || 0,
         notes: notes.trim(),
-        operator2: addSecondOp
+        operator2: addSecondOp && !ground
           ? {
               operator_name: operator2.trim(),
               aircraft_type:
@@ -372,7 +451,7 @@ export default function QuickDispatchPage({
               cost: Number(vendorCost2) || 0,
             }
           : null,
-        flies_from_leg: addSecondOp
+        flies_from_leg: addSecondOp && !ground
           ? Math.min(Math.max(fliesFromLeg, 2), Math.max(legs.length, 2))
           : null,
         pickup_stop: {
@@ -391,12 +470,13 @@ export default function QuickDispatchPage({
           date: l.date,
           pax: cargoOnly ? 0 : l.pax,
           pickup_time: timing === 'scheduled' ? l.pickup_time.trim() : '',
-          repo_time: timing === 'scheduled' ? '' : l.repo_time.trim(),
-          live_leg_time: l.live_leg_time.trim(),
+          repo_time: timing === 'scheduled' || ground ? '' : l.repo_time.trim(),
+          live_leg_time: ground ? '' : l.live_leg_time.trim(),
         })),
       })
 
       recordPoUsed(client.id, poFinal, { tripRef: tripRefLabel(trip) })
+      closeRequest(trip.id)
 
       // Persist quick.tail + synthetic selected offer BEFORE any portal magic
       // link / ETA email — otherwise guest hydrate shows Tail Pending.
@@ -415,7 +495,7 @@ export default function QuickDispatchPage({
           const drafted = await createInvoiceForTrip(trip.id, {
             skipEmail: true,
             to: invoiceToList,
-            cc: invoiceCcList,
+            cc: [],
             poNumber: poFinal,
           })
           invoiceDraftFailed = !drafted
@@ -461,13 +541,17 @@ export default function QuickDispatchPage({
     }
   }
 
-  const selectedInvoiceCc = new Set(
-    parseCc(invoiceCc).map((e) => e.toLowerCase()),
-  )
-  const selectedEta = new Set(parseCc(etaEmails).map((e) => e.toLowerCase()))
-  const etaContacts = clientId
-    ? listEtaTrackingContacts(clientId, { legIcaos })
-    : []
+  // "Who to call" — the finder, filled with this job's lane.
+  const firstFrom = legs[0]?.origin_icao.trim().toUpperCase() || ''
+  const lastTo = legs[legs.length - 1]?.dest_icao.trim().toUpperCase() || ''
+  const whoToCall = finderHref({
+    from: firstFrom || undefined,
+    to: lastTo || undefined,
+    people: cargoOnly
+      ? undefined
+      : Math.max(0, ...legs.map((l) => l.pax)) || undefined,
+  })
+  const vendorLabel = SERVICE_VENDOR_LABEL[serviceType]
 
   return (
     <div
@@ -478,10 +562,10 @@ export default function QuickDispatchPage({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold text-cream">Quick Dispatch</h1>
+          <h1 className="text-xl font-semibold text-cream">New job</h1>
           <p className="mt-1 text-sm text-muted">
-            Skip offers &amp; quotes. Trip lands on Approved — review invoice +
-            ETA recipients, then send and start live tracking.
+            One form for every job. Award it now if you already have the
+            operator, or send trip offers and pick from the quotes.
           </p>
         </div>
         <Link
@@ -493,10 +577,62 @@ export default function QuickDispatchPage({
         </Link>
       </header>
 
+      {request ? (
+        <p
+          className="rounded-md border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-cream"
+          data-testid="new-job-request"
+        >
+          Filled from request R-{request.ref} · {request.lane}
+          <span className="block text-xs text-muted">{request.summary}</span>
+        </p>
+      ) : null}
+
+      <details
+        className="rounded-lg border border-border bg-surface p-3"
+        open={Boolean(pad.body.trim())}
+      >
+        <summary className="cursor-pointer text-sm font-medium text-gold">
+          Paste call notes to fill the form
+        </summary>
+        <textarea
+          className={input}
+          rows={4}
+          value={pad.body}
+          onChange={(e) => setScratchPadBody(e.target.value)}
+          placeholder={'Acme MRO\nKCAK to KMDW\n2 skids ASAP'}
+          data-testid="new-job-notes"
+        />
+        <button
+          type="button"
+          onClick={() => void fillFromNotes()}
+          disabled={parsing || !pad.body.trim()}
+          className="mt-2 rounded-md border border-gold/50 px-3 py-2 text-sm font-medium text-gold disabled:opacity-50"
+        >
+          {parsing ? 'Reading…' : 'Fill form from notes'}
+        </button>
+      </details>
+
       {/* Client */}
       <section className="space-y-2">
         <div className="text-xs font-medium uppercase tracking-wider text-muted">
           Trip info
+        </div>
+        <div
+          className="flex rounded-lg border border-border bg-surface-2 p-0.5"
+          role="group"
+          aria-label="Service type"
+        >
+          {SERVICE_TYPES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={seg(serviceType === st)}
+              aria-pressed={serviceType === st}
+              onClick={() => setServiceType(st)}
+            >
+              {SERVICE_TYPE_LABEL[st]}
+            </button>
+          ))}
         </div>
         <div className="flex items-end gap-2">
           <label className={`${label} flex-1`}>
@@ -656,14 +792,6 @@ export default function QuickDispatchPage({
             />
             Roundtrip
           </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={cargoOnly}
-              onChange={(e) => setCargoOnly(e.target.checked)}
-            />
-            Cargo Only
-          </label>
         </div>
       </section>
 
@@ -690,7 +818,7 @@ export default function QuickDispatchPage({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <AirportSelect
-                label="Origin"
+                label={ground ? 'From (nearest airport)' : 'Origin'}
                 value={leg.origin_icao}
                 required
                 onChange={(icao) =>
@@ -702,7 +830,7 @@ export default function QuickDispatchPage({
                 }
               />
               <AirportSelect
-                label="Destination"
+                label={ground ? 'To (nearest airport)' : 'Destination'}
                 value={leg.dest_icao}
                 required
                 onChange={(icao) =>
@@ -771,7 +899,7 @@ export default function QuickDispatchPage({
                     }
                   />
                 </label>
-              ) : (
+              ) : ground || mode === 'quotes' ? null : (
                 <HrsMinsInput
                   label="Repo time"
                   labelClassName={label}
@@ -788,6 +916,7 @@ export default function QuickDispatchPage({
                   }
                 />
               )}
+              {ground || mode === 'quotes' ? null : (
               <HrsMinsInput
                 label="Live leg time"
                 labelClassName={label}
@@ -808,6 +937,7 @@ export default function QuickDispatchPage({
                   )
                 }
               />
+              )}
             </div>
           </div>
         ))}
@@ -828,14 +958,14 @@ export default function QuickDispatchPage({
         </button>
       </section>
 
-      {/* Pickup / drop-off for tracking portal */}
-      <section className="space-y-3">
-        <div className="text-xs font-medium uppercase tracking-wider text-muted">
-          Pickup &amp; drop-off
-        </div>
+      {/* Pickup / drop-off for tracking portal — award only, optional */}
+      {mode === 'award' ? (
+      <details className="space-y-3" open={ground}>
+        <summary className="cursor-pointer text-xs font-medium uppercase tracking-wider text-muted">
+          Pickup &amp; drop-off (optional)
+        </summary>
         <p className="text-xs text-muted">
-          Shown on the client tracking portal. Choose client hangar, a field FBO
-          from the directory, or TBD (blank until desk fills it later).
+          Shown on the client tracking page. Leave it and fill it in later.
         </p>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-lg border border-border bg-surface p-3">
@@ -859,15 +989,150 @@ export default function QuickDispatchPage({
             />
           </div>
         </div>
-      </section>
+      </details>
+      ) : null}
 
+      {/* The fork */}
+      {ground ? (
+        <p className="text-xs text-muted">
+          Ground jobs are awarded directly — call the vendor, then award.
+        </p>
+      ) : (
+        <div
+          className="flex rounded-lg border border-border bg-surface-2 p-0.5"
+          role="group"
+          aria-label="How to cover this job"
+        >
+          <button
+            type="button"
+            className={seg(mode === 'award')}
+            aria-pressed={mode === 'award'}
+            onClick={() => setCoverMode('award')}
+          >
+            Award now
+          </button>
+          <button
+            type="button"
+            className={seg(mode === 'quotes')}
+            aria-pressed={mode === 'quotes'}
+            onClick={() => setCoverMode('quotes')}
+          >
+            Request quotes
+          </button>
+        </div>
+      )}
+
+      {mode === 'quotes' ? (
+        <section className="space-y-2" data-testid="new-job-ask">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium uppercase tracking-wider text-muted">
+              Operators to ask
+            </div>
+            <Link to={whoToCall} className="text-xs font-medium text-gold hover:text-gold-lt">
+              Who to call →
+            </Link>
+          </div>
+          <OperatorSelect
+            value={askDraft}
+            label="Add an operator"
+            onChange={(name, hit) => {
+              if (!hit) {
+                setAskDraft(name)
+                return
+              }
+              setAskOperators((xs) =>
+                xs.some((x) => x.operator_id === hit.operator_id)
+                  ? xs
+                  : [...xs, hit],
+              )
+              setAskDraft('')
+            }}
+          />
+          {askOperators.length ? (
+            <ul className="space-y-1.5">
+              {askOperators.map((o) => {
+                // No email on file → ask for it here, before anything is sent.
+                const needsEmail = !o.contact_email.includes('@')
+                return (
+                  <li
+                    key={o.operator_id}
+                    className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-sm font-medium text-cream">
+                        {o.name}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${o.name}`}
+                        className="shrink-0 text-xs text-muted hover:text-late"
+                        onClick={() =>
+                          setAskOperators((xs) =>
+                            xs.filter((x) => x.operator_id !== o.operator_id),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    {needsEmail || askEditing.includes(o.operator_id) ? (
+                      <input
+                        type="email"
+                        className={input}
+                        aria-label={`Email for ${o.name}`}
+                        placeholder="Email for the trip offer link"
+                        value={o.contact_email}
+                        onFocus={() =>
+                          setAskEditing((xs) =>
+                            xs.includes(o.operator_id) ? xs : [...xs, o.operator_id],
+                          )
+                        }
+                        onChange={(e) =>
+                          setAskOperators((xs) =>
+                            xs.map((x) =>
+                              x.operator_id === o.operator_id
+                                ? { ...x, contact_email: e.target.value.trim() }
+                                : x,
+                            ),
+                          )
+                        }
+                      />
+                    ) : (
+                      <div className="truncate text-xs text-muted">
+                        {o.contact_email}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+          <p className="text-[11px] text-muted">
+            Each one gets a trip offer link by email or text. Their quotes come
+            back on Dispatch, where you pick one and send the client a price.
+          </p>
+        </section>
+      ) : null}
+
+      {mode === 'award' ? (
+      <>
       {/* Operator 1 */}
       <section className="space-y-2">
-        <div className="text-xs font-medium uppercase tracking-wider text-muted">
-          {addSecondOp ? 'Operator 1 & aircraft' : 'Operator & aircraft'}
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-medium uppercase tracking-wider text-muted">
+            {ground
+              ? vendorLabel
+              : addSecondOp
+                ? 'Operator 1 & aircraft'
+                : 'Operator & aircraft'}
+          </div>
+          <Link to={whoToCall} className="text-xs font-medium text-gold hover:text-gold-lt">
+            Who to call →
+          </Link>
         </div>
         <OperatorSelect
           value={operator}
+          label={ground ? 'Ground vendor' : undefined}
           required
           onChange={(name, hit) => {
             setOperator(name)
@@ -884,6 +1149,7 @@ export default function QuickDispatchPage({
             }
           }}
         />
+        {ground ? null : (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <AircraftTypeFleetSelect
             value={aircraftType}
@@ -912,8 +1178,13 @@ export default function QuickDispatchPage({
             }}
           />
         </div>
+        )}
         <label className={label}>
-          {addSecondOp ? 'First operator cost ($)' : 'Operator cost ($)'}
+          {ground
+            ? 'Vendor cost ($)'
+            : addSecondOp
+              ? 'First operator cost ($)'
+              : 'Operator cost ($)'}
           <input
             type="text"
             inputMode="decimal"
@@ -926,7 +1197,7 @@ export default function QuickDispatchPage({
             placeholder="0.00"
           />
         </label>
-        {!addSecondOp ? (
+        {!addSecondOp && !ground ? (
           <button
             type="button"
             className="text-xs font-medium text-gold hover:text-gold-lt"
@@ -940,7 +1211,7 @@ export default function QuickDispatchPage({
         ) : null}
       </section>
 
-      {addSecondOp ? (
+      {addSecondOp && !ground ? (
         <section className="space-y-2 rounded-lg border border-gold/30 bg-gold/5 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-medium uppercase tracking-wider text-gold">
@@ -1085,21 +1356,6 @@ export default function QuickDispatchPage({
             </div>
           </label>
         </div>
-        <label className={label}>
-          Pay terms
-          <input
-            className={input}
-            value={payTerms}
-            onChange={(e) => setPayTerms(e.target.value)}
-          />
-        </label>
-      </section>
-
-      {/* Invoice email — AP only */}
-      <section className="space-y-2">
-        <div className="text-xs font-medium uppercase tracking-wider text-muted">
-          Invoice email
-        </div>
         <label className="flex items-center gap-2 text-sm text-cream">
           <input
             type="checkbox"
@@ -1109,188 +1365,15 @@ export default function QuickDispatchPage({
           Prepare invoice draft (send later)
         </label>
         <p className="text-[11px] text-muted">
-          Creates a QuickBooks draft (DocNumber = PO #) and saves AP recipients.
-          Nothing emails until you send from Approved after reviewing To/CC.
+          Nothing emails from here. Invoice and ETA recipients are picked on
+          Approved, right before you send.
         </p>
-        <label className={label}>
-          Invoice To (email)
-          <input
-            type="email"
-            className={input}
-            value={invoiceEmail}
-            onChange={(e) => setInvoiceEmail(e.target.value)}
-            placeholder="ap@company.com"
-          />
-          {client && (
-            <span className="mt-1 block text-[11px] text-muted">
-              Primary invoice To only — tap directory chips to add CC. Edits
-              save on dispatch.
-            </span>
-          )}
-        </label>
-
-        {client &&
-          (() => {
-            const bubbles = invoiceSometimesBubbleContacts(
-              client.contacts,
-              listAlwaysInvoiceEmails(client.id),
-            )
-            if (!bubbles.length) return null
-            return (
-              <div>
-                <div className="mb-2 text-xs text-muted">
-                  Directory — click to drop into Invoice CC
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {bubbles.map((c) => {
-                    const on = selectedInvoiceCc.has(c.email.toLowerCase())
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() =>
-                          toggleEmailList(invoiceCc, setInvoiceCc, c.email)
-                        }
-                        className={[
-                          'rounded-full border px-2.5 py-1 text-left text-[11px] transition-colors',
-                          on
-                            ? 'border-gold bg-gold/20 text-cream'
-                            : 'border-border bg-surface-2 text-muted hover:text-cream',
-                        ].join(' ')}
-                      >
-                        <span className="font-medium">{on ? 'CC' : '·'}</span>{' '}
-                        {c.name} &lt;{c.email}&gt;
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })()}
-
-        <label className={label}>
-          Invoice CC (comma-separated)
-          <input
-            className={input}
-            value={invoiceCc}
-            onChange={(e) => setInvoiceCc(e.target.value)}
-            placeholder="ap2@company.com"
-          />
-        </label>
       </section>
 
-      {/* ETA sheet — separate from invoice / AP */}
-      <section className="space-y-2">
-        <div className="text-xs font-medium uppercase tracking-wider text-muted">
-          ETA sheet email
-        </div>
-        <p className="text-[11px] text-muted">
-          Separate from invoice. Prefill supply-chain / base recipients — desk
-          reviews and sends from Approved (nothing auto-emails on dispatch).
-        </p>
-
-        <label className={label}>
-          ETA sheet To (emails)
-          <input
-            className={input}
-            value={etaEmails}
-            onChange={(e) => setEtaEmails(e.target.value)}
-            placeholder="cak@company.com, ops@company.com"
-            autoComplete="off"
-            data-1p-ignore
-            data-lpignore="true"
-          />
-          <span className="mt-1 block text-[11px] text-muted">
-            Type who should receive the ETA sheet. Comma-separate multiple
-            addresses. Saved for Approved — nothing sends until you confirm
-            there.
-          </span>
-        </label>
-
-        {baseEmailSuggestions.length > 0 && (
-          <div>
-            <div className="mb-2 text-xs text-muted">
-              Base mailboxes — click to add / remove from ETA sheet To
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {baseEmailSuggestions.map((b) => {
-                const on = selectedEta.has(b.email.toLowerCase())
-                return (
-                  <button
-                    key={`${b.icao}-${b.email}`}
-                    type="button"
-                    onClick={() =>
-                      toggleEmailList(etaEmails, setEtaEmails, b.email)
-                    }
-                    className={[
-                      'rounded-full border px-2.5 py-1 text-left text-[11px] transition-colors',
-                      on
-                        ? 'border-gold bg-gold/20 text-cream'
-                        : 'border-border bg-surface-2 text-muted hover:text-cream',
-                    ].join(' ')}
-                  >
-                    <span className="avionic font-semibold text-gold">
-                      {b.icao}
-                    </span>{' '}
-                    {b.email}
-                    {b.source === 'auto' ? (
-                      <span className="ml-1 text-[10px] uppercase text-muted">
-                        auto
-                      </span>
-                    ) : null}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {etaContacts.length > 0 && (
-          <div>
-            <div className="mb-2 text-xs text-muted">
-              Supply-chain contacts — click to add / remove from ETA sheet To
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {etaContacts.map((c) => {
-                const on = selectedEta.has(c.email.toLowerCase())
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() =>
-                      toggleEmailList(etaEmails, setEtaEmails, c.email)
-                    }
-                    className={[
-                      'rounded-full border px-2.5 py-1 text-left text-[11px] transition-colors',
-                      on
-                        ? 'border-gold bg-gold/20 text-cream'
-                        : 'border-border bg-surface-2 text-muted hover:text-cream',
-                    ].join(' ')}
-                  >
-                    {c.name} &lt;{c.email}&gt;
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {(baseEmailSuggestions.length > 0 || etaContacts.length > 0) && (
-          <p className="text-[11px] text-muted">
-            New addresses typed above save as supply-chain on the client.
-            Manage bases on{' '}
-            <Link to="/clients" className="text-gold">
-              Clients
-            </Link>
-            .
-          </p>
-        )}
-      </section>
-
-      <section className="space-y-2">
-        <div className="text-xs font-medium uppercase tracking-wider text-muted">
-          Referral / profit share
-        </div>
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-xs font-medium uppercase tracking-wider text-muted">
+          Referral / profit share (optional)
+        </summary>
         <label className={label}>
           Referred by
           <select
@@ -1352,17 +1435,20 @@ export default function QuickDispatchPage({
             )}
           </label>
         )}
-        <label className={label}>
-          Notes
-          <textarea
-            className={input}
-            rows={3}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Any additional info…"
-          />
-        </label>
-      </section>
+      </details>
+      </>
+      ) : null}
+
+      <label className={label}>
+        Notes
+        <textarea
+          className={input}
+          rows={3}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Cargo, pieces, anything the operator should know…"
+        />
+      </label>
 
       {error && (
         <p className="rounded-md border border-late/40 bg-late/10 px-3 py-2 text-sm text-late">
@@ -1379,11 +1465,20 @@ export default function QuickDispatchPage({
       >
         <button
           type="button"
-          onClick={() => void dispatchNow()}
+          onClick={() => void (mode === 'quotes' ? requestQuotes() : dispatchNow())}
           disabled={busy}
+          data-testid="new-job-submit"
           className="mx-auto flex w-full max-w-lg min-h-12 items-center justify-center gap-2 rounded-md bg-gold py-3.5 text-sm font-semibold text-ink hover:bg-gold-lt disabled:opacity-60"
         >
-          {busy ? 'Dispatching…' : 'Dispatch → Live tracking'}
+          {mode === 'quotes'
+            ? busy
+              ? 'Sending…'
+              : askOperators.length
+                ? `Send ${askOperators.length} trip offer${askOperators.length === 1 ? '' : 's'}`
+                : 'Send trip offers'
+            : busy
+              ? 'Awarding…'
+              : 'Award now → Approved'}
         </button>
       </div>
     </div>

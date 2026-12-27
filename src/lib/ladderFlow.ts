@@ -22,15 +22,7 @@ import { getRecommendMatrix } from '@/lib/recommendMatrixStore'
 import { loadTaxRates } from '@/lib/taxRatesStore'
 import { generateCandidates } from '@/domain/routing'
 import {
-  buildOffersFromCandidates,
-  openTripOffers,
-  sendAvailabilityPings,
-} from '@/lib/offerFlow'
-import {
   createRoutedTripWithShortlist,
-  getTrip,
-  mutateTrip,
-  safeTransitionTrip,
   type TripStoreRow,
 } from '@/lib/tripStore'
 import { updateRequestStatus } from '@/lib/requestStore'
@@ -176,38 +168,4 @@ export async function createRoutedTripFromRequest(
 
   updateRequestStatus(row.id, 'quoted')
   return { trip, shortlist }
-}
-
-/** Approve shortlist → quoted_estimated → offers_out (links only, no ping). */
-export async function approveShortlistAndSpoolOffers(
-  tripId: string,
-  aircraftIds?: string[],
-): Promise<TripStoreRow | null> {
-  const trip = getTrip(tripId)
-  if (!trip) return null
-
-  const ids =
-    aircraftIds && aircraftIds.length > 0
-      ? aircraftIds
-      : shortlistAircraftIds(
-          trip.shortlist ?? { piston: null, turboprop: null, jet: null },
-        )
-  const pool = trip.candidates.filter((c) => ids.includes(c.aircraft_id))
-  const use = pool.length > 0 ? pool : trip.candidates.slice(0, 3)
-  if (use.length === 0) return trip
-
-  if (trip.state === 'routed') {
-    safeTransitionTrip(tripId, 'quoted_estimated', 'dispatcher', {
-      reason: 'Shortlist approved — preparing trip offers',
-    })
-  }
-
-  const offers = buildOffersFromCandidates(tripId, use)
-  mutateTrip(tripId, (t) => {
-    t.offers = offers
-  })
-
-  await openTripOffers(tripId)
-  await sendAvailabilityPings(tripId)
-  return getTrip(tripId)
 }

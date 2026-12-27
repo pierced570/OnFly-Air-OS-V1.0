@@ -9,7 +9,7 @@ This is the checklist of things easy to miss when scoping OnFly OS.
 |------|--------|
 | Board + exception queue + shifts | `/` |
 | Quick Dispatch | `/quick-dispatch` |
-| Full quote path + offers phone sim | `/trips/new`, `/trips/:id/offers`, `/offer/:token`, `/accept/:token` |
+| Full quote path + offers phone sim | `/dispatch?tool=quick` (New job), `/dispatch?drawer=offers`, `/offer/:token`, `/accept/:token` |
 | Trip execution (legs, thread, docs, state, mock invoice) | `/trips/:id` |
 | One-tap + POD note | `/t/:legToken` |
 | Portal request + track | `/portal`, `/portal/request`, `/portal/track/:token` |
@@ -45,7 +45,7 @@ This is the checklist of things easy to miss when scoping OnFly OS.
 5. **Vendor bill upload** private storage + match to financial row (AP side).
 6. **Tax rates from DB** — quotes still use fixture `TEST_TAX_RATES_2026`, not `tax_rates` table.
 7. **Pricing priors** — `trip_history` / `pricing_priors` view unused in route scoring.
-8. **FBO fees in route score** — directory exists; scoring not fully wired into `/trips/new`.
+8. **FBO fees in route score** — directory exists; scoring not fully wired into New job (`/dispatch?tool=quick`).
 9. **Client rules → route filter** — chips show on trip; engine enforcement incomplete.
 10. **Checkpoint cron** — Board exceptions are heuristic; no scheduled slip/watchdog jobs.
 11. **Manifest generator** — document kind exists; no cargo manifest builder.

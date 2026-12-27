@@ -5,6 +5,7 @@
  * desk line via RingCentral. Uses Comms + Email adapters — mock-safe.
  */
 
+import { newJobHref } from '@/domain/newJob'
 import {
   createCommsAdapter,
   isLiveCommsConfigured,
@@ -53,7 +54,7 @@ function appBase(): string {
 }
 
 export function portalRequestReviewPath(requestId: string): string {
-  return `/trips/new?request=${requestId}`
+  return newJobHref({ requestId })
 }
 
 export function formatPortalRequestSms(

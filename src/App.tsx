@@ -2,15 +2,13 @@ import { Suspense, lazy, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { DispatchShell } from '@/components/DispatchShell'
 import { StaffGate } from '@/components/StaffGate'
+import { legacyIntakeRedirect } from '@/domain/newJob'
 
 const NetworkHubPage = lazy(() => import('@/pages/NetworkHubPage'))
 const TripPage = lazy(() => import('@/pages/TripPage'))
 const AdminPage = lazy(() => import('@/pages/AdminPage'))
 const StaffAccessPage = lazy(() => import('@/pages/StaffAccessPage'))
 const VaultKeysPage = lazy(() => import('@/pages/VaultKeysPage'))
-const NewTripPage = lazy(() => import('@/pages/NewTripPage'))
-const QuotePreviewPage = lazy(() => import('@/pages/QuotePreviewPage'))
-const OffersPage = lazy(() => import('@/pages/OffersPage'))
 const OfferPublicPage = lazy(() => import('@/pages/OfferPublicPage'))
 const AcceptPage = lazy(() => import('@/pages/AcceptPage'))
 const OneTapPage = lazy(() => import('@/pages/OneTapPage'))
@@ -39,8 +37,6 @@ const OnboardPage = lazy(() => import('@/pages/OnboardPage'))
 const ClientOnboardPage = lazy(() => import('@/pages/ClientOnboardPage'))
 const VendorPacketPage = lazy(() => import('@/pages/VendorPacketPage'))
 const GroundJoinPage = lazy(() => import('@/pages/GroundJoinPage'))
-const ScratchPadPage = lazy(() => import('@/pages/ScratchPadPage'))
-const DeskParsePage = lazy(() => import('@/pages/DeskParsePage'))
 const DispatchCenterPage = lazy(() => import('@/pages/DispatchCenterPage'))
 const OperatorPacketPage = lazy(() => import('@/pages/OperatorPacketPage'))
 const StaffLoginPage = lazy(() => import('@/pages/StaffLoginPage'))
@@ -60,7 +56,6 @@ function isPublic(pathname: string) {
   return (
     pathname === '/' ||
     pathname === '/login' ||
-    pathname === '/scratch' ||
     pathname === '/quote' ||
     pathname === '/book' ||
     pathname.startsWith('/offer/') ||
@@ -100,6 +95,21 @@ function isClientThemePath(pathname: string) {
   )
 }
 
+/**
+ * Retired intake screens (old trip form, estimate preview, scratchpad, parse
+ * desk, per-trip offers page). Each lands on the New job form or the Dispatch
+ * drawer that replaced it, so old links and bookmarks never dead-end.
+ */
+function LegacyIntake() {
+  const loc = useLocation()
+  return (
+    <Navigate
+      to={legacyIntakeRedirect(loc.pathname, loc.search) ?? '/dispatch'}
+      replace
+    />
+  )
+}
+
 export function App() {
   const loc = useLocation()
   const publicRoute = isPublic(loc.pathname)
@@ -115,10 +125,10 @@ export function App() {
       <Routes>
         {/* ofaops.onflyair.com — client portal is the public home */}
         <Route path="/" element={<PortalHomePage />} />
-        <Route path="/scratch" element={<ScratchPadPage />} />
+        <Route path="/scratch" element={<LegacyIntake />} />
         <Route path="/login" element={<StaffLoginPage />} />
         <Route path="/dispatch" element={<DispatchCenterPage />} />
-        <Route path="/desk" element={<DeskParsePage />} />
+        <Route path="/desk" element={<LegacyIntake />} />
         {/* Legacy Board → Dispatch center */}
         <Route path="/board" element={<Navigate to="/dispatch" replace />} />
         {/* Trip contacts lives inside Dispatch — old /chat links land there. */}
@@ -130,7 +140,7 @@ export function App() {
           path="/chat/:tripId"
           element={<Navigate to="/dispatch?tool=chat" replace />}
         />
-        <Route path="/trips/new" element={<NewTripPage />} />
+        <Route path="/trips/new" element={<LegacyIntake />} />
         <Route
           path="/quick-dispatch"
           element={<Navigate to="/dispatch?tool=quick" replace />}
@@ -146,10 +156,10 @@ export function App() {
         />
         <Route path="/intake" element={<Navigate to="/dispatch" replace />} />
         <Route path="/intake/:id" element={<Navigate to="/dispatch" replace />} />
-        <Route path="/trips/:id/offers" element={<OffersPage />} />
+        <Route path="/trips/:id/offers" element={<LegacyIntake />} />
         <Route path="/trips/:id/manifest" element={<ManifestPage />} />
         <Route path="/trips/:id" element={<TripPage />} />
-        <Route path="/quotes/preview" element={<QuotePreviewPage />} />
+        <Route path="/quotes/preview" element={<LegacyIntake />} />
         <Route path="/network" element={<NetworkHubPage />} />
         <Route
           path="/radar"

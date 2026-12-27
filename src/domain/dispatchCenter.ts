@@ -4,6 +4,7 @@
  * Labels for operators: "trip offers" (never "bid").
  */
 
+import { newJobHref } from '@/domain/newJob'
 import type { TripState } from '@/domain/stateMachine'
 import {
   describeOfferDestination,
@@ -22,7 +23,7 @@ export const DISPATCH_DRAWERS = [
     id: 'requests',
     label: 'Trip requests',
     shortLabel: 'Trip requests',
-    blurb: 'New work — open or delete a request',
+    blurb: 'New work — award now or request quotes',
   },
   {
     id: 'offers',
@@ -153,10 +154,12 @@ export function exclusiveDrawerForTrip(input: {
     case 'in_progress':
       return 'tracking'
     case 'quoted_hard':
+      return 'quotes'
+    // Nothing sent to anyone yet — new work, next to the requests it came from.
     case 'quoted_estimated':
     case 'draft':
     case 'routed':
-      return 'quotes'
+      return 'requests'
     case 'offers_out':
       return hasOperatorQuote(input.offers) ? 'submitted_quotes' : 'offers'
     default:
@@ -172,6 +175,7 @@ export function drawerForTripState(state: TripState): DispatchDrawerId | null {
     case 'draft':
     case 'routed':
     case 'quoted_estimated':
+      return 'requests'
     case 'quoted_hard':
       return 'quotes'
     case 'booked':
@@ -244,6 +248,8 @@ type TripInput = {
   request_id?: string | null
   client_name?: string | null
   service_pattern?: string | null
+  /** air_cargo | air_pax | ground — set by New job. */
+  service_type?: string | null
   forklift_required?: boolean
   forklift_recommended?: boolean
   awb_needed?: boolean
@@ -290,6 +296,13 @@ type TripInput = {
 }
 
 function missionChips(t: TripInput): string[] | undefined {
+  // A ground job is the whole trip, not an add-on to a flight.
+  if (t.service_type === 'ground') {
+    const ground = ['ground']
+    if (t.forklift_required) ground.push('forklift required')
+    else if (t.forklift_recommended) ground.push('forklift recommended')
+    return ground
+  }
   const chips: string[] = []
   if (t.service_pattern) chips.push(t.service_pattern)
   if (t.forklift_required) chips.push('forklift required')
@@ -387,7 +400,7 @@ export function buildDispatchDrawers(input: {
       subtitle: `${requestSourceLabel(r.source)} · ${r.summary}${
         r.hard_quote_requested_at ? ' · HARD QUOTE' : ''
       }${r.email ? ` · ${r.email}` : ''}`,
-      href: `/trips/new?request=${r.id}`,
+      href: newJobHref({ requestId: r.id }),
       ref: r.ref,
       deletable: true,
       approvable: false,
@@ -439,6 +452,26 @@ export function buildDispatchDrawers(input: {
         // Booking waits for client accept — desk does not Approve here.
         approvable: false,
         approve_offer_id: undefined,
+        chips,
+      })
+      continue
+    }
+
+    // —— Trip requests: a trip exists but nobody has been asked yet ——
+    if (drawer === 'requests') {
+      out.requests.push({
+        kind: 'trip',
+        id: t.id,
+        title: tripTitle,
+        subtitle: [tripIdLabel, 'Not sent to anyone yet'].join(' · '),
+        code: tripIdLabel,
+        meta: 'New',
+        href: `/dispatch?drawer=requests&focus=${t.id}`,
+        ref: t.ref,
+        state: t.state,
+        trip_id: t.id,
+        deletable: true,
+        approvable: false,
         chips,
       })
       continue

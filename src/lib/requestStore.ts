@@ -2,7 +2,6 @@
  * In-memory trip requests from portal + dispatcher intake.
  */
 
-import { tripRequestDraftFromScratchNotes } from '@/domain/scratchToTripRequest'
 import {
   deriveReadyAt,
   forkliftFromDraft,
@@ -12,10 +11,6 @@ import {
   type TripRequestRecord,
   type TripRequestSource,
 } from '@/domain/tripRequest'
-import {
-  clearScratchPad,
-  getScratchPad,
-} from '@/lib/scratchPadStore'
 import {
   addClient,
   listClients,
@@ -131,18 +126,6 @@ export function submitTripRequest(
     if (alert === 'cost_inquiry') void notifyCostInquiry(row)
     else if (alert === 'desk') void notifyPortalRequest(row)
   }
-  return row
-}
-
-/**
- * Push live Scratchpad notes into Trip requests, then clear the scratch pad.
- */
-export function pushScratchPadToTripRequest(): TripRequestRecord {
-  const body = getScratchPad().body.trim()
-  if (!body) throw new Error('Scratchpad is empty')
-  const draft = tripRequestDraftFromScratchNotes(body)
-  const row = submitTripRequest(draft, 'scratchpad')
-  clearScratchPad()
   return row
 }
 

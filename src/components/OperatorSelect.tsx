@@ -128,6 +128,13 @@ export function OperatorSelect({
             setOpen(true)
             setQ(value)
           }}
+          // Still focused after a pick (adding several operators) — a click reopens the list.
+          onClick={() => {
+            if (!open) {
+              setOpen(true)
+              setQ(value)
+            }
+          }}
           onChange={(e) => {
             const raw = e.target.value
             setQ(raw)

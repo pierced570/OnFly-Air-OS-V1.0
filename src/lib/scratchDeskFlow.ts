@@ -6,7 +6,8 @@
 
 import { createLlmAdapter, type ExtractedRequest } from '@/adapters/llm'
 import { parseDims } from '@/domain/dimsParser'
-import type { ServicePattern } from '@/domain/etaChain'
+import type { ChainLeg, ServicePattern } from '@/domain/etaChain'
+import type { ServiceType } from '@/domain/newJob'
 import {
   buildMissionEndpoint,
   buildMissionOpsFlags,
@@ -436,11 +437,19 @@ export function emptyDeskDraft(partial?: Partial<DeskDraft>): DeskDraft {
   })
 }
 
+/** Parse the saved call notes (typed at login or on New job). */
 export async function parseScratchToDeskDraft(): Promise<{
   extract: ExtractedRequest
   draft: DeskDraft
 }> {
-  const body = getScratchPad().body
+  return parseNotesToDeskDraft(getScratchPad().body)
+}
+
+/** Parse free-text call notes into a draft the New job form can fill from. */
+export async function parseNotesToDeskDraft(body: string): Promise<{
+  extract: ExtractedRequest
+  draft: DeskDraft
+}> {
   const extract = await createLlmAdapter().extractTripRequest(body)
   const draft = deskDraftFromExtract(extract, body)
   void import('@/lib/allTimeInfoStore')
@@ -572,6 +581,12 @@ export async function sendDeskTripOffers(opts: {
   candidates: Candidate[]
   /** Per-operator email / SMS / channel overrides from the desk. */
   contactOverrides?: Record<string, OfferContactOverride>
+  /** ETA spine built from the form's legs, so the trip has legs before booking. */
+  chain?: ChainLeg[]
+  service_type?: ServiceType | null
+  /** Trip request this job answers, so the request leaves the queue. */
+  request_id?: string | null
+  po_number?: string | null
 }): Promise<TripStoreRow> {
   if (!opts.candidates.length) throw new Error('Select at least one operator')
   const draft = withAutofilledStandardCargo(opts.draft)
@@ -615,13 +630,15 @@ export async function sendDeskTripOffers(opts: {
     forklift_recommended:
       draft.ops.forklift.level === 'recommended' ||
       draft.ops.forklift.level === 'required',
+    // One offer per picked operator, with the desk's contact overrides.
+    buildOffers: (tripId) =>
+      buildOffersFromCandidates(tripId, opts.candidates, opts.contactOverrides),
+    selectedChain: opts.chain?.length ? opts.chain : undefined,
+    service_type: opts.service_type ?? null,
+    request_id: opts.request_id ?? null,
+    po_number: opts.po_number ?? null,
   })
   mutateTrip(trip.id, (t) => {
-    t.offers = buildOffersFromCandidates(
-      trip.id,
-      opts.candidates,
-      opts.contactOverrides,
-    )
     if (draft.client_id) t.client_id = draft.client_id
     if (draft.client_name?.trim()) {
       const name = draft.client_name.trim()

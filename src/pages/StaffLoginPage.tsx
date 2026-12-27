@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import PhoneInput from '@/components/PhoneInput'
+import { newJobHref } from '@/domain/newJob'
 import {
   BRAND_LOGO_PATH,
   BRAND_PHONE,
@@ -85,9 +86,10 @@ export default function StaffLoginPage() {
     getScratchPad,
   )
 
+  // Call notes typed here open in the New job form after sign-in.
   const goPath =
     mode === 'scratch'
-      ? '/scratch'
+      ? newJobHref()
       : safeNext === '/scratch' || safeNext.startsWith('/scratch')
         ? '/dispatch'
         : safeNext.startsWith('/desk')
@@ -188,8 +190,8 @@ export default function StaffLoginPage() {
               Staff login
             </h1>
             <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#A8A8AE]">
-              Scratchpad for live call notes, or Operations for the dispatch
-              dashboard.
+              Call notes first if the phone is ringing, or Operations for the
+              dispatch dashboard.
             </p>
           </div>
 
@@ -204,7 +206,7 @@ export default function StaffLoginPage() {
                   : 'border-white/12 bg-white/[0.04] text-[#A8A8AE] hover:border-gold/40 hover:text-[#F4F2EC]',
               ].join(' ')}
             >
-              <div className="text-sm font-semibold">Scratchpad</div>
+              <div className="text-sm font-semibold">Call notes</div>
               <div className="mt-0.5 text-[11px] opacity-70">
                 Type notes first, then sign in
               </div>
@@ -255,8 +257,8 @@ Contact: ops@…`}
                 spellCheck
               />
               <p className="text-[11px] text-[#6A6A70]">
-                When the call ends, sign in below — notes stay with you on the
-                scratchpad.
+                When the call ends, sign in below — your notes open in the New
+                job form.
               </p>
             </div>
           ) : null}
@@ -267,7 +269,7 @@ Contact: ops@…`}
           >
             <p className="text-xs font-medium text-[#A8A8AE]">
               {mode === 'scratch'
-                ? 'Sign in to keep working from this pad'
+                ? 'Sign in to turn these notes into a job'
                 : 'Roster name and phone → Operations dashboard'}
             </p>
             <label className="block text-xs font-medium text-[#A8A8AE]">
@@ -317,24 +319,13 @@ Contact: ops@…`}
                 : busy
                   ? 'Checking…'
                   : mode === 'scratch'
-                    ? 'Sign in → Scratchpad'
+                    ? 'Sign in → New job'
                     : 'Operations Login → Dashboard'}
             </button>
           </form>
 
           <p className="mt-5 text-center text-xs leading-relaxed text-[#6A6A70]">
             Need access? Ask Pierce under Admin → Staff access.
-            {mode === 'scratch' ? (
-              <>
-                <br />
-                <Link
-                  to="/scratch"
-                  className="text-[#A8A8AE] underline-offset-2 hover:text-gold hover:underline"
-                >
-                  Open full scratchpad without signing in →
-                </Link>
-              </>
-            ) : null}
           </p>
         </div>
       </main>

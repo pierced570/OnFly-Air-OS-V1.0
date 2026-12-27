@@ -42,7 +42,7 @@ describe('dispatchNotify', () => {
     })
     expect(body).toContain('R-9001')
     expect(body).toContain('KCAK→KMDW')
-    expect(body).toContain('/trips/new?request=abc')
+    expect(body).toContain('/dispatch?tool=quick&request=abc')
     expect(body).toContain('ops@client.com')
   })
 
