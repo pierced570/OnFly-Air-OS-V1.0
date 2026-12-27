@@ -4,7 +4,9 @@
  * Default source is the free open-data feed (adsb.lol, ODbL): no per-request
  * charge, a daily allowance enforced in feed/adsbFeedService.ts. FlightAware
  * AeroAPI and RapidAPI ADSBX stay available but are only used when
- * ADSB_PROVIDER names them explicitly, so no paid lookups happen by accident.
+ * ADSB_PAID_PROVIDER names them, so no paid lookups happen by accident. The
+ * older ADSB_PROVIDER secret (left over from the FlightAware set-up) is ignored
+ * on purpose: going back to a paid source has to be a fresh, deliberate choice.
  *
  * Actions (POST JSON):
  *   positions  { tails }            live positions; asks the feed at most once a minute per tail
@@ -15,14 +17,14 @@
  *   alert_set / alert_clear { tail } watch a dispatched tail while no screen is open
  *
  * Secrets (never VITE_*):
- *   ADSB_PROVIDER            adsblol (default) | flightaware | adsbx
+ *   ADSB_PAID_PROVIDER       unset = free feed (default) | flightaware | adsbx
  *   ADSBLOL_API_KEY          optional free key from adsb.lol; raises the daily allowance
  *   ADSB_DAILY_BUDGET        optional; requests per 24 h (default 450, use ~950 with a key)
  *   ADSB_MIN_INTERVAL_S      optional; per-tail floor in seconds (default 60)
  *   ADSB_SWEEP_INTERVAL_S    optional; nationwide sweep cadence (default 300)
- *   FLIGHTAWARE_AEROAPI_KEY  only read when ADSB_PROVIDER=flightaware
+ *   FLIGHTAWARE_AEROAPI_KEY  only read when ADSB_PAID_PROVIDER=flightaware
  *   ADSB_ALERT_WEBHOOK_URL   FlightAware alerts only
- *   ADSB_RAPIDAPI_KEY        only read when ADSB_PROVIDER=adsbx
+ *   ADSB_RAPIDAPI_KEY        only read when ADSB_PAID_PROVIDER=adsbx
  *
  * Deploy: npx supabase functions deploy adsb-positions --project-ref <ref>
  */
@@ -167,7 +169,7 @@ Deno.serve(async (req) => {
  * sitting in the secrets is NOT enough to switch it on.
  */
 function providerName(): 'adsblol' | 'flightaware' | 'adsbx' {
-  const forced = (Deno.env.get('ADSB_PROVIDER') ?? '').trim().toLowerCase()
+  const forced = (Deno.env.get('ADSB_PAID_PROVIDER') ?? '').trim().toLowerCase()
   if (forced === 'adsbx') return 'adsbx'
   if (forced === 'flightaware') return 'flightaware'
   return 'adsblol'
