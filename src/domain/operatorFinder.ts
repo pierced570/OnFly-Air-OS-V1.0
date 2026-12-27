@@ -258,6 +258,119 @@ export function buildPriceHistory(
 }
 
 // ---------------------------------------------------------------------------
+// This lane before — what the same route cost, and who flew it
+// ---------------------------------------------------------------------------
+
+export type LaneOperator = {
+  operatorKey: string | null
+  /** The name as the ledger has it when the operator is not in the directory. */
+  name: string
+  trips: number
+  typical: number
+  lastDate: string
+}
+
+export type LaneHistory = {
+  /** True when both ends matched; false when it is every trip out of the pickup. */
+  exact: boolean
+  trips: number
+  low: number
+  high: number
+  typical: number
+  last: { date: string; amount: number; name: string; operatorKey: string | null; aircraftType: string }
+  /** Most-used first. */
+  operators: LaneOperator[]
+}
+
+/** KCAK and CAK are the same airport for matching ledger routes. */
+function laneCode(code: string): string {
+  const c = code.trim().toUpperCase()
+  return c.length === 4 && c.startsWith('K') ? c.slice(1) : c
+}
+
+/**
+ * Past trips on this lane from the ledger: pickup → drop-off when both are
+ * given (any leg of the trip), otherwise every trip that started at the pickup.
+ * Amounts are what OnFly paid the operator — never what the client paid.
+ */
+export function buildLaneHistory(
+  index: FinderIndex,
+  ledger: LedgerRow[],
+  pickup: string,
+  dropoff?: string | null,
+): LaneHistory | null {
+  const from = laneCode(pickup)
+  const to = dropoff ? laneCode(dropoff) : null
+  if (!from) return null
+  type Hit = { date: string; amount: number; vendor: string; aircraftType: string }
+  const hits: Hit[] = []
+  for (const row of ledger) {
+    const amount = Number(row.vendor_amount)
+    const date = (row.date_of_flight ?? '').trim()
+    const vendor = (row.vendor_name ?? '').trim()
+    const route = (row.route_text ?? '').trim()
+    if (!route || !date || !vendor || !Number.isFinite(amount) || amount <= 0) continue
+    let match = false
+    const legs = route.split(/[·;|]/)
+    for (let li = 0; li < legs.length && !match; li++) {
+      const codes = (legs[li]!.toUpperCase().match(/[A-Z0-9]{3,4}/g) ?? []).map(laneCode)
+      if (to) {
+        for (let i = 0; i + 1 < codes.length; i++) {
+          if (codes[i] === from && codes[i + 1] === to) match = true
+        }
+      } else if (li === 0 && codes[0] === from) {
+        match = true
+      }
+    }
+    if (match) hits.push({ date, amount, vendor, aircraftType: (row.aircraft_type ?? '').trim() })
+  }
+  if (!hits.length) return null
+  hits.sort((a, b) => b.date.localeCompare(a.date))
+  const resolved = new Map<string, FinderOperator | null>()
+  const opFor = (vendor: string) => {
+    let op = resolved.get(vendor)
+    if (op === undefined) {
+      op = resolveOperatorByName(index, vendor)
+      resolved.set(vendor, op)
+    }
+    return op
+  }
+  const groups = new Map<string, { op: FinderOperator | null; name: string; amounts: number[]; lastDate: string }>()
+  for (const h of hits) {
+    const op = opFor(h.vendor)
+    const id = op ? op.key : `name:${normalizeOperatorAlias(h.vendor)}`
+    const g = groups.get(id)
+    if (g) g.amounts.push(h.amount)
+    else groups.set(id, { op, name: op ? op.displayName : h.vendor, amounts: [h.amount], lastDate: h.date })
+  }
+  const amounts = hits.map((h) => h.amount)
+  const lastOp = opFor(hits[0]!.vendor)
+  return {
+    exact: to != null,
+    trips: hits.length,
+    low: Math.min(...amounts),
+    high: Math.max(...amounts),
+    typical: median(amounts),
+    last: {
+      date: hits[0]!.date,
+      amount: hits[0]!.amount,
+      name: lastOp ? lastOp.displayName : hits[0]!.vendor,
+      operatorKey: lastOp ? lastOp.key : null,
+      aircraftType: hits[0]!.aircraftType,
+    },
+    operators: [...groups.values()]
+      .map((g) => ({
+        operatorKey: g.op ? g.op.key : null,
+        name: g.name,
+        trips: g.amounts.length,
+        typical: median(g.amounts),
+        lastDate: g.lastDate,
+      }))
+      .sort((a, b) => b.trips - a.trips || a.typical - b.typical),
+  }
+}
+
+// ---------------------------------------------------------------------------
 // OnFly's own call lists (per client + airport)
 // ---------------------------------------------------------------------------
 

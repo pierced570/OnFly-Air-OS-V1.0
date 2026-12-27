@@ -30,6 +30,7 @@ import {
 } from '@/domain/operatorFinder'
 import {
   getCallListInfo,
+  getLaneHistory,
   getCallSummaries,
   getFinderIndex,
   getMapDots,
@@ -38,7 +39,7 @@ import {
   subscribeOperatorFinder,
 } from '@/lib/operatorFinderStore'
 import { ClassSwatch, OperatorCard } from '@/pages/network/finder/OperatorCard'
-import { baseState } from '@/pages/network/finder/finderUi'
+import { baseState, formatDay, formatMoney } from '@/pages/network/finder/finderUi'
 
 const FinderMap = lazy(() => import('@/pages/network/finder/FinderMap'))
 
@@ -185,6 +186,15 @@ export function OperatorFinderPanel() {
     .reduce<(typeof result.ranked)[number] | null>((best, r) => (!best || r.nm < best.nm ? r : best), null)
 
   const cardTrip = { pickup: pickup?.code, dropoff: dropoff?.code, people }
+  // What this lane cost before — pickup → drop-off, or every trip out of the pickup.
+  const lane = useMemo(
+    () => {
+      void version
+      return getLaneHistory(pickup?.code ?? null, dropoff?.code ?? null) ?? (dropoff ? getLaneHistory(pickup?.code ?? null) : null)
+    },
+    [pickup, dropoff, version],
+  )
+
   const leftOut = [
     result.left.declined ? `${result.left.declined} declined` : '',
     result.left.hidden ? `${result.left.hidden} hidden as likely VIP` : '',
@@ -369,6 +379,37 @@ export function OperatorFinderPanel() {
               {closestKnown && closestKnown.nm > 100 && (
                 <div className="opf-note" role="note">
                   Thin coverage at {pickup.code.replace(/^K/, '')}: nobody you use is based within 100 NM. Closest is {closestKnown.operator.displayName} at {Math.round(closestKnown.nm)} NM.
+                </div>
+              )}
+              {lane && pickup && (
+                <div className="opf-lane" role="note" aria-label="This lane before">
+                  <div className="opf-lane-head">
+                    <span className="opf-kicker">
+                      {lane.exact && dropoff
+                        ? `${pickup.code.replace(/^K/, '')} → ${dropoff.code.replace(/^K/, '')} before`
+                        : `Out of ${pickup.code.replace(/^K/, '')} before`}
+                    </span>
+                    <span>
+                      {lane.trips} {lane.trips === 1 ? 'trip' : 'trips'} · paid{' '}
+                      <b className="opf-mono">
+                        {lane.low === lane.high
+                          ? formatMoney(lane.low)
+                          : `${formatMoney(lane.low)}–${formatMoney(lane.high)}`}
+                      </b>
+                      {lane.trips >= 3 ? <> · usually <b className="opf-mono">{formatMoney(lane.typical)}</b></> : null}
+                    </span>
+                  </div>
+                  <div className="opf-lane-sub">
+                    Last: {lane.last.name} · {formatMoney(lane.last.amount)} · {formatDay(lane.last.date)}
+                    {lane.last.aircraftType ? ` · ${lane.last.aircraftType}` : ''}
+                    {lane.operators.length > 1
+                      ? ` — also ${lane.operators
+                          .filter((o) => o.name !== lane.last.name)
+                          .slice(0, 3)
+                          .map((o) => `${o.name} (${o.trips}× ~${formatMoney(o.typical)})`)
+                          .join(', ')}`
+                      : ''}
+                  </div>
                 </div>
               )}
               <div className="opf-sub">

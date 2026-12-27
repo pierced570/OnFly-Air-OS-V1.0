@@ -25,6 +25,7 @@ import {
   type CallListLike,
   type CallLogEntry,
   type FinderTrip,
+  buildLaneHistory,
   type LedgerRow,
 } from '@/domain/operatorFinder'
 
@@ -295,5 +296,33 @@ describe('map', () => {
     expect(near.every((d) => d.miles <= 50)).toBe(true)
     expect([...near].sort((a, b) => a.miles - b.miles)).toEqual(near)
     expect(near.some((d) => d.operatorKey === 'CSJA')).toBe(true)
+  })
+
+  describe('lane history', () => {
+    it('sums up what a lane cost before, cheapest view first', () => {
+      const lane = buildLaneHistory(index, ledger, 'KDAY', 'KMCI')
+      expect(lane).not.toBeNull()
+      expect(lane!.exact).toBe(true)
+      expect(lane!.trips).toBeGreaterThan(0)
+      expect(lane!.low).toBeLessThanOrEqual(lane!.typical)
+      expect(lane!.typical).toBeLessThanOrEqual(lane!.high)
+      expect(lane!.operators.reduce((n, o) => n + o.trips, 0)).toBe(lane!.trips)
+      expect(lane!.last.amount).toBeGreaterThan(0)
+    })
+
+    it('matches CAK and KCAK alike, and falls back to trips out of the pickup', () => {
+      const a = buildLaneHistory(index, ledger, 'CAK')
+      const b = buildLaneHistory(index, ledger, 'KCAK')
+      expect(a?.trips).toBe(b?.trips)
+      expect(a!.exact).toBe(false)
+      expect(a!.trips).toBeGreaterThan(50)
+      // Operators from the ledger resolve to directory entries where they can.
+      expect(a!.operators.some((o) => o.operatorKey === '2BZA' || o.operatorKey === 'CSJA')).toBe(true)
+    })
+
+    it('is null when the lane has never been flown', () => {
+      expect(buildLaneHistory(index, ledger, 'KBFI', 'KBGR')).toBeNull()
+      expect(buildLaneHistory(index, ledger, '')).toBeNull()
+    })
   })
 })

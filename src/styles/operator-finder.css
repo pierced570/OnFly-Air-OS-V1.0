@@ -178,3 +178,8 @@ select.opf-input{appearance:none;padding-right:28px;background-image:var(--opf-i
   .opf-controls.is-scroll > *{flex-shrink:0}
   .opf-seg button{padding:0 12px}
 }
+.opf-lane{padding:10px 12px;border-radius:12px;background:var(--opf-fill);border:1px solid var(--opf-line-soft);display:flex;flex-direction:column;gap:4px}
+.opf-lane-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font:400 13.5px/1.4 var(--ofa-font);color:var(--opf-ink)}
+.opf-lane-head b{font-weight:600}
+.opf-lane-sub{font:400 12.5px/1.45 var(--ofa-font);color:var(--opf-mute);overflow-wrap:anywhere}
+.opf-kicker{font:600 11px/1.3 var(--ofa-font);letter-spacing:.09em;text-transform:uppercase;color:var(--opf-gold-text)}

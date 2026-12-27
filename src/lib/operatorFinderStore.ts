@@ -21,6 +21,7 @@ import {
 } from '@/domain/operatorDirectory'
 import {
   buildCallListInfo,
+  buildLaneHistory,
   buildMapDots,
   buildPriceHistory,
   summarizeCalls,
@@ -29,6 +30,7 @@ import {
   type CallLogEntry,
   type CallResult,
   type CallSummary,
+  type LaneHistory,
   type LedgerRow,
   type MapDot,
   type PriceSummary,
@@ -260,6 +262,12 @@ export function getPriceHistory(): Map<string, PriceSummary> {
   const value = buildPriceHistory(index, ledgerRows(), airportLookup)
   priceCache = { index, ledger, value }
   return value
+}
+
+/** What this lane cost before (pickup → drop-off, or every trip out of the pickup). */
+export function getLaneHistory(pickup: string | null, dropoff?: string | null): LaneHistory | null {
+  if (!pickup) return null
+  return buildLaneHistory(getFinderIndex(), ledgerRows(), pickup, dropoff)
 }
 
 /** OnFly's per-airport call lists joined to the directory. */
