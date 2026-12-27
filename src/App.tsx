@@ -40,6 +40,15 @@ const GroundJoinPage = lazy(() => import('@/pages/GroundJoinPage'))
 const DispatchCenterPage = lazy(() => import('@/pages/DispatchCenterPage'))
 const OperatorPacketPage = lazy(() => import('@/pages/OperatorPacketPage'))
 const StaffLoginPage = lazy(() => import('@/pages/StaffLoginPage'))
+const StaffSignInPage = lazy(() => import('@/pages/StaffSignInPage'))
+const StaffSignInPreview = lazy(() =>
+  import('@/pages/StaffSignInPage').then((m) => ({
+    default: m.StaffSignInPreview,
+  })),
+)
+// Named apart from the component itself so a later static import of
+// RequireStaffSignIn in this file does not clash with it.
+const StaffGateDemo = lazy(() => import('@/components/RequireStaffSignIn'))
 const MapBackdropDemoPage = lazy(
   () => import('@/pages/dev/MapBackdropDemoPage'),
 )
@@ -56,6 +65,7 @@ function isPublic(pathname: string) {
   return (
     pathname === '/' ||
     pathname === '/login' ||
+    pathname === '/staff/sign-in' ||
     pathname === '/quote' ||
     pathname === '/book' ||
     pathname.startsWith('/offer/') ||
@@ -127,6 +137,8 @@ export function App() {
         <Route path="/" element={<PortalHomePage />} />
         <Route path="/scratch" element={<LegacyIntake />} />
         <Route path="/login" element={<StaffLoginPage />} />
+        {/* Real staff sign-in: a texted code proves who is at the desk */}
+        <Route path="/staff/sign-in" element={<StaffSignInPage />} />
         <Route path="/dispatch" element={<DispatchCenterPage />} />
         <Route path="/desk" element={<LegacyIntake />} />
         {/* Legacy Board → Dispatch center */}
@@ -221,6 +233,23 @@ export function App() {
         {/* Isolated glass redesign previews (docs 02+) — local dev only */}
         {import.meta.env.DEV ? (
           <Route path="/dev/map-backdrop" element={<MapBackdropDemoPage />} />
+        ) : null}
+        {/* Staff sign-in screens on a made-up roster, and the gate that
+            finance sits behind — local dev only */}
+        {import.meta.env.DEV ? (
+          <Route path="/dev/staff-sign-in" element={<StaffSignInPreview />} />
+        ) : null}
+        {import.meta.env.DEV ? (
+          <Route
+            path="/dev/staff-gate"
+            element={
+              <StaffGateDemo section="financials">
+                <p data-testid="staff-gate-inside" className="p-6 text-sm">
+                  This is what sits behind the staff sign-in gate.
+                </p>
+              </StaffGateDemo>
+            }
+          />
         ) : null}
         {/* Unknown staff URL → back to the desk, never the client portal. */}
         <Route path="*" element={<Navigate to="/dispatch" replace />} />

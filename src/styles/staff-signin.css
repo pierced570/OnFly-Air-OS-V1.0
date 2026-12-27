@@ -1,0 +1,55 @@
+/* Staff sign-in by texted code (/staff/sign-in and <RequireStaffSignIn>).
+   Sits on the dark glass kit in ofa-glass.css — only what that kit lacks. */
+
+.ssi{min-height:100dvh;background:var(--ofa-bg);color:var(--ofa-ink);display:flex;justify-content:center;padding:28px 16px calc(28px + env(safe-area-inset-bottom));box-sizing:border-box;font-family:var(--ofa-font);position:relative;overflow-x:hidden}
+.ssi::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 38% at 50% -6%,rgba(201,162,39,.16),transparent 60%)}
+/* Inside the dispatch shell: fill the page area, not the whole window. */
+.ssi--embedded{min-height:100%;flex:1}
+.ssi-col{position:relative;width:100%;max-width:440px;display:grid;gap:14px;align-content:start}
+@media (min-height:760px){.ssi-col{margin-top:4vh}}
+
+.ssi-head{display:flex;align-items:center;gap:12px}
+.ssi-head h1{margin:2px 0 0;font-size:24px}
+.ssi-sub{margin:0;font-size:14.5px;line-height:1.45}
+
+.ssi-card{padding:18px 16px;display:grid;gap:14px}
+.ssi-card > h2{margin:0;font:600 15px/1.25 var(--ofa-font);color:var(--ofa-ink)}
+.ssi-who{font:500 22px/1.2 var(--ofa-font);letter-spacing:-.02em;color:var(--ofa-ink);overflow-wrap:anywhere}
+.ssi-note{margin:0;font:400 14px/1.45 var(--ofa-font);color:#A8A8AE}
+.ssi-note b{font-weight:500;color:var(--ofa-ink)}
+.ssi-note .ssi-mono{font-family:var(--ofa-mono);letter-spacing:.03em;color:var(--ofa-gold-2)}
+
+/* People to pick from */
+.ssi-people{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.ssi .g-row{width:100%;min-height:60px;text-align:left;font:inherit;box-sizing:border-box}
+.ssi .g-row:focus-visible,.ssi-link:focus-visible,.ssi .g-btn:focus-visible{outline:2px solid var(--ofa-gold-2);outline-offset:2px}
+.ssi-initial{font:600 15px/1 var(--ofa-font)}
+
+/* Buttons and links */
+.ssi .g-btn{width:100%;height:56px;font-size:16px;text-decoration:none}
+.ssi .g-btn:disabled{opacity:.5;cursor:default}
+.ssi-link{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;background:none;border:0;color:var(--ofa-gold-2);font:500 14.5px/1.3 var(--ofa-font);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.ssi-link:disabled{color:var(--ofa-mute);text-decoration:none;cursor:default}
+.ssi-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px}
+
+/* Mobile number field */
+.ssi-lab{display:block;min-width:0}
+.ssi-lab > .g-label{display:block;font-size:13px}
+.ssi-lab > .g-field{margin-top:6px;height:54px}
+.ssi-lab .g-field input{font-size:18px;font-family:var(--ofa-mono);letter-spacing:.03em}
+
+/* Six big digits. One real input sits over the boxes so paste, the
+   keyboard's "from Messages" suggestion and backspace all just work. */
+.ssi-code{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.ssi-code-cell{height:62px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.28));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);font:600 28px/1 var(--ofa-mono);color:var(--ofa-ink)}
+.ssi-code-cell.is-filled{border-color:rgba(255,255,255,.26)}
+.ssi-code:focus-within .ssi-code-cell.is-next{border-color:rgba(227,179,65,.75);box-shadow:0 0 0 3px rgba(201,162,39,.12),0 0 22px rgba(201,162,39,.16)}
+.ssi-code.is-bad .ssi-code-cell{border-color:rgba(214,84,70,.75)}
+.ssi-code-input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;outline:0;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent;font:400 16px/1 var(--ofa-mono);letter-spacing:1em;cursor:text;box-sizing:border-box}
+.ssi-code-input::selection{background:transparent}
+.ssi-code-input:disabled{cursor:default}
+
+.ssi-alert{margin:0;padding:12px 14px;border-radius:12px;border:1px solid rgba(214,84,70,.55);background:rgba(214,84,70,.1);font:400 14px/1.45 var(--ofa-font);color:#F3B3A8}
+.ssi-ok{margin:0;padding:12px 14px;border-radius:12px;border:1px solid rgba(95,163,111,.45);background:rgba(63,125,81,.14);font:400 14px/1.45 var(--ofa-font);color:#A9D3B4}
+.ssi-fine{margin:0;font:400 12.5px/1.5 var(--ofa-font);color:var(--ofa-mute);text-align:center}
+.ssi-fine a{color:var(--ofa-gold-2);text-underline-offset:3px}
