@@ -31,6 +31,8 @@ import {
   resolveGroundOrigin,
   subscribeGroundDirectory,
 } from '@/lib/groundCarrierStore'
+import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
+import { carrierTypePictureName } from '@/domain/generatedPictures'
 import { ClockIcon, PhoneIcon, VanIcon, milesText, telHref } from './groundUi'
 import '@/styles/ground.css'
 
@@ -90,9 +92,15 @@ export function VanOptions(props: VanOptionsProps) {
   return (
     <section className="gnd gnd-glass gnd-van" data-testid="van-options">
       <div className="gnd-van-head">
-        <span className="gnd-van-ico">
-          <VanIcon size={22} />
-        </span>
+        <GeneratedPictureTile
+          name={carrierTypePictureName(top[0]?.listing.type) ?? 'van-high-roof'}
+          size="thumb"
+          fallback={
+            <span className="gnd-van-ico">
+              <VanIcon size={22} />
+            </span>
+          }
+        />
         <div className="gnd-van-title">
           <div className="gnd-eyebrow">{short ? 'Van option' : 'Vans near the pickup'}</div>
           {drive ? (

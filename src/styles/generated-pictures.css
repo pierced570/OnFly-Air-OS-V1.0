@@ -2,9 +2,11 @@
    One rounded tile, never glass on glass, with a quiet line under it. */
 .gpic{margin:0;min-width:0;display:flex;flex-direction:column;gap:6px}
 .gpic img{display:block;width:100%;height:auto;aspect-ratio:3 / 2;object-fit:cover;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04)}
-.gpic figcaption{font:400 12px/1.4 var(--ofa-font, system-ui, sans-serif);color:var(--ofa-mute, rgba(255,255,255,.6));overflow-wrap:anywhere}
+.gpic figcaption{font:400 12px/1.4 var(--ofa-font, system-ui, sans-serif);color:var(--ofa-mute, #8E8E93);overflow-wrap:anywhere}
 .gpic--thumb{flex:0 0 auto;width:96px}
 .gpic--thumb img{border-radius:10px}
-@media (min-width:760px){.gpic--thumb{width:120px}}
-[data-appearance="light"] .gpic img{border-color:rgba(12,12,14,.12);background:rgba(12,12,14,.04)}
-[data-appearance="light"] .gpic figcaption{color:rgba(12,12,14,.6)}
+.gpic--row{flex:0 0 auto;width:60px}
+.gpic--row img{border-radius:8px}
+@media (min-width:760px){.gpic--thumb{width:120px}.gpic--row{width:88px}}
+html[data-appearance="light"] .gpic img{border-color:rgba(12,12,14,.12);background:rgba(12,12,14,.04)}
+html[data-appearance="light"] .gpic figcaption{color:rgba(12,12,14,.6)}

@@ -18,7 +18,9 @@ import {
   type AirportForkliftView,
   type ForkliftStatus,
 } from '@/domain/airportForklifts'
+import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
 import { lookupAirport } from '@/domain/airports'
+import { LOADING_FORKLIFT_PICTURE } from '@/domain/generatedPictures'
 import {
   addForklift,
   airportForkliftPackState,
@@ -323,9 +325,15 @@ export function AirportLoadingPanel(props: { airportCode: string }) {
   return (
     <section className="gnd gnd-glass gnd-section" data-testid="airport-loading-panel">
       <div className="gnd-van-head">
-        <span className="gnd-van-ico">
-          <ForkliftIcon size={22} />
-        </span>
+        <GeneratedPictureTile
+          name={LOADING_FORKLIFT_PICTURE}
+          size="thumb"
+          fallback={
+            <span className="gnd-van-ico">
+              <ForkliftIcon size={22} />
+            </span>
+          }
+        />
         <div className="gnd-van-title">
           <div className="gnd-eyebrow">Forklifts and loading</div>
           <h3 className="gnd-h">

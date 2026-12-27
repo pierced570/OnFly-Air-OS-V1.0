@@ -10,6 +10,8 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandLockup } from '@/components/BrandLockup'
+import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
+import { signupVehiclePictureName } from '@/domain/generatedPictures'
 import {
   GROUND_SIGNUP_LIMITS,
   GROUND_SIGNUP_VEHICLES,
@@ -327,6 +329,7 @@ export default function GroundJoinPage() {
               const n = draft.vehicles[v.key]
               return (
                 <div key={v.key} className={n > 0 ? 'gj-veh is-on' : 'gj-veh'}>
+                  <GeneratedPictureTile name={signupVehiclePictureName(v.key)} size="row" />
                   <span className="gj-veh-name">{v.label}</span>
                   <button
                     type="button"

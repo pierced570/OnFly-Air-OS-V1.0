@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { BIG_LIFT_CARRIERS } from '@/domain/bigLift'
+import { GROUND_SIGNUP_VEHICLES } from '@/domain/groundSignup'
 import {
+  carrierTypePictureName,
   classPictureName,
   freighterPictureFor,
   generatedPicture,
   picturesFromManifest,
+  signupVehiclePictureName,
   vehiclePictureName,
 } from './generatedPictures'
 
@@ -45,6 +48,24 @@ describe('class and vehicle pictures', () => {
     expect(vehiclePictureName('sprinter')).toBe('van-high-roof')
     expect(vehiclePictureName('box_truck')).toBe('truck-box')
     expect(vehiclePictureName('flatbed')).toBe('truck-hotshot')
+  })
+})
+
+describe('ground carrier pictures', () => {
+  it('names a picture for every vehicle on the carrier sign-up form', () => {
+    const names = GROUND_SIGNUP_VEHICLES.map((v) => signupVehiclePictureName(v.key))
+    expect(names).toEqual(['van-cargo', 'van-high-roof', 'truck-box', 'truck-hotshot', 'truck-flatbed'])
+    expect(signupVehiclePictureName('bicycle')).toBeNull()
+  })
+
+  it('names a picture for every line of work on the ground list', () => {
+    expect(carrierTypePictureName('Sprinter / cargo van')).toBe('van-high-roof')
+    expect(carrierTypePictureName('Courier')).toBe('van-cargo')
+    expect(carrierTypePictureName('Expedite')).toBe('truck-box')
+    expect(carrierTypePictureName('Hot shot (pickup and flatbed)')).toBe('truck-hotshot')
+    expect(carrierTypePictureName('Air freight and AOG')).toBe('truck-box')
+    expect(carrierTypePictureName('')).toBeNull()
+    expect(carrierTypePictureName(null)).toBeNull()
   })
 })
 

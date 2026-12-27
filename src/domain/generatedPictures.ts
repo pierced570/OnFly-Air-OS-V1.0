@@ -81,6 +81,33 @@ export function vehiclePictureName(kind: GroundVehicleKind): string {
   return VEHICLE_PICTURE[kind]
 }
 
+/**
+ * The carrier sign-up form asks about five vehicles. A hotshot rig and a
+ * flatbed are the same kind to the matcher but not the same thing to look at.
+ */
+const SIGNUP_VEHICLE_PICTURE: Record<string, string> = {
+  cargo_van: 'van-cargo',
+  sprinter: 'van-high-roof',
+  box_truck: 'truck-box',
+  hotshot: 'truck-hotshot',
+  flatbed: 'truck-flatbed',
+}
+
+export function signupVehiclePictureName(key: string): string | null {
+  return SIGNUP_VEHICLE_PICTURE[key] ?? null
+}
+
+/** The picture for a carrier's line of work as the ground list words it. */
+export function carrierTypePictureName(type: string | null | undefined): string | null {
+  const t = String(type ?? '').toLowerCase()
+  if (!t) return null
+  if (/hot ?shot|flatbed/.test(t)) return 'truck-hotshot'
+  if (/sprinter/.test(t)) return 'van-high-roof'
+  if (/expedite|box truck|straight truck|air freight|aog/.test(t)) return 'truck-box'
+  if (/van|courier/.test(t)) return 'van-cargo'
+  return null
+}
+
 // ---------------------------------------------------------------------------
 // Freighters on the Big lift list
 
