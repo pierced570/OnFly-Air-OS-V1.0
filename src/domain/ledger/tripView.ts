@@ -89,10 +89,12 @@ export function missingItems(
       }
     } else {
       if (!a.document_path) {
+        // Still flagged on a closed trip, but only an open trip needs someone
+        // to go and find the file.
         out.push({
           code: 'bill_no_pdf',
           label: named('Bill has no PDF', a.operator_name),
-          severity: 'medium',
+          severity: status.closed ? 'low' : 'medium',
         })
       }
       if (a.qb_bill_amount_cents != null && a.qb_bill_amount_cents !== a.final_cost_cents) {

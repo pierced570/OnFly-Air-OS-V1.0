@@ -115,6 +115,31 @@ describe('trips table rows', () => {
     expect(row.needs_attention).toBe(false)
   })
 
+  it('a closed trip with no PDF is still flagged but is not daily work', () => {
+    const open = makeBundle({
+      invoice: 700_000,
+      operators: [{ final_cost_cents: 500_000 }],
+      fundings: [{ source: 'own_cash', funder_name: null }],
+    })
+    const openRow = buildTripRow(open, S, TODAY)
+    expect(openRow.missing.find((m) => m.code === 'bill_no_pdf')?.severity).toBe('medium')
+    expect(openRow.needs_attention).toBe(true)
+
+    const closed = makeBundle({
+      invoice: 700_000,
+      operators: [{ final_cost_cents: 500_000 }],
+      fundings: [{ source: 'own_cash', funder_name: null }],
+      events: [
+        { kind: 'operator_payment', amount: 500_000, source: 'sheet_import' },
+        { kind: 'client_payment', amount: 700_000, source: 'sheet_import' },
+      ],
+    })
+    const closedRow = buildTripRow(closed, S, TODAY)
+    expect(closedRow.status.closed).toBe(true)
+    expect(closedRow.missing.find((m) => m.code === 'bill_no_pdf')?.severity).toBe('low')
+    expect(closedRow.needs_attention).toBe(false)
+  })
+
   it('searches by PO, client, operator or tail', () => {
     const rows = buildTripRows(
       [
