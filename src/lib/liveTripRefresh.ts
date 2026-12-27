@@ -6,8 +6,12 @@
 import { canPersist } from '@/lib/db/client'
 
 const DEFAULT_MS = 4000
-/** ADS-B AeroAPI — poll less often than hydrate. */
-const ADSB_EVERY_N = 4
+/**
+ * Aircraft tracking is asked far less often than trips are re-read: the server
+ * asks the feed at most once a minute per tail, so a faster beat here only
+ * spends requests for the same answer.
+ */
+const ADSB_MIN_INTERVAL_MS = 60_000
 
 /**
  * Start a background trip hydrate loop. Returns a disposer.
@@ -19,13 +23,15 @@ export function startLiveTripRefresh(intervalMs = DEFAULT_MS): () => void {
   }
   let stopped = false
   let inFlight = false
-  let tickCount = 0
+  let lastAdsbAt = 0
 
   const tick = () => {
     if (stopped || inFlight) return
     inFlight = true
-    tickCount += 1
-    const runAdsb = tickCount % ADSB_EVERY_N === 1
+    const now = Date.now()
+    // First beat asks straight away; after that, about once a minute.
+    const runAdsb = now - lastAdsbAt >= ADSB_MIN_INTERVAL_MS
+    if (runAdsb) lastAdsbAt = now
     void import('@/lib/db/hydrateTrips')
       .then(async (m) => {
         await m.hydrateTrips()

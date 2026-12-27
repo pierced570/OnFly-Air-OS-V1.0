@@ -81,11 +81,17 @@ export function listAdapterDoorStatus(): AdapterDoorStatus[] {
     },
     {
       id: 'adsb',
-      label: 'ADS-B (FlightAware)',
-      state: isRealAdsbEnabled() && isSupabaseConfigured ? 'live' : 'blocked',
+      label: 'Aircraft tracking (adsb.lol open feed)',
+      state: isRealAdsbEnabled() && isSupabaseConfigured
+        ? 'live'
+        : isRealAdsbEnabled()
+          ? 'blocked'
+          : 'mock',
       detail: isRealAdsbEnabled() && isSupabaseConfigured
-        ? 'AeroAPI queries bill on the FlightAware account that owns FLIGHTAWARE_AEROAPI_KEY (edge secret). This ledger does not meter that spend. Seed from Radar; live tails poll adsb-positions.'
-        : 'Set FLIGHTAWARE_AEROAPI_KEY on adsb-positions + VITE_ADSB_ADAPTER=real. FlightAware invoices that key; OFA Financials does not.',
+        ? 'Free open-data feed (adsb.lol, ODbL) through adsb-positions — no charge per request. Daily allowance of about 450 requests; a free adsb.lol key (ADSBLOL_API_KEY edge secret) raises it to about 950. Each live tail is asked once a minute at most; the whole directory is swept about every 5 minutes. Positions say where an aircraft was seen, never that it is available.'
+        : isRealAdsbEnabled()
+          ? 'Set VITE_SUPABASE_* and deploy adsb-positions. No key is needed: the free feed is the default. A free adsb.lol key (ADSBLOL_API_KEY) raises the daily allowance.'
+          : 'Mock — no live positions. VITE_ADSB_ADAPTER=real turns on the free open-data feed (adsb.lol, ODbL): no charge per request, daily allowance of about 450 requests, more with a free key.',
     },
     {
       id: 'comms',

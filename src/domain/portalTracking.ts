@@ -5,6 +5,8 @@
 
 import type { AdsbPosition } from '@/adapters/adsb'
 import { destDwellComplete, icaoMatch, proposeAdsbActuals } from '@/domain/adsbActuals'
+import { resolveFeedPosition } from '@/domain/adsbFeedActuals'
+import { FEED_ATTRIBUTION, FEED_SOURCE } from '@/domain/adsbFeed'
 import {
   filterPortalTailActivity,
   groupTailFlightActivity,
@@ -431,6 +433,11 @@ export type TrackingAircraftPosition = {
   summary: string
   /** `adsb` when live radar; `eta` when inferred from chain; `none` when unavailable. */
   source: 'adsb' | 'eta' | 'none'
+  /**
+   * Credit line that must be shown with this position (open-data licence).
+   * Set only when the position itself came from the free feed.
+   */
+  attribution?: string | null
   seenAt: string | null
   fromIcao: string | null
   toIcao: string | null
@@ -962,13 +969,23 @@ export function buildOpsForecastRows(
     (air?.toIcao && air.toIcao !== '—' ? air.toIcao : null) || 'DEST'
   const tz = air?.tz || position?.tz || 'UTC'
   const nowIso = opts?.nowIso ?? new Date().toISOString()
-  const adsb = opts?.adsb ?? null
+  // Free-feed positions name no route: match their takeoff and landing to this
+  // trip's airports before anything below reads origin / destination.
+  const positioningPending =
+    position != null && !position.actual_end && !air?.actual_start
+  const adsb = resolveFeedPosition(opts?.adsb ?? null, {
+    airFromIcao: originIcao,
+    airToIcao: destIcao,
+    nowIso,
+    positioningPending,
+  })
 
   const adsbProp = proposeAdsbActuals({
     adsb,
     airFromIcao: originIcao,
     airToIcao: destIcao,
     nowIso,
+    positioningPending,
   })
 
   const faDest = adsb?.destinationIcao ?? null
@@ -987,10 +1004,13 @@ export function buildOpsForecastRows(
     icaoMatch(faDest, originIcao) &&
     !icaoMatch(faDest, destIcao)
 
+  // A parked aircraft on the free feed is re-seen every minute, so "last seen"
+  // is not a landing time there: only a landing the feed worked out is shown.
+  const seenAsLanding = adsb?.feed ? null : (adsb?.seenAt ?? null)
   const arrivedActFinal =
     position?.actual_end ??
     adsbProp.originArrivalAt ??
-    (faLandedAtOrigin ? adsb?.lastLandingAt ?? adsb?.seenAt ?? null : null)
+    (faLandedAtOrigin ? adsb?.lastLandingAt ?? seenAsLanding : null)
   const originArrived = Boolean(arrivedActFinal) || faLandedAtOrigin
 
   const liveRoute =
@@ -1023,8 +1043,7 @@ export function buildOpsForecastRows(
     adsbProp.destLandingAt ??
     (faLandedAtDest
       ? (adsb?.landingIsActual === true ? adsb.lastLandingAt : null) ??
-        adsb?.seenAt ??
-        null
+        (adsb?.feed ? (adsb.lastLandingAt ?? null) : (adsb?.seenAt ?? null))
       : null)
 
   const destLanded =
@@ -1612,6 +1631,7 @@ export function resolveAircraftPosition(
             ? `${tail} on the ground${fromIcao ? ` · ${fromIcao}` : ''}`
             : `${tail} · last fix`,
       source: 'adsb',
+      attribution: liveAdsb.source === FEED_SOURCE ? FEED_ATTRIBUTION : null,
       seenAt: liveAdsb.seenAt,
       progressPct,
       nmRemaining,
