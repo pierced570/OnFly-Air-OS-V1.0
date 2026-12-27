@@ -11,10 +11,15 @@
  *     people are flying, nothing but single-engine pistons for people).
  *  2. Operators on OnFly's own call list for the pickup airport, in list order.
  *  3. Approved / used before, then want-to-work-with, then new.
- *  4. Closest to the pickup.
+ *  4. Closest to the pickup — measured from the closest place their planes
+ *     really sit (tips, where tails sleep, away spots), then from their base.
+ *     A tip within 100 NM of the pickup raises the operator.
  *  5. Cheapest aircraft class that fits.
+ *  An aircraft an operator said is ready near the pickup goes to the top.
  *  Anyone who did not answer the last two calls drops to the bottom of their
  *  group. Size limits are flagged, never used to hide an operator.
+ *
+ *  Tracking shows where a plane has been, never that it is available.
  */
 
 import { haversineMiles, haversineNm } from '@/domain/geo'
@@ -22,6 +27,7 @@ import {
   AIRCRAFT_CLASSES,
   CLASS_SHORT,
   classOrder,
+  isBaseConfirmed,
   isKnownToOnFly,
   normalizeOperatorAlias,
   resolveOperatorByName,
@@ -30,6 +36,10 @@ import {
   type FinderIndex,
   type FinderOperator,
 } from '@/domain/operatorDirectory'
+import { makePlaceLookup, placeNm, type PlaceLookup } from '@/domain/finderPlaces'
+import { routeWarnings, type OperatorRoute, type RouteWarning } from '@/domain/operatorRoutes'
+import { TIP_RANGE_NM, type TipView } from '@/domain/operatorTips'
+import { formatSaidAt, readyLine, type ReadyAircraft } from '@/domain/readyNow'
 
 // ---------------------------------------------------------------------------
 // Trip
@@ -45,6 +55,8 @@ export type FinderTrip = {
   weightLb: number | null
   /** Longest side of the largest piece, inches. */
   longestIn: number | null
+  /** When the part is ready to go, as an ISO instant. */
+  readyAt?: string | null
 }
 
 /** Assumed weight per person with tools, for payload fit. */
@@ -452,16 +464,74 @@ export type RankOptions = {
   sort?: FinderSort
 }
 
+/**
+ * A live sighting of one of the operator's aircraft near the pickup. Supplied
+ * by the live-tracking screen; the finder never fetches it.
+ */
+export type RankLiveHint = {
+  tail: string
+  /** NM from the pickup to where it was last seen. */
+  nm: number
+  phase: 'airborne' | 'on_ground'
+  /** ISO. */
+  seenAt: string
+  landedAt: string | null
+  landingInferred: boolean
+  /** Ready-made card line. */
+  text: string
+}
+
+/** Flag shown whenever a live sighting put an operator on the list. */
+export const LIVE_FLAG = "Seen there — confirm it's free"
+
 export type RankContext = {
   callLists?: Map<string, CallListInfo>
   calls?: Map<string, CallSummary>
   prices?: Map<string, PriceSummary>
+  /** Live sightings by operator key. */
+  live?: ReadonlyMap<string /* operator key */, RankLiveHint>
+  /** Tips near the pickup, by operator key (see `viewTips`). */
+  tips?: ReadonlyMap<string, readonly TipView[]>
+  /** Routes each operator repeats, by operator key. */
+  routes?: ReadonlyMap<string, readonly OperatorRoute[]>
+  /** Aircraft operators said are ready — only the ones still inside 24 hours. */
+  ready?: readonly ReadyAircraft[]
+  /** Airport code → place. Defaults to the directory's tracked spots. */
+  places?: PlaceLookup
+  /** ISO now, for the "said at" line. */
+  now?: string
+}
+
+/** Where the distance to the pickup was measured from. */
+export type MeasuredFrom = {
+  kind: 'ready' | 'live' | 'tip' | 'sleeps' | 'sits' | 'tracked' | 'away' | 'base'
+  /** Airport code to show and link; '' for a base that is only a town. */
+  code: string
+  /** "Dulles, VA (IAD)". */
+  label: string
+  nm: number
+  /** "2 planes sleep here", "tip", "base, not confirmed". */
+  detail: string
+}
+
+export type ReadyMatch = {
+  ready: ReadyAircraft
+  nm: number
+  /** "ready now, said at 14:05Z". */
+  line: string
 }
 
 export type RankedOperator = {
   operator: FinderOperator
-  /** NM from the operator's base to the pickup. */
+  /**
+   * NM to the pickup from the closest place their planes really sit — or from
+   * a live sighting or their base, whichever is closer.
+   */
   nm: number
+  /** NM from the base shown on the card; null when it has no coordinates. */
+  baseNm: number | null
+  /** The place `nm` was measured from. */
+  from: MeasuredFrom
   /** Cheapest class they hold that fits the trip; null when no fleet is on file. */
   fitClass: AircraftClass | null
   /** True when even their biggest usable class looks too small or short-legged. */
@@ -476,6 +546,14 @@ export type RankedOperator = {
   price: PriceSummary | null
   /** Rough cost for this trip from their past $/NM, when known. */
   estimate: number | null
+  /** Tips within 100 NM of the pickup, best first. */
+  tips: readonly TipView[]
+  /** Contract runs that touch the pickup or leave around the ready time. */
+  warnings: RouteWarning[]
+  /** Aircraft they said are ready, within range of the pickup. */
+  ready: ReadyMatch[]
+  /** A live sighting near the pickup. */
+  live: RankLiveHint | null
   /** Short "why they are here" lines for the card. */
   reasons: string[]
   /** Things to check before relying on them. */
@@ -541,6 +619,58 @@ function usableClasses(
   })
 }
 
+const FROM_ORDER: Record<MeasuredFrom['kind'], number> = {
+  ready: 0,
+  live: 1,
+  tip: 2,
+  sleeps: 3,
+  sits: 4,
+  tracked: 5,
+  away: 6,
+  base: 7,
+}
+
+const planes = (n: number) => (n === 1 ? '1 plane' : `${n} planes`)
+
+/**
+ * Every place the distance could be measured from, for one operator: where
+ * its usable planes sleep or sit, its tracked base and away spots, fresh tips,
+ * and its base on file.
+ */
+function measuredFromSpots(
+  op: FinderOperator,
+  usable: AircraftClass[],
+  pickup: FinderPlace,
+): MeasuredFrom[] {
+  const out: MeasuredFrom[] = []
+  const can = (cls: AircraftClass) => !usable.length || usable.includes(cls)
+  for (const s of op.spots) {
+    const { spot } = s
+    if (spot.lat == null || spot.lon == null) continue
+    const sleeps = s.sleeps.filter((a) => can(a.cls)).length
+    const sits = s.sits.filter((x) => can(x.aircraft.cls)).length
+    const fleetLevel = s.tracked || s.planeDays != null
+    // A spot only planes of the wrong size use does not shorten the distance.
+    if (!sleeps && !sits && !fleetLevel) continue
+    const kind: MeasuredFrom['kind'] = sleeps ? 'sleeps' : sits ? 'sits' : s.tracked ? 'tracked' : 'away'
+    const detail = sleeps
+      ? `${planes(sleeps)} ${sleeps === 1 ? 'sleeps' : 'sleep'} here`
+      : sits
+        ? `${planes(sits)} also ${sits === 1 ? 'sits' : 'sit'} here`
+        : s.tracked
+          ? 'most of their tracked time'
+          : `${s.planeDays} plane-days in 30`
+    out.push({
+      kind,
+      code: spot.code,
+      label: spot.label,
+      nm: haversineNm(spot.lat, spot.lon, pickup.lat, pickup.lon),
+      detail,
+    })
+  }
+  return out
+}
+
 export function rankCallList(
   index: FinderIndex,
   trip: FinderTrip,
@@ -557,7 +687,23 @@ export function rankCallList(
   }
   const ranked: RankedOperator[] = []
   if (!trip.pickup) return { ranked, left }
+  const pickup = trip.pickup
   const legNm = tripNm(trip)
+  const places = ctx.places ?? makePlaceLookup(index)
+  const pickupCode = pickup.code.replace(/^K(?=[A-Z0-9]{3}$)/, '')
+
+  // Ready-now aircraft by operator, with how far each is from the pickup.
+  const readyByOp = new Map<string, ReadyMatch[]>()
+  for (const r of ctx.ready ?? []) {
+    if (!r.operatorKey) continue
+    const nm = placeNm(places(r.airport), pickup.lat, pickup.lon)
+    if (nm == null || nm > opts.maxNm) continue
+    const match: ReadyMatch = { ready: r, nm, line: readyLine(r, ctx.now ?? r.saidAt) }
+    const list = readyByOp.get(r.operatorKey)
+    if (list) list.push(match)
+    else readyByOp.set(r.operatorKey, [match])
+  }
+  for (const list of readyByOp.values()) list.sort((a, b) => a.nm - b.nm)
 
   for (const op of index.operators) {
     if (!op.active) continue
@@ -583,32 +729,79 @@ export function rankCallList(
       left.noFittingAircraft++
       continue
     }
-    if (op.lat == null || op.lon == null) {
+
+    // ---- how far: the closest place their planes really sit, then the base
+    const tips = ctx.tips?.get(op.key) ?? []
+    const live = ctx.live?.get(op.key) ?? null
+    const ready = readyByOp.get(op.key) ?? []
+    const from: MeasuredFrom[] = measuredFromSpots(op, usable, pickup)
+    const sitsSomewhere = from.length > 0
+    // The base on the file counts when it was checked, or when tracking has
+    // nothing better to offer.
+    if (op.listedLat != null && op.listedLon != null && (!sitsSomewhere || isBaseConfirmed(op.listedBasis))) {
+      from.push({
+        kind: 'base',
+        code: '',
+        label: op.listedBase,
+        nm: haversineNm(op.listedLat, op.listedLon, pickup.lat, pickup.lon),
+        detail: isBaseConfirmed(op.listedBasis) ? 'base' : 'base, not confirmed',
+      })
+    }
+    for (const t of tips) {
+      // An old tip is still shown; it no longer moves anyone up the list.
+      if (t.old || t.nm == null || t.nm > TIP_RANGE_NM) continue
+      from.push({
+        kind: 'tip',
+        code: t.place?.code ?? t.tip.airport,
+        label: t.place?.label ?? t.tip.airport,
+        nm: t.nm,
+        detail: t.tip.confidence === 'Tracked' ? 'tracking often sees a plane here' : 'a tip puts a plane here',
+      })
+    }
+    if (live) {
+      from.push({ kind: 'live', code: '', label: `${live.tail} seen live`, nm: live.nm, detail: 'live sighting' })
+    }
+    for (const r of ready) {
+      const place = places(r.ready.airport)
+      from.push({ kind: 'ready', code: place?.code ?? r.ready.airport, label: place?.label ?? r.ready.airport, nm: r.nm, detail: 'said ready' })
+    }
+    if (!from.length) {
       left.noBaseOnFile++
       continue
     }
-    const nm = haversineNm(op.lat, op.lon, trip.pickup.lat, trip.pickup.lon)
+    from.sort((a, b) => a.nm - b.nm || FROM_ORDER[a.kind] - FROM_ORDER[b.kind])
+    let closest = from[0]!
+    // A tip, a ready line or a sighting at a place their planes also sit: say both.
+    if (closest.code && (closest.kind === 'tip' || closest.kind === 'ready')) {
+      const sits = from.find((f) => f !== closest && f.code === closest.code && (f.kind === 'sleeps' || f.kind === 'sits'))
+      if (sits) closest = { ...closest, detail: `${closest.detail} · ${sits.detail}` }
+    }
+    const nm = closest.nm
     if (nm > opts.maxNm && !onPickupList) {
       left.tooFar++
       continue
     }
+    const baseNm = op.lat != null && op.lon != null ? haversineNm(op.lat, op.lon, pickup.lat, pickup.lon) : null
 
     const fitting = usable.find((cls) => classFits(cls, trip, legNm))
     const fitClass = fitting ?? usable[usable.length - 1] ?? null
     const tooSmall = !fitting && fitClass != null
     const calls = ctx.calls?.get(op.key) ?? null
     const price = ctx.prices?.get(op.key) ?? null
+    const warnings = routeWarnings(ctx.routes?.get(op.key), { pickupCode: pickup.code, readyAt: trip.readyAt }, places)
 
     const { phone, phoneSource } = operatorContact(op, callList, calls)
 
     const reasons: string[] = []
+    if (live) reasons.push(live.text)
     if (onPickupList) reasons.push(`#${callList!.pickupRank} on your ${callList!.pickupList} call list`)
     reasons.push(op.status === 'New' ? 'New — not used yet' : op.status)
-    reasons.push(`${Math.round(nm)} NM from ${trip.pickup.code.replace(/^K/, '')}`)
+    reasons.push(`${Math.round(nm)} NM from ${pickupCode}`)
     if (fitClass == null) reasons.push('Fleet not on file')
     else reasons.push(tooSmall ? `${CLASS_SHORT[fitClass]} — check it can do this trip` : `${CLASS_SHORT[fitClass]} fits`)
 
     const flags: string[] = []
+    if (live) flags.push(LIVE_FLAG)
     if (!op.baseConfirmed) flags.push('Base not confirmed')
     if (phoneSource === 'web, not confirmed') flags.push('Phone from the web — not confirmed')
     if (!phone) flags.push('No phone on file')
@@ -623,6 +816,8 @@ export function rankCallList(
     ranked.push({
       operator: op,
       nm,
+      baseNm,
+      from: closest,
       fitClass,
       tooSmall,
       fitCount: fitClass ? (op.classCounts[fitClass] ?? 0) : 0,
@@ -636,20 +831,37 @@ export function rankCallList(
         price?.typicalPerNm != null && legNm != null
           ? Math.round((price.typicalPerNm * legNm) / 50) * 50
           : null,
+      tips,
+      warnings,
+      ready,
+      live,
       reasons,
       flags,
     })
   }
 
   const sort = opts.sort ?? 'recommended'
+  /** 0 = a person told us, 1 = tracking saw it, 2 = no fresh tip near the pickup. */
+  const tipLevel = (r: RankedOperator): number => {
+    let level = 2
+    for (const t of r.tips) {
+      if (t.old || t.nm == null || t.nm > TIP_RANGE_NM) continue
+      level = Math.min(level, t.tip.confidence === 'Tracked' ? 1 : 0)
+    }
+    return level
+  }
   const recommendedKey = (r: RankedOperator): number[] => {
     const onList = r.callList?.pickupRank != null
+    const tip = tipLevel(r)
     return [
+      r.ready.length ? 0 : 1,
       onList ? 0 : statusTier(r.operator.status),
       (r.calls?.noAnswerStreak ?? 0) >= NO_ANSWER_PUSH_DOWN ? 1 : 0,
       onList ? r.callList!.pickupRank! : 0,
       r.tooSmall ? 1 : 0,
-      distanceBucket(r.nm),
+      // Something a person told us is worth one distance band.
+      Math.max(0, distanceBucket(r.nm) - (tip === 0 ? 1 : 0)),
+      tip,
       r.fitClass ? classOrder(r.fitClass) : AIRCRAFT_CLASSES.length,
       r.nm,
     ]
@@ -661,7 +873,7 @@ export function rankCallList(
     return 0
   }
   ranked.sort((a, b) => {
-    if (sort === 'closest') return a.nm - b.nm
+    if (sort === 'closest') return a.nm - b.nm || a.operator.displayName.localeCompare(b.operator.displayName)
     if (sort === 'price') {
       const pa = a.estimate ?? a.price?.last.amount ?? Infinity
       const pb = b.estimate ?? b.price?.last.amount ?? Infinity
@@ -673,6 +885,11 @@ export function rankCallList(
     )
   })
   return { ranked, left }
+}
+
+/** "Ready at IAD — said at 14:05Z" for a ready-now line that has no operator card. */
+export function readySummary(r: ReadyAircraft): string {
+  return [r.aircraft || r.tail || 'Aircraft', `at ${r.airport}`, `said at ${formatSaidAt(r.saidAt)}`].join(' · ')
 }
 
 // ---------------------------------------------------------------------------
@@ -701,38 +918,83 @@ function looksLikeTail(q: string): boolean {
   return /^N?\d[0-9A-Z]{0,5}$/i.test(q) || /^N\d/i.test(q)
 }
 
+type SearchName = { norm: string; words: string[]; lower: string; why: string }
+const searchNamesCache = new WeakMap<FinderIndex, Map<string, SearchName[]>>()
+
+/** Each operator's names, normalised once per directory — the box is searched on every keystroke. */
+function searchNames(index: FinderIndex): Map<string, SearchName[]> {
+  let map = searchNamesCache.get(index)
+  if (!map) {
+    map = new Map()
+    for (const op of index.operators) {
+      const names: [string, string][] = [
+        [op.name, ''],
+        [op.weCallThem, `Also called ${op.weCallThem}`],
+        ...op.aliases.map((a): [string, string] => [a, `Also seen as ${a}`]),
+      ]
+      map.set(
+        op.key,
+        names
+          .filter(([name]) => name)
+          .map(([name, why]) => {
+            const norm = normalizeOperatorAlias(name)
+            return { norm, words: norm.split(' '), lower: name.toLowerCase(), why }
+          }),
+      )
+    }
+    searchNamesCache.set(index, map)
+  }
+  return map
+}
+
+/**
+ * One box: a tail ("N784TW", "n-784tw"), an operator by any name OnFly uses
+ * ("Sonrise"), a model ("727", "King Air 200"), a town or an airport code
+ * ("Portland", "IAD") — including the places their planes really sit.
+ */
 export function searchDirectory(index: FinderIndex, rawQuery: string, limit = 40): SearchHit[] {
   const q = rawQuery.trim()
   if (q.length < 2) return []
-  const upper = q.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  // "Nn716WL" and "N-4827K" are the tails N716WL and N4827K.
+  const upper = q.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^NN(?=\d)/, 'N')
   const lower = q.toLowerCase()
   const norm = normalizeOperatorAlias(q)
   const hits: SearchHit[] = []
   const tailish = looksLikeTail(upper)
   // A full tail (N + digits + letters) is never a model name.
   const modelish = q.length >= 3 && !/^N\d+[A-Z]{0,2}$/.test(upper)
+  const bare = upper.startsWith('N') ? upper : `N${upper}`
+  // A complete tail number can only be that one aircraft: no need to read the
+  // whole directory. (Letters come last and there are at most two of them.)
+  if (/^N(\d{5}|\d{1,4}[A-Z]{2}|\d{4}[A-Z])$/.test(bare) && tailish) {
+    const keys = index.byTail.get(bare)
+    if (keys?.length) {
+      for (const key of keys) {
+        const op = index.byKey.get(key)
+        const ac = op?.aircraft.find((a) => a.tail === bare)
+        if (!op || !ac) continue
+        hits.push({ kind: 'aircraft', score: 100 + (ac.active ? 0 : -5), operator: op, tail: ac.tail, model: ac.model, cls: ac.cls, check: ac.check })
+      }
+      hits.sort((a, b) => b.score - a.score || a.operator.displayName.localeCompare(b.operator.displayName))
+      return hits.slice(0, limit)
+    }
+  }
+  const names = searchNames(index)
+  const codeish = /^[A-Z0-9]{3,4}$/.test(upper)
 
   for (const op of index.operators) {
     // --- operator-level match
     let score = 0
     let matched = ''
-    const names: [string, string][] = [
-      [op.name, ''],
-      [op.weCallThem, `Also called ${op.weCallThem}`],
-      ...op.aliases.map((a): [string, string] => [a, `Also seen as ${a}`]),
-    ]
-    for (const [name, why] of names) {
-      if (!name) continue
-      const n = normalizeOperatorAlias(name)
-      const l = name.toLowerCase()
+    for (const n of names.get(op.key) ?? []) {
       let s = 0
-      if (norm && n === norm) s = 95
-      else if (l.startsWith(lower)) s = 75
-      else if (norm && n.split(' ').some((w) => w.startsWith(norm))) s = 62
-      else if (l.includes(lower)) s = 50
+      if (norm && n.norm === norm) s = 95
+      else if (n.lower.startsWith(lower)) s = 75
+      else if (norm && n.words.some((w) => w.startsWith(norm))) s = 62
+      else if (n.lower.includes(lower)) s = 50
       if (s > score) {
         score = s
-        matched = why
+        matched = n.why
       }
     }
     if (op.certificate && op.certificate === upper && score < 90) {
@@ -743,6 +1005,23 @@ export function searchDirectory(index: FinderIndex, rawQuery: string, limit = 40
       score = 40
       matched = `Based ${op.base}`
     }
+    if (!score && op.listedBase && op.listedBase !== op.base && op.listedBase.toLowerCase().includes(lower)) {
+      score = 38
+      matched = `Listed at ${op.listedBase}`
+    }
+    if (!score && q.length >= 3) {
+      // Where their planes really sit: by airport code or by town.
+      const spot = op.spots.find(
+        (s) => (codeish && s.spot.code === upper) || (q.length >= 4 && s.spot.name.toLowerCase().startsWith(lower)),
+      )
+      if (spot) {
+        const n = spot.sleeps.length || spot.sits.length
+        score = 36 + Math.min(3, n)
+        matched = n
+          ? `${n} ${n === 1 ? 'plane sits' : 'planes sit'} at ${spot.spot.label}`
+          : `Seen at ${spot.spot.label}`
+      }
+    }
     if (!score && q.length >= 4 && op.faaOffice.toLowerCase().includes(lower)) {
       score = 25
       matched = `FAA office ${op.faaOffice}`
@@ -750,33 +1029,34 @@ export function searchDirectory(index: FinderIndex, rawQuery: string, limit = 40
 
     // --- aircraft-level match
     const modelCounts = new Map<string, number>()
-    for (const ac of op.aircraft) {
-      if (tailish) {
-        const t = ac.tail
-        const bare = upper.startsWith('N') ? upper : `N${upper}`
-        const s =
-          t === upper || t === bare
-            ? 100
-            : t.startsWith(upper) && upper.startsWith('N')
-              ? 80
-              : t.startsWith(bare)
-                ? 55
-                : 0
-        if (s) {
-          hits.push({
-            kind: 'aircraft',
-            score: s + (ac.active ? 0 : -5),
-            operator: op,
-            tail: t,
-            model: ac.model,
-            cls: ac.cls,
-            check: ac.check,
-          })
+    if (tailish || modelish) {
+      for (const ac of op.aircraft) {
+        if (tailish) {
+          const t = ac.tail
+          const s =
+            t === upper || t === bare
+              ? 100
+              : t.startsWith(upper) && upper.startsWith('N')
+                ? 80
+                : t.startsWith(bare)
+                  ? 55
+                  : 0
+          if (s) {
+            hits.push({
+              kind: 'aircraft',
+              score: s + (ac.active ? 0 : -5),
+              operator: op,
+              tail: t,
+              model: ac.model,
+              cls: ac.cls,
+              check: ac.check,
+            })
+          }
         }
-      }
-      // "727" is a model as well as the start of a tail number — match both.
-      if (modelish && ac.active && ac.model.toLowerCase().includes(lower)) {
-        modelCounts.set(ac.model, (modelCounts.get(ac.model) ?? 0) + 1)
+        // "727" is a model as well as the start of a tail number — match both.
+        if (modelish && ac.active && ac.model.toLowerCase().includes(lower)) {
+          modelCounts.set(ac.model, (modelCounts.get(ac.model) ?? 0) + 1)
+        }
       }
     }
     let byModel = false

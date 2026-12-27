@@ -6,6 +6,7 @@ import { legacyIntakeRedirect } from '@/domain/newJob'
 
 const NetworkHubPage = lazy(() => import('@/pages/NetworkHubPage'))
 const AircraftGuidePage = lazy(() => import('@/pages/AircraftGuidePage'))
+const AirportPage = lazy(() => import('@/pages/AirportPage'))
 const TripPage = lazy(() => import('@/pages/TripPage'))
 const AdminPage = lazy(() => import('@/pages/AdminPage'))
 const StaffAccessPage = lazy(() => import('@/pages/StaffAccessPage'))
@@ -184,6 +185,7 @@ export function App() {
         <Route path="/quotes/preview" element={<LegacyIntake />} />
         <Route path="/network" element={<NetworkHubPage />} />
         <Route path="/aircraft" element={<AircraftGuidePage />} />
+        <Route path="/airports/:code" element={<AirportPage />} />
         <Route
           path="/radar"
           element={<Navigate to="/network?tab=radar" replace />}

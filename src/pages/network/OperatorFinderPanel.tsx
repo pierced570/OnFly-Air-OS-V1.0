@@ -1,9 +1,14 @@
 /**
  * Network → Who to call.
  *
- * Type the trip, get a ranked call list. A second tab looks up any tail,
- * operator, model or city; a third shows the same aircraft on a map.
- * Internal only — none of this is shown to clients or sent to operators.
+ * Type the trip, get a ranked call list: ready-now aircraft first, then your
+ * call list, then whoever's planes really sit closest. Tips ("what the old
+ * hands know") and contract-run warnings ride on each card. A second tab looks
+ * up any tail, operator, model or city; a third shows the aircraft on a map.
+ *
+ * Tracking shows where a plane has been, never that it is available.
+ * Internal only — none of this is shown to clients or sent to operators, and
+ * nothing here calls, texts or emails anyone.
  */
 
 import { Suspense, lazy, useMemo, useState, useSyncExternalStore } from 'react'
@@ -11,6 +16,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
 import { AirportSelect } from '@/components/AirportSelect'
 import { lookupAirport } from '@/domain/airports'
+import { placeNm } from '@/domain/finderPlaces'
+import { groupTipsByOperator, TIP_RANGE_NM, viewTips } from '@/domain/operatorTips'
+import { localInputToUtc } from '@/domain/timeFmt'
 import {
   CLASS_SHORT,
   FILTER_CLASSES,
@@ -38,8 +46,18 @@ import {
   operatorFinderVersion,
   subscribeOperatorFinder,
 } from '@/lib/operatorFinderStore'
+import {
+  finderIntelVersion,
+  getLiveHints,
+  getPlaceLookup,
+  getReadyNow,
+  getRoutesByOperator,
+  getTips,
+  subscribeFinderIntel,
+} from '@/lib/finderIntelStore'
+import { AddTipBox, AirportLink, ReadyNowAdd, ReadyRow, TipRow, TrackingNote, useNowIso } from '@/pages/network/finder/FinderIntel'
 import { ClassSwatch, OperatorCard } from '@/pages/network/finder/OperatorCard'
-import { baseState, formatDay, formatMoney } from '@/pages/network/finder/finderUi'
+import { baseState, formatDay, formatMoney, shortCode } from '@/pages/network/finder/finderUi'
 
 const FinderMap = lazy(() => import('@/pages/network/finder/FinderMap'))
 
@@ -91,7 +109,9 @@ function HitRow({ hit, open, onToggle }: { hit: SearchHit; open: boolean; onTogg
 export function OperatorFinderPanel() {
   const [params, setParams] = useSearchParams()
   const version = useSyncExternalStore(subscribeOperatorFinder, operatorFinderVersion, operatorFinderVersion)
+  const intelVersion = useSyncExternalStore(subscribeFinderIntel, finderIntelVersion, finderIntelVersion)
   const index = getFinderIndex()
+  const now = useNowIso()
 
   const from = (params.get('from') ?? '').toUpperCase()
   const to = (params.get('to') ?? '').toUpperCase()
@@ -115,6 +135,8 @@ export function OperatorFinderPanel() {
   // On a phone the trip form folds to one line once a pickup is set, so the
   // call list starts at the top of the screen.
   const [editingTrip, setEditingTrip] = useState(false)
+  const [tool, setTool] = useState<'tip' | 'ready' | null>(null)
+  const [allNearTips, setAllNearTips] = useState(false)
 
   function patch(next: Record<string, string | null>) {
     const p = new URLSearchParams(params)
@@ -132,11 +154,43 @@ export function OperatorFinderPanel() {
     () => clsKey.split(',').filter((c): c is AircraftClass => (FILTER_CLASSES as string[]).includes(c)),
     [clsKey],
   )
+  // The ready time is typed in the pickup airport's local time.
+  const readyAt = useMemo(() => {
+    const zone = from ? lookupAirport(from)?.tz : null
+    if (!ready || !zone) return null
+    try {
+      return localInputToUtc(ready, zone)
+    } catch {
+      return null
+    }
+  }, [ready, from])
   const trip: FinderTrip = useMemo(
-    () => ({ pickup, dropoff, people, weightLb, longestIn }),
-    [pickup, dropoff, people, weightLb, longestIn],
+    () => ({ pickup, dropoff, people, weightLb, longestIn, readyAt }),
+    [pickup, dropoff, people, weightLb, longestIn, readyAt],
   )
   const legNm = tripNm(trip)
+
+  const places = getPlaceLookup()
+  // What people said and what tracking saw within 100 NM of the pickup.
+  const nearTips = useMemo(
+    () => {
+      void intelVersion
+      return pickup
+        ? viewTips(getTips(), { lookup: places, now, trackingTo: index.tracking?.to, pickup, withinNm: TIP_RANGE_NM })
+        : []
+    },
+    [pickup, places, now, index, intelVersion],
+  )
+  const readyNow = useMemo(
+    () => {
+      void intelVersion
+      return getReadyNow(now).map((r) => ({
+        ready: r,
+        nm: pickup ? placeNm(places(r.airport), pickup.lat, pickup.lon) : null,
+      }))
+    },
+    [now, pickup, places, intelVersion],
+  )
 
   const result = useMemo(
     () =>
@@ -148,11 +202,18 @@ export function OperatorFinderPanel() {
           callLists: getCallListInfo(pickup?.code ?? null),
           calls: getCallSummaries(),
           prices: getPriceHistory(),
+          tips: groupTipsByOperator(nearTips),
+          routes: getRoutesByOperator(),
+          ready: readyNow.map((r) => r.ready),
+          live: getLiveHints(),
+          places,
+          now,
         },
       ),
-    // `version` changes when a call is logged or OnFly's fields are edited.
+    // `version` changes when a call is logged or OnFly's fields are edited;
+    // `intelVersion` when a tip, a ready-now line or a live sighting changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [index, trip, within, showHidden, classes, sort, version],
+    [index, trip, within, showHidden, classes, sort, version, intelVersion, nearTips, readyNow, places, now],
   )
   const rankedByKey = useMemo(() => new Map(result.ranked.map((r) => [r.operator.key, r])), [result])
 
@@ -186,6 +247,16 @@ export function OperatorFinderPanel() {
     .reduce<(typeof result.ranked)[number] | null>((best, r) => (!best || r.nm < best.nm ? r : best), null)
 
   const cardTrip = { pickup: pickup?.code, dropoff: dropoff?.code, people }
+
+  // Tips near the pickup that no card on the list carries — an operator left
+  // off, or one that is not in the directory. Shown, never dropped.
+  const offListTips = useMemo(() => nearTips.filter((t) => !t.tip.operatorKey || !rankedByKey.has(t.tip.operatorKey)), [nearTips, rankedByKey])
+  // Ready-now: near the pickup first, then the rest.
+  const readyNear = readyNow.filter((r) => r.nm != null && r.nm <= within).sort((a, b) => a.nm! - b.nm!)
+  const readyElsewhere = readyNow.filter((r) => !(r.nm != null && r.nm <= within))
+  // Lookup: tips about the operator that is open, wherever they are.
+  const lookupTips = (key: string) => viewTips(getTips().filter((t) => t.operatorKey === key), { lookup: places, now, trackingTo: index.tracking?.to })
+  const airportHit = view === 'lookup' && /^[A-Za-z0-9]{3,4}$/.test(q.trim()) ? places(q.trim().toUpperCase()) : null
   // What this lane cost before — pickup → drop-off, or every trip out of the pickup.
   const lane = useMemo(
     () => {
@@ -200,7 +271,7 @@ export function OperatorFinderPanel() {
     result.left.hidden ? `${result.left.hidden} hidden as likely VIP` : '',
     result.left.wontCarryPeople ? `${result.left.wontCarryPeople} will not carry people` : '',
     result.left.noFittingAircraft ? `${result.left.noFittingAircraft} with nothing that fits` : '',
-    result.left.tooFar ? `${result.left.tooFar} based farther than ${within} NM` : '',
+    result.left.tooFar ? `${result.left.tooFar} with no plane sitting within ${within} NM` : '',
     result.left.noBaseOnFile ? `${result.left.noBaseOnFile} with no base on file` : '',
   ].filter(Boolean)
 
@@ -240,7 +311,7 @@ export function OperatorFinderPanel() {
           />
         </div>
         <label className="opf-field opf-wide">
-          <span>Ready time</span>
+          <span title="In the pickup airport's local time">Ready time</span>
           <input className="opf-input" type="datetime-local" value={ready} onChange={(e) => patch({ ready: e.target.value })} />
         </label>
         <div className="opf-field">
@@ -297,11 +368,17 @@ export function OperatorFinderPanel() {
           <div className="opf-row opf-tripline">
             <span>
               <b>
-                {pickup.code.replace(/^K/, '')}
-                {dropoff ? ` → ${dropoff.code.replace(/^K/, '')}` : ''}
+                <AirportLink code={pickup.code} />
+                {dropoff ? (
+                  <>
+                    {' → '}
+                    <AirportLink code={dropoff.code} />
+                  </>
+                ) : null}
               </b>
               {legNm != null ? ` · ${Math.round(legNm)} NM` : ''} · {people === 0 ? 'cargo only' : `${people} ${people === 1 ? 'person' : 'people'}`}
               {weightLb ? ` + ${weightLb} lb` : ''}
+              {readyAt ? ` · ready ${readyAt.slice(11, 16)}Z` : ''}
             </span>
             <span className="opf-row" style={{ gap: 14 }}>
               <Link
@@ -345,7 +422,7 @@ export function OperatorFinderPanel() {
             <select className="opf-select" value={String(within)} onChange={(e) => patch({ within: e.target.value === '400' ? null : e.target.value })} aria-label="How far to look">
               {WITHIN_CHOICES.map((n) => (
                 <option key={n} value={n}>
-                  Based within {n} NM
+                  Within {n} NM
                 </option>
               ))}
               <option value="9999">Any distance</option>
@@ -412,12 +489,42 @@ export function OperatorFinderPanel() {
                   </div>
                 </div>
               )}
-              <div className="opf-sub">
-                {result.ranked.length} to call{classes.length ? ` · ${classes.map((c) => CLASS_SHORT[c]).join(', ')} only` : ''}
+              {(readyNear.length > 0 || readyElsewhere.length > 0) && (
+                <section className="opf-readystrip" aria-label="Ready now">
+                  <div className="opf-kicker">
+                    Ready now{readyNear.length ? ` · ${readyNear.length} within ${within} NM of ${shortCode(pickup.code)}` : ` · none within ${within} NM of ${shortCode(pickup.code)}`}
+                  </div>
+                  {readyNear.map((r) => (
+                    <ReadyRow key={r.ready.id} ready={r.ready} now={now} nm={r.nm} onRemove />
+                  ))}
+                  {readyElsewhere.length > 0 && (
+                    <details>
+                      <summary className="opf-link">{readyElsewhere.length} ready farther away</summary>
+                      {readyElsewhere.map((r) => (
+                        <ReadyRow key={r.ready.id} ready={r.ready} now={now} nm={r.nm} onRemove />
+                      ))}
+                    </details>
+                  )}
+                </section>
+              )}
+              <div className="opf-tools">
+                <span className="opf-sub">
+                  {result.ranked.length} to call{classes.length ? ` · ${classes.map((c) => CLASS_SHORT[c]).join(', ')} only` : ''}
+                </span>
+                <span className="opf-toolbtns">
+                  <button type="button" className={`opf-btn ${tool === 'tip' ? 'opf-btn--gold' : ''}`} aria-expanded={tool === 'tip'} onClick={() => setTool(tool === 'tip' ? null : 'tip')}>
+                    Add a tip
+                  </button>
+                  <button type="button" className={`opf-btn ${tool === 'ready' ? 'opf-btn--gold' : ''}`} aria-expanded={tool === 'ready'} onClick={() => setTool(tool === 'ready' ? null : 'ready')}>
+                    Add ready now
+                  </button>
+                </span>
               </div>
+              {tool === 'tip' && <AddTipBox />}
+              {tool === 'ready' && <ReadyNowAdd defaultAirport={shortCode(pickup.code)} />}
               <div className="opf-list">
                 {result.ranked.slice(0, shown).map((r, i) => (
-                  <OperatorCard key={r.operator.key} operator={r.operator} ranked={r} rank={i + 1} trip={cardTrip} />
+                  <OperatorCard key={r.operator.key} operator={r.operator} ranked={r} rank={i + 1} trip={cardTrip} now={now} />
                 ))}
               </div>
               {result.ranked.length > shown && (
@@ -430,6 +537,22 @@ export function OperatorFinderPanel() {
                   <div style={{ font: '600 16px/1.3 var(--ofa-font)' }}>Nobody fits yet.</div>
                   <p className="opf-sub" style={{ marginTop: 6 }}>Widen the distance, clear the class filter, or turn on Show hidden.</p>
                 </div>
+              )}
+              {offListTips.length > 0 && (
+                <section className="opf-glass opf-box" aria-label="Other tips near the pickup">
+                  <div className="opf-kicker">
+                    Also near {shortCode(pickup.code)} · {offListTips.length} tip{offListTips.length === 1 ? '' : 's'} about operators not on this list
+                  </div>
+                  {(allNearTips ? offListTips : offListTips.slice(0, 3)).map((t) => (
+                    <TipRow key={t.tip.id} view={t} now={now} showOperator />
+                  ))}
+                  {!allNearTips && offListTips.length > 3 && (
+                    <button type="button" className="opf-link opf-more" onClick={() => setAllNearTips(true)}>
+                      {offListTips.length - 3} more
+                    </button>
+                  )}
+                  <TrackingNote />
+                </section>
               )}
               {leftOut.length > 0 && <p className="opf-sub">Left off this list: {leftOut.join(' · ')}. Declined operators still come up in Look up.</p>}
             </>
@@ -470,10 +593,22 @@ export function OperatorFinderPanel() {
           </div>
           {q.trim().length < 2 && !st ? (
             <p className="opf-sub">Every tail on every certificate is here, including the DC-9s and 727s. Pick a state to browse.</p>
-          ) : hits.length === 0 ? (
+          ) : hits.length === 0 && !airportHit ? (
             <p className="opf-sub">Nothing matches “{q}”{st ? ` in ${st}` : ''}.</p>
           ) : (
             <div className="opf-list">
+              {airportHit && (
+                <div className="opf-glass opf-hit" style={{ cursor: 'default' }}>
+                  <span className="tail">
+                    <AirportLink code={airportHit.code} />
+                  </span>
+                  <span className="body">
+                    <span className="t">{airportHit.label}</span>
+                    <span className="s" style={{ display: 'block' }}>Airport page — who sits there, routes through it, what is ready</span>
+                  </span>
+                  <AirportLink code={airportHit.code}>Open</AirportLink>
+                </div>
+              )}
               {hits.map((hit, i) => {
                 const key = hit.operator.key
                 const open = expandedKey === key && hits.findIndex((h) => h.operator.key === key) === i
@@ -486,6 +621,8 @@ export function OperatorFinderPanel() {
                         ranked={rankedByKey.get(key) ?? null}
                         trip={cardTrip}
                         matched={hit.kind === 'operator' ? hit.matched : undefined}
+                        tips={rankedByKey.has(key) ? undefined : lookupTips(key)}
+                        now={now}
                         defaultOpen
                       />
                     )}
@@ -515,6 +652,7 @@ export function OperatorFinderPanel() {
       <p className="opf-sub">
         A name here is a lead until its insurance and certificate are approved. Prices are OnFly's own history and are never shown to another operator. Nothing on this screen calls, texts or emails anyone.
       </p>
+      <TrackingNote />
     </div>
   )
 }
