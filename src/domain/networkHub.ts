@@ -19,12 +19,12 @@ export const NETWORK_HUB_TABS = [
   {
     id: 'radar',
     label: 'Radar',
-    blurb: 'Fleet ADS-B watch list',
+    blurb: 'Where the aircraft you watch are now',
   },
   {
     id: 'fbos',
     label: 'FBOs',
-    blurb: 'Airport handlers & cargo rank',
+    blurb: 'Who handles cargo at each airport',
   },
   {
     id: 'couriers',
@@ -34,7 +34,7 @@ export const NETWORK_HUB_TABS = [
   {
     id: 'invite',
     label: 'Add operator',
-    blurb: 'Short email → docs, tails, banking',
+    blurb: 'Email them a form for documents, tails and banking',
   },
 ] as const
 
