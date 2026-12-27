@@ -99,9 +99,15 @@ describe('invoiceEmail', () => {
     expect(html).toContain('Track this tail live on your portal')
     expect(html).toContain('Please sign the charter contract')
     expect(html).toContain('24-hr ops')
-    expect(html).toContain('background:#0c0c0e')
+    // Same dark glass shell as the ETA sheet — the cream look is gone.
+    expect(html).toContain('background:#08080a')
+    expect(html).toContain('background:#141416')
     expect(html).toContain('#c9a227')
-    expect(html).toContain('background:#f4f1ea')
+    expect(html).toContain('color-scheme" content="dark only"')
+    expect(html).not.toContain('background:#f4f1ea')
+    expect(html).not.toContain('background:#ffffff')
+    // One gold button (pay); the portal link is the quiet glass one.
+    expect(html.split('bgcolor="#c9a227"').length - 1).toBe(1)
   })
 
   it('detects ENTER placeholder copy from the old QBO company template', () => {

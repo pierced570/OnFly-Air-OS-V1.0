@@ -4,10 +4,14 @@ import {
   emailButton,
   emailCard,
   emailChip,
+  emailDisplayUrl,
   emailDocument,
   emailFooterRow,
+  emailGhostButton,
+  emailGlassStyle,
   emailHeaderRow,
   emailLineItem,
+  emailStopCard,
   escapeAttr,
   escapeHtml,
   formatEmailUsd,
@@ -61,9 +65,63 @@ describe('emailShell', () => {
     expect(html).toContain(`color:${EMAIL_TOKENS.ink} !important`)
   })
 
-  it('card gets the gold rule only when asked', () => {
-    expect(emailCard('x')).not.toContain('height:2px')
-    expect(emailCard('x', { accent: true })).toContain('height:2px')
+  it('card gets the gold top edge only when asked', () => {
+    const edge = `border-top:2px solid ${EMAIL_TOKENS.gold}`
+    expect(emailCard('x')).not.toContain(edge)
+    expect(emailCard('x', { accent: true })).toContain(edge)
+  })
+
+  it('card is see-through glass with a solid fallback for clients that drop it', () => {
+    const html = emailCard('x')
+    // Outlook reads the attribute; everything else reads the style.
+    expect(html).toContain(`bgcolor="${EMAIL_TOKENS.card}"`)
+    const solid = html.indexOf(`background:${EMAIL_TOKENS.card}`)
+    const glass = html.indexOf(`background:${EMAIL_TOKENS.glass}`)
+    expect(solid).toBeGreaterThan(-1)
+    // The gradient must come second so it wins wherever it is understood.
+    expect(glass).toBeGreaterThan(solid)
+    expect(EMAIL_TOKENS.glass).toContain('rgba(')
+    expect(html).toContain('backdrop-filter:blur')
+    expect(emailGlassStyle(10)).toContain('border-radius:10px')
+  })
+
+  it('stop card shows kind, place badge, title, address and footer', () => {
+    const html = emailStopCard({
+      kind: 'dropoff',
+      placeBadge: 'FBO',
+      title: 'Signature <HPN>',
+      addressLines: ['Westchester County Airport', '  '],
+      footer: 'Team meets aircraft',
+    })
+    expect(html).toContain('DROP-OFF')
+    expect(html).toContain('FBO')
+    expect(html).toContain('Signature &lt;HPN&gt;')
+    expect(html).toContain('Westchester County Airport')
+    expect(html).toContain('Team meets aircraft')
+    expect(emailStopCard({ kind: 'pickup', title: 'Dock', addressLines: [] })).toContain('PICKUP')
+  })
+
+  it('ghost button is not gold — the gold button stays the one focus', () => {
+    const html = emailGhostButton('https://app.example/t?a=1&b=2', 'Open portal')
+    expect(html).toContain('href="https://app.example/t?a=1&amp;b=2"')
+    expect(html).not.toContain(`bgcolor="${EMAIL_TOKENS.gold}"`)
+    expect(html).toContain(`color:${EMAIL_TOKENS.text} !important`)
+  })
+
+  it('shows a link as host + path', () => {
+    expect(emailDisplayUrl('https://ofaops.onflyair.com/portal/track/tok/')).toBe(
+      'ofaops.onflyair.com/portal/track/tok',
+    )
+    expect(emailDisplayUrl('not a url')).toBe('not a url')
+  })
+
+  it('line item puts a trailing Zulu time on its own line', () => {
+    const html = emailLineItem({ label: 'Wheels up', value: '14:47 EST (18:47 Z)' })
+    expect(html).toContain('>14:47 EST</div>')
+    expect(html).toContain('white-space:nowrap">(18:47 Z)</div>')
+    const plain = emailLineItem({ label: 'Total', value: '$12,658' })
+    expect(plain).toContain('>$12,658</div>')
+    expect(plain).not.toContain('white-space:nowrap')
   })
 
   it('line item drops the divider on the first row and highlights in gold', () => {

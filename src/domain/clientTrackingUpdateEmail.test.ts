@@ -38,6 +38,13 @@ describe('clientTrackingUpdateEmail', () => {
     expect(html).toContain('late cargo handoff')
     expect(html).toContain('https://ofaops.onflyair.com/portal/track/tok')
     expect(html.toLowerCase()).not.toMatch(/\$|vendor cost|margin %/i)
+    // Dark glass shell, same as the ETA sheet this replies to.
+    expect(html).toContain('background:#08080a')
+    expect(html).toContain('background:#141416')
+    expect(html).toContain('24-hr ops')
+    expect(html).toContain('Open live tracking')
+    expect(html).not.toContain('background:#f7f2e3')
+    expect(html).not.toContain('background:#ffffff')
     const text = renderClientTrackingUpdateText({
       poNumber: '55',
       laneShort: 'CAK → MDW',

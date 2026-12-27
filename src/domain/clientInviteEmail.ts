@@ -1,6 +1,7 @@
 /**
  * Client setup invite email — welcome + /client form link.
- * Pure TypeScript (no React / adapters). Cream client family branding.
+ * Pure TypeScript (no React / adapters). Same dark glass shell as every
+ * other client email (`emailShell.ts`).
  */
 
 export {
@@ -15,6 +16,17 @@ import {
   BRAND_PHONE,
   BRAND_TAGLINE,
 } from '@/domain/brand'
+import {
+  EMAIL_TOKENS as T,
+  emailButton,
+  emailCard,
+  emailDocument,
+  emailFooterRow,
+  emailGlassStyle,
+  emailRow,
+  escapeAttr,
+  escapeHtml,
+} from '@/domain/emailShell'
 
 export type ClientInviteTemplate = {
   recipientName?: string
@@ -92,7 +104,7 @@ export function renderClientInviteEmailText(tpl: ClientInviteTemplate): string {
   ].join('\n')
 }
 
-/** Branded HTML matching the welcome invite: black header + mark, cream body, gold CTA. */
+/** Branded HTML on the shared dark glass shell: wordmark, welcome, one gold CTA. */
 export function renderClientInviteEmailHtml(tpl: ClientInviteTemplate): string {
   const greet = tpl.recipientName?.trim()
     ? `Hello ${escapeHtml(tpl.recipientName.trim())},`
@@ -101,78 +113,67 @@ export function renderClientInviteEmailHtml(tpl: ClientInviteTemplate): string {
   const companyEsc = escapeHtml(company)
   const logoSrc = (tpl.fullLogoUrl || tpl.logoUrl).trim()
   const logoBlock = logoSrc
-    ? `<img src="${escapeAttr(logoSrc)}" width="240" height="86" alt="OnFly Air" style="display:block;margin:0 auto 10px;border:0;max-width:240px;height:auto" />`
-    : `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:22px;line-height:1.1;font-weight:700;letter-spacing:0.08em;color:#f7f2e3">ONFLY AIR</div>`
+    ? `<img src="${escapeAttr(logoSrc)}" width="200" alt="OnFly Air" style="display:block;margin:0 auto;border:0;max-width:200px;height:auto;background:transparent" />`
+    : `<div style="font-size:20px;line-height:1.1;font-weight:800;letter-spacing:0.14em"><span style="color:${T.gold}">ONFLY</span> <span style="color:${T.text}">AIR</span></div>`
+  const telDigits = tpl.phone.replace(/\D/g, '')
+  const telHref = telDigits.length === 10 ? `+1${telDigits}` : `+${telDigits}`
+  const para = `margin:0 0 14px;font-size:15px;line-height:1.65;color:${T.soft}`
 
-  return `<!DOCTYPE html>
-<html>
-<body style="margin:0;padding:0;background:#ebe6d8;font-family:Georgia,'Times New Roman',serif;color:#0c0c0e">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ebe6d8;padding:28px 12px">
-    <tr><td align="center">
-      <table role="presentation" width="100%" style="max-width:560px;background:#f7f2e3;border-radius:4px;overflow:hidden;border:1px solid #ddd6c4">
-        <tr><td style="background:#0c0c0e;padding:28px 28px 24px;text-align:center">
-          ${logoBlock}
-          <div style="margin-top:10px;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:10px;letter-spacing:0.18em;color:#c9a227;font-weight:600">
-            ${escapeHtml(tpl.tagline)}
-          </div>
-        </td></tr>
-        <tr><td style="padding:36px 28px 8px;background:#f7f2e3">
-          <h1 style="margin:0 0 22px;font-size:28px;line-height:1.25;color:#0c0c0e;font-weight:700;font-family:Georgia,'Times New Roman',serif">
-            Welcome to OnFly Air
-          </h1>
-          <p style="margin:0 0 16px;font-size:16px;line-height:1.55;color:#0c0c0e;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">${greet}</p>
-          <p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#2a2a2e;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-            ${escapeHtml(tpl.intro)}
-          </p>
-          <p style="margin:0 0 8px;font-size:15px;line-height:1.65;color:#2a2a2e;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-            This setup is for <strong style="color:#0c0c0e">${companyEsc}</strong>. It takes a few minutes and puts your contacts, billing, and routing preferences on file — so when you need us, we quote first and ask questions never.
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 28px 8px;text-align:center;background:#f7f2e3">
-          <a href="${escapeAttr(tpl.onboardUrl)}"
-             style="display:inline-block;background:#c9a227;color:#0c0c0e;text-decoration:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-weight:700;font-size:15px;padding:14px 28px;border-radius:6px">
-            ${escapeHtml(tpl.buttonText)}
-          </a>
-          <p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:#6b6560;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;word-break:break-all">
-            Button not working? Copy this link:<br/>
-            <a href="${escapeAttr(tpl.onboardUrl)}" style="color:#a8882a;text-decoration:underline">${escapeHtml(tpl.onboardUrl)}</a>
-          </p>
-        </td></tr>
-        <tr><td style="padding:20px 28px 32px;background:#f7f2e3">
-          <p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#2a2a2e;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-            ${escapeHtml(tpl.closingMessage)}
-          </p>
-          <p style="margin:0;font-size:15px;line-height:1.65;color:#2a2a2e;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-            Questions? Reply to this email or call
-            <a href="tel:+18585297860" style="color:#c9a227;text-decoration:none;font-weight:700">${escapeHtml(tpl.phone)}</a>
-            — you&apos;ll get a dispatcher, not a phone tree.
-          </p>
-        </td></tr>
-        <tr><td style="background:#0c0c0e;padding:22px 28px;text-align:center">
-          <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;color:#c9a227">
-            ${escapeHtml(tpl.phone)} · ${escapeHtml(tpl.supportEmail)}
-          </div>
-        </td></tr>
-        <tr><td style="background:#e5dfd0;padding:14px 28px;text-align:center">
-          <p style="margin:0;font-size:11px;line-height:1.5;color:#6b6560;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-            You received this because ${companyEsc} is being set up as an OnFly Air client.
-          </p>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`
-}
+  // Centred brand block — this is a first-contact email, so the logo leads.
+  const brandRow = `          <tr>
+            <td class="of-pad" style="padding:22px 20px 8px">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.card}" style="${emailGlassStyle()}">
+                <tr>
+                  <td align="center" style="padding:24px 18px 20px;text-align:center">
+                    ${logoBlock}
+                    <div style="margin-top:12px;font-size:10px;letter-spacing:0.18em;color:${T.gold};font-weight:600">
+                      ${escapeHtml(tpl.tagline)}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>`
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
+  const welcome = `<h1 class="of-po" style="margin:0 0 16px;font-size:28px;line-height:1.2;color:${T.text};font-weight:600;letter-spacing:-0.03em">
+                      Welcome to OnFly Air
+                    </h1>
+                    <p style="margin:0 0 14px;font-size:16px;line-height:1.55;color:${T.text}">${greet}</p>
+                    <p style="${para}">
+                      ${escapeHtml(tpl.intro)}
+                    </p>
+                    <p style="margin:0;font-size:15px;line-height:1.65;color:${T.soft}">
+                      This setup is for <strong style="color:${T.text}">${companyEsc}</strong>. It takes a few minutes and puts your contacts, billing, and routing preferences on file — so when you need us, we quote first and ask questions never.
+                    </p>`
 
-function escapeAttr(s: string): string {
-  return escapeHtml(s).replace(/'/g, '&#39;')
+  const cta = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      <tr><td align="center">${emailButton(tpl.onboardUrl, tpl.buttonText)}</td></tr>
+                    </table>
+                    <p style="margin:14px 0 0;font-size:12px;line-height:1.5;color:${T.muted};word-break:break-all;text-align:center">
+                      Button not working? Copy this link:<br/>
+                      <a href="${escapeAttr(tpl.onboardUrl)}" style="color:${T.goldLt};text-decoration:underline">${escapeHtml(tpl.onboardUrl)}</a>
+                    </p>`
+
+  const closing = `<p style="${para}">
+                      ${escapeHtml(tpl.closingMessage)}
+                    </p>
+                    <p style="margin:0;font-size:15px;line-height:1.65;color:${T.soft}">
+                      Questions? Reply to this email or call
+                      <a href="tel:${escapeAttr(telHref)}" style="color:${T.goldLt};text-decoration:none;font-weight:700">${escapeHtml(tpl.phone)}</a>
+                      — you&apos;ll get a dispatcher, not a phone tree.
+                    </p>`
+
+  const rows = [
+    brandRow,
+    emailRow(emailCard(welcome, { padding: '22px 20px' }), '8px 20px 12px'),
+    emailRow(emailCard(cta, { accent: true, padding: '20px 18px' }), '0 20px 12px'),
+    emailRow(emailCard(closing, { padding: '20px' }), '0 20px 22px'),
+    emailFooterRow({
+      phone: tpl.phone,
+      supportEmail: tpl.supportEmail,
+      disclosure: `You received this because ${company} is being set up as an OnFly Air client.`,
+    }),
+  ].join('\n')
+
+  return emailDocument({ title: 'Welcome to OnFly Air', rows })
 }

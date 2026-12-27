@@ -2,27 +2,29 @@
  * Branded client ETA sheet — same dark glass language as the client portal.
  * Pure TS. UTF-8 + HTML entities so preview/email never mojibake · / →.
  * Email is static: no progress dots (portal only). Stages show ETAs + disclosure.
- * Email clients cannot blur a live map, so panels are solid near-black cards.
+ * Layout and glass styling come from the shared shell (`emailShell.ts`).
  */
 
 import { BRAND_EMAIL, BRAND_PHONE } from '@/domain/brand'
 import {
+  EMAIL_TOKENS as T,
+  type EmailStop,
+  emailButton,
+  emailCard,
+  emailDisplayUrl,
+  emailDividerStyle,
   emailDocument,
+  emailEyebrow,
   emailFooterRow,
   emailHeaderRow,
-  escapeAttr,
+  emailLineItem,
+  emailRow,
+  emailStopCard,
   escapeHtml,
 } from '@/domain/emailShell'
 
-export type EtaSheetEmailStop = {
-  /** PICKUP / DROP-OFF */
-  kind: 'pickup' | 'dropoff'
-  /** DOCK ADDRESS / FBO / etc. */
-  placeBadge?: string | null
-  title: string
-  addressLines: string[]
-  footer?: string | null
-}
+/** PICKUP / DROP-OFF block — shared with the invoice email. */
+export type EtaSheetEmailStop = EmailStop
 
 export type EtaSheetEmailMilestone = {
   label: string
@@ -139,15 +141,13 @@ export function renderEtaSheetEmailHtml(tpl: EtaSheetEmailTemplate): string {
   const po = escapeHtml(poRaw)
   const lane = escapeHtml(tpl.laneShort.trim() || '—')
   const portal = tpl.portalUrl.trim()
-  const portalAttr = escapeAttr(portal)
-  const portalDisplay = escapeHtml(displayPortalHost(portal))
+  const portalDisplay = escapeHtml(emailDisplayUrl(portal))
 
   const aircraft = escapeHtml(tpl.aircraftType.trim() || 'TBD')
   const aircraftBlurb = escapeHtml(
     tpl.aircraftBlurb?.trim() || 'Cargo configuration',
   )
   const tail = escapeHtml(tpl.tail.trim().toUpperCase() || 'TBD')
-  const pattern = escapeHtml(tpl.patternLabel.trim() || 'Airport to airport')
   const prepared = escapeHtml(tpl.preparedLabel.trim())
   const tzNote = escapeHtml(
     tpl.timezoneNote?.trim() || 'Stop-local times · Zulu in parentheses',
@@ -156,177 +156,70 @@ export function renderEtaSheetEmailHtml(tpl: EtaSheetEmailTemplate): string {
     tpl.etaDisclosure?.trim() || DEFAULT_ETA_DISCLOSURE,
   )
 
-  /** Full-width stacked stop — side-by-side 50% columns crush on mobile email. */
-  const stopCard = (stop: EtaSheetEmailStop) => {
-    const kind = stop.kind === 'pickup' ? 'PICKUP' : 'DROP-OFF'
-    const badge = stop.placeBadge?.trim()
-    const lines = stop.addressLines.map((l) => l.trim()).filter(Boolean)
-    return `<tr>
-      <td style="padding:0 0 10px;vertical-align:top">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#141416;border:1px solid #2c2c32;border-radius:16px">
-          <tr><td style="padding:16px 18px">
-            <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-              <tr>
-                <td style="padding:0;vertical-align:middle">
-                  <span style="display:inline-block;background:#c9a227;color:#0c0c0e;font-size:10px;font-weight:700;letter-spacing:0.12em;padding:5px 8px;border-radius:8px">${kind}</span>
-                </td>
-                ${
-                  badge
-                    ? `<td style="padding:0 0 0 6px;vertical-align:middle">
-                  <span style="display:inline-block;border:1px solid #3a3a40;color:#c8c4ba;font-size:10px;font-weight:700;letter-spacing:0.12em;padding:4px 8px;border-radius:8px">${escapeHtml(badge)}</span>
-                </td>`
-                    : ''
-                }
-              </tr>
-            </table>
-            <div style="margin-top:12px;font-size:16px;font-weight:600;color:#f4f2ec;line-height:1.35">${escapeHtml(stop.title)}</div>
-            ${lines
-              .map(
-                (l) =>
-                  `<div style="margin-top:4px;font-size:13px;color:#9a9a9f;line-height:1.45">${escapeHtml(l)}</div>`,
-              )
-              .join('')}
-            ${
-              stop.footer?.trim()
-                ? `<div style="margin-top:10px;font-size:12px;color:#c8c4ba;line-height:1.45">${escapeHtml(stop.footer.trim())}</div>`
-                : ''
-            }
-          </td></tr>
-        </table>
-      </td>
-    </tr>`
-  }
+  const hero = `${emailEyebrow(tpl.patternLabel.trim() || 'Airport to airport')}
+              <div class="of-po" style="margin-top:8px;font-size:28px;font-weight:600;color:${T.text};line-height:1.15;letter-spacing:-0.03em">PO #${po}</div>
+              <div class="of-lane" style="margin-top:8px;font-family:${T.mono};font-size:16px;font-weight:600;color:${T.text};line-height:1.4;word-break:break-word">${lane}</div>
+              <div style="margin-top:8px;font-family:${T.mono};font-size:12px;color:${T.muted};line-height:1.4">${prepared}</div>
+              <div style="margin-top:8px;font-size:13px;color:${T.sub};line-height:1.45">
+                Track aircraft position and live stage progress in your portal.
+              </div>`
+
+  const aircraftCard = `${emailEyebrow('Aircraft')}
+                    <div class="of-tail" style="margin-top:10px;font-family:${T.mono};font-size:32px;font-weight:600;letter-spacing:0.04em;line-height:1.1;color:${T.goldLt};word-break:break-word">${tail}</div>
+                    <div style="margin-top:8px;font-size:14px;font-weight:500;color:${T.text};line-height:1.35">${aircraft}</div>
+                    <div style="margin-top:4px;font-size:12px;color:${T.muted};line-height:1.4">${aircraftBlurb} &middot; ${lane}</div>`
 
   // Stages as a list with ETAs — no progress dots (email is static; portal fills stages).
-  const stageList =
-    tpl.milestones.length > 0
-      ? tpl.milestones
-          .map((m) => {
-            const eta = (m.actual?.trim() || m.projected?.trim() || '').trim()
-            const etaLabel = m.actual?.trim()
-              ? 'Actual'
-              : eta
-                ? 'ETA'
-                : 'Portal'
-            const etaColor = m.actual?.trim()
-              ? '#5fa36f'
-              : eta
-                ? '#f4f2ec'
-                : '#8e8e93'
-            return `<tr>
-        <td style="padding:13px 16px;border-top:1px solid #2c2c32;vertical-align:top;width:58%">
-          <div style="font-size:14px;font-weight:600;color:#f4f2ec;line-height:1.35;word-break:break-word">${escapeHtml(m.label)}</div>
-          ${
-            m.detail?.trim()
-              ? `<div style="margin-top:3px;font-size:12px;color:#8e8e93;line-height:1.4">${escapeHtml(m.detail.trim())}</div>`
-              : ''
-          }
-        </td>
-        <td style="padding:13px 16px;border-top:1px solid #2c2c32;vertical-align:top;text-align:right;width:42%">
-          <div style="font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#8e8e93">${etaLabel}</div>
-          <div style="margin-top:4px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;font-weight:600;color:${etaColor};line-height:1.35;word-break:break-word">${escapeHtml(eta || 'Live on portal')}</div>
-        </td>
-      </tr>`
+  const stageRows = tpl.milestones.length
+    ? tpl.milestones
+        .map((m, i) => {
+          const actual = m.actual?.trim()
+          const eta = actual || m.projected?.trim() || ''
+          return emailLineItem({
+            label: m.label,
+            detail: m.detail,
+            value: eta || 'Live on portal',
+            valueNote: actual ? 'Actual' : eta ? 'ETA' : null,
+            valueNoteColor: actual ? T.green : undefined,
+            first: i === 0,
           })
-          .join('')
-      : `<tr><td colspan="2" style="padding:18px 16px;border-top:1px solid #2c2c32;font-size:13px;color:#8e8e93">
+        })
+        .join('')
+    : `<tr><td colspan="2" style="padding:14px 0 4px;font-size:13px;color:${T.muted};line-height:1.45">
         Open the portal for live stage progress, aircraft position, and tail.
       </td></tr>`
 
-  // Header, footer and the document wrapper come from the shared email shell
-  // so every client email carries the same frame.
-  const rows = `${emailHeaderRow({ logoUrl: tpl.logoUrl, phone: tpl.phone })}
+  const stagesCard = `${emailEyebrow('Trip stages & ETAs')}
+                    <div style="margin-top:6px;font-size:12px;color:${T.muted};line-height:1.4">${tzNote}</div>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:12px;${emailDividerStyle('top')}">
+                      ${stageRows}
+                    </table>`
 
-          <tr>
-            <td class="of-pad" style="padding:18px 20px 6px">
-              <div style="font-size:11px;font-weight:600;letter-spacing:0.16em;text-transform:uppercase;color:#c9a227">${pattern}</div>
-              <div class="of-po" style="margin-top:8px;font-size:28px;font-weight:600;color:#f4f2ec;line-height:1.15;letter-spacing:-0.03em">PO #${po}</div>
-              <div class="of-lane" style="margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;font-weight:600;color:#f4f2ec;line-height:1.4;word-break:break-word">${lane}</div>
-              <div style="margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#8e8e93;line-height:1.4">${prepared}</div>
-              <div style="margin-top:8px;font-size:13px;color:#9a9a9f;line-height:1.45">
-                Track aircraft position and live stage progress in your portal.
-              </div>
-            </td>
-          </tr>
-
-          <tr>
-            <td class="of-pad" style="padding:12px 20px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#141416;border:1px solid #2c2c32;border-radius:16px">
-                <tr>
-                  <td style="height:2px;background:#c9a227;border-radius:16px 16px 0 0;font-size:0;line-height:0">&nbsp;</td>
-                </tr>
-                <tr>
-                  <td style="padding:14px 18px 2px;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#c9a227">Aircraft</td>
-                </tr>
-                <tr>
-                  <td style="padding:8px 18px 18px">
-                    <div class="of-tail" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:32px;font-weight:600;letter-spacing:0.04em;line-height:1.1;color:#e3b341;word-break:break-word">${tail}</div>
-                    <div style="margin-top:8px;font-size:14px;font-weight:500;color:#f4f2ec;line-height:1.35">${aircraft}</div>
-                    <div style="margin-top:4px;font-size:12px;color:#8e8e93;line-height:1.4">${escapeHtml(aircraftBlurb)} &middot; ${lane}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <tr>
-            <td class="of-pad" style="padding:4px 20px 8px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                ${stopCard(tpl.pickup)}
-                ${stopCard(tpl.dropoff)}
-              </table>
-            </td>
-          </tr>
-
-          <tr>
-            <td class="of-pad" style="padding:0 20px 16px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#141416;border:1px solid #2c2c32;border-radius:16px;overflow:hidden">
-                <tr>
-                  <td style="padding:14px 16px 4px;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#c9a227">
-                    Trip stages &amp; ETAs
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding:0 16px 10px;font-size:12px;color:#8e8e93;line-height:1.4">
-                    ${tzNote}
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding:0">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-                      ${stageList}
-                    </table>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:12px 2px 0;font-size:12px;color:#8e8e93;line-height:1.5">
-                ${disclosure}
-              </p>
-            </td>
-          </tr>
-
-          <tr>
-            <td class="of-pad" style="padding:0 20px 22px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#141416;border:1px solid #2c2c32;border-radius:16px">
-                <tr>
-                  <td style="padding:18px 18px 8px">
-                    <div style="font-size:16px;font-weight:600;color:#f4f2ec;line-height:1.3">Open your tracking portal</div>
-                    <div style="margin-top:6px;font-size:13px;color:#9a9a9f;line-height:1.45">
+  const portalCard = `<div style="font-size:16px;font-weight:600;color:${T.text};line-height:1.3">Open your tracking portal</div>
+                    <div style="margin-top:6px;font-size:13px;color:${T.sub};line-height:1.45">
                       Same live portal as your OnFly account. Aircraft position and stages update as the trip moves.
                     </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="padding:6px 18px 18px">
-                    <a href="${portalAttr}" style="display:inline-block;background:#c9a227;color:#0c0c0e;text-decoration:none;font-size:13px;font-weight:700;padding:12px 16px;border-radius:10px">Open tracking portal &rarr;</a>
-                    <div style="margin-top:10px;font-size:11px;color:#6f6f74;font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;line-height:1.4">${portalDisplay}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
+                    <div style="margin-top:14px">${emailButton(portal, 'Open tracking portal →')}</div>
+                    <div style="margin-top:10px;font-size:11px;color:${T.faint};font-family:${T.mono};word-break:break-all;line-height:1.4">${portalDisplay}</div>`
 
-${emailFooterRow({ phone: tpl.phone, supportEmail: tpl.supportEmail })}`
+  // Header, footer and the document wrapper come from the shared email shell
+  // so every client email carries the same frame.
+  const rows = [
+    emailHeaderRow({ logoUrl: tpl.logoUrl, phone: tpl.phone }),
+    emailRow(hero, '18px 20px 6px'),
+    emailRow(emailCard(aircraftCard, { accent: true, padding: '14px 18px 18px' }), '12px 20px'),
+    emailRow(emailStopCard(tpl.pickup), '0 20px 10px'),
+    emailRow(emailStopCard(tpl.dropoff), '0 20px 12px'),
+    emailRow(
+      `${emailCard(stagesCard)}
+              <p style="margin:12px 2px 0;font-size:12px;color:${T.muted};line-height:1.5">
+                ${disclosure}
+              </p>`,
+      '0 20px 16px',
+    ),
+    emailRow(emailCard(portalCard, { padding: '18px' }), '0 20px 22px'),
+    emailFooterRow({ phone: tpl.phone, supportEmail: tpl.supportEmail }),
+  ].join('\n')
 
   return emailDocument({ title: `OnFly ETA sheet · PO #${poRaw}`, rows })
 }
@@ -366,13 +259,4 @@ export function renderEtaSheetEmailText(tpl: EtaSheetEmailTemplate): string {
     `OnFly Air · 24-hr ops ${tpl.phone || BRAND_PHONE} · ${tpl.supportEmail || BRAND_EMAIL}`,
   ]
   return lines.filter((l) => l != null).join('\n')
-}
-
-function displayPortalHost(url: string): string {
-  try {
-    const u = new URL(url)
-    return `${u.host}${u.pathname}`.replace(/\/$/, '')
-  } catch {
-    return url.replace(/^https?:\/\//i, '')
-  }
 }

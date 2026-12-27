@@ -38,6 +38,13 @@ describe('client invite email', () => {
     expect(html.toLowerCase()).not.toContain('vendor cost')
     expect(html.toLowerCase()).not.toContain('operator name')
     expect(html.toLowerCase()).not.toMatch(/\bbid\b/)
+    // Dark glass shell — no cream left.
+    expect(html).toContain('background:#08080a')
+    expect(html).toContain('background:#141416')
+    expect(html).toContain('href="tel:+18585297860"')
+    expect(html).not.toContain('background:#ebe6d8')
+    expect(html).not.toContain('background:#f7f2e3')
+    expect(html.split('bgcolor="#c9a227"').length - 1).toBe(1)
     expect(text).toContain('Welcome to OnFly Air')
     expect(text).toContain('https://app.onflyair.com/client')
     expect(text).toContain(BRAND_TAGLINE)

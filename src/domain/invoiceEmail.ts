@@ -1,6 +1,6 @@
 /**
- * Branded invoice payment-request email — matches ETA sheet chrome:
- * ink header, cream body, stop cards, projected timeline, portal CTA.
+ * Branded invoice payment-request email — same dark glass shell as the ETA
+ * sheet (`emailShell.ts`): stop cards, projected timeline, portal link.
  * Balance due + ACH / PDF pay sit above the trip block. Pure TS.
  */
 
@@ -9,6 +9,24 @@ import type {
   EtaSheetEmailMilestone,
   EtaSheetEmailStop,
 } from '@/domain/etaSheetEmail'
+import {
+  EMAIL_TOKENS as T,
+  emailButton,
+  emailCard,
+  emailChip,
+  emailDisplayUrl,
+  emailDividerStyle,
+  emailDocument,
+  emailEyebrow,
+  emailFooterRow,
+  emailGhostButton,
+  emailHeaderRow,
+  emailLineItem,
+  emailRow,
+  emailStopCard,
+  escapeAttr,
+  escapeHtml,
+} from '@/domain/emailShell'
 
 /** Strip PO# / PO prefix for display + subject. */
 export function invoicePoDisplay(po?: string | null): string {
@@ -111,24 +129,18 @@ export function formatInvoiceUsd(amount: number): string {
 }
 
 export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
-  const po = escapeHtml(invoicePoDisplay(tpl.poNumber) || '—')
+  const poShown = invoicePoDisplay(tpl.poNumber) || '—'
+  const po = escapeHtml(poShown)
   const lane = escapeHtml(tpl.laneShort.trim() || '—')
-  const phone = escapeHtml(tpl.phone?.trim() || BRAND_PHONE)
-  const support = escapeHtml(tpl.supportEmail?.trim() || BRAND_EMAIL)
   const portal = tpl.portalUrl.trim()
   const portalAttr = escapeAttr(portal)
-  const portalDisplay = escapeHtml(displayPortalHost(portal))
-  const logo = tpl.logoUrl?.trim()
-  const logoBlock = logo
-    ? `<img src="${escapeAttr(logo)}" alt="OnFly Air" width="160" style="display:block;max-width:160px;height:auto;border:0" />`
-    : `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:18px;font-weight:700;letter-spacing:0.14em;color:#c9a227">ONFLYAIR</div>`
+  const portalDisplay = escapeHtml(emailDisplayUrl(portal))
 
   const aircraft = escapeHtml(tpl.aircraftType.trim() || 'TBD')
   const aircraftBlurb = escapeHtml(
     tpl.aircraftBlurb?.trim() || 'Cargo configuration',
   )
   const tail = escapeHtml(tpl.tail.trim().toUpperCase() || 'TBD')
-  const pattern = escapeHtml(tpl.patternLabel.trim() || 'AIRPORT → AIRPORT')
   const prepared = escapeHtml(tpl.preparedLabel.trim())
   const tzNote = escapeHtml(
     tpl.timezoneNote?.trim() ||
@@ -166,228 +178,126 @@ export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
     ...detailLines,
   ].filter((l): l is string => Boolean(l))
 
-  const tripDetailsBlock =
+  const hero = `${emailEyebrow('INVOICE')}
+              <div class="of-po" style="margin-top:8px;font-size:26px;font-weight:600;color:${T.text};line-height:1.2;letter-spacing:-0.02em;word-break:break-word">PO #${po} · ${lane}</div>
+              <div style="margin-top:10px;line-height:1">${emailChip(tpl.patternLabel.trim() || 'AIRPORT → AIRPORT')}</div>
+              <div style="margin-top:4px;font-size:13px;color:${T.sub};line-height:1.45">${prepared}${
+                client ? ` · ${escapeHtml(client)}` : ''
+              } — trip details below; track live on your portal.</div>`
+
+  // The gold button is the payment. With no pay link the PDF is the way to pay,
+  // so that line is a plain gold-edged note, not something that looks clickable.
+  const payAction = payUrl
+    ? emailButton(payUrl, 'View and pay →')
+    : `<span style="display:inline-block;border:1px solid ${T.gold};border-radius:12px;padding:11px 16px;font-size:13px;font-weight:700;color:${T.goldLt};line-height:1.25">Open attached PDF to pay</span>`
+
+  const balanceCard = `${emailEyebrow('BALANCE DUE')}
+                    ${
+                      amount
+                        ? `<div class="of-price" style="margin-top:8px;font-family:${T.mono};font-size:34px;font-weight:600;color:${T.text};line-height:1.1;letter-spacing:-0.01em">${escapeHtml(amount)}</div>`
+                        : `<div style="margin-top:8px;font-size:18px;font-weight:600;color:${T.text}">See attached PDF</div>`
+                    }
+                    <div style="margin-top:8px;font-size:13px;color:${T.sub};line-height:1.45">
+                      Open the attached PDF invoice for full line items. ACH available online.
+                    </div>
+                    <div style="margin-top:16px">${payAction}</div>
+                    ${
+                      contractUrl
+                        ? `<div style="margin-top:16px;padding-top:14px;${emailDividerStyle('top')};font-size:13px;line-height:1.45">
+                      <div style="font-weight:600;color:${T.text};margin-bottom:4px">Please sign the charter contract</div>
+                      <a href="${escapeAttr(contractUrl)}" style="color:${T.goldLt};text-decoration:underline;word-break:break-all">${escapeHtml(contractUrl)}</a>
+                    </div>`
+                        : ''
+                    }`
+
+  const tripDetailsRow =
     tripDetailRows.length > 0
-      ? `<tr>
-          <td style="padding:22px;border-bottom:1px solid #e8e4dc;background:#ffffff">
-            <div style="font-size:10px;font-weight:700;letter-spacing:0.16em;color:#c9a227">TRIP DETAILS</div>
-            ${tripDetailRows
-              .map(
-                (l) =>
-                  `<div style="margin-top:6px;font-size:14px;color:#0c0c0e;line-height:1.45;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">${escapeHtml(l)}</div>`,
-              )
-              .join('')}
-          </td>
-        </tr>`
+      ? emailRow(
+          emailCard(
+            `${emailEyebrow('TRIP DETAILS')}
+                    ${tripDetailRows
+                      .map(
+                        (l) =>
+                          `<div style="margin-top:7px;font-size:13px;color:${T.text};line-height:1.45;font-family:${T.mono};word-break:break-word">${escapeHtml(l)}</div>`,
+                      )
+                      .join('')}`,
+          ),
+          '0 20px 12px',
+        )
       : ''
 
-  /** Full-width stacked stop — side-by-side columns crush on mobile email. */
-  const stopCard = (stop: EtaSheetEmailStop) => {
-    const kind = stop.kind === 'pickup' ? 'PICKUP' : 'DROP-OFF'
-    const badge = stop.placeBadge?.trim()
-    const lines = stop.addressLines.map((l) => l.trim()).filter(Boolean)
-    return `<tr>
-      <td style="padding:0 0 10px;vertical-align:top">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5e5e5;border-radius:10px">
-          <tr><td style="padding:14px 16px">
-            <table role="presentation" cellpadding="0" cellspacing="0">
-              <tr>
-                <td style="padding:0;vertical-align:middle">
-                  <span style="display:inline-block;background:#0c0c0e;color:#f7f2e3;font-size:10px;font-weight:700;letter-spacing:0.12em;padding:4px 8px;border-radius:999px">${kind}</span>
-                </td>
-                ${
-                  badge
-                    ? `<td style="padding:0 0 0 6px;vertical-align:middle">
-                  <span style="display:inline-block;background:#c9a227;color:#0c0c0e;font-size:10px;font-weight:700;letter-spacing:0.12em;padding:4px 8px;border-radius:999px">${escapeHtml(badge)}</span>
-                </td>`
-                    : ''
-                }
-              </tr>
-            </table>
-            <div style="margin-top:10px;font-size:15px;font-weight:700;color:#0c0c0e;line-height:1.35">${escapeHtml(stop.title)}</div>
-            ${lines
-              .map(
-                (l) =>
-                  `<div style="margin-top:4px;font-size:13px;color:#5c5852;line-height:1.45">${escapeHtml(l)}</div>`,
-              )
-              .join('')}
-            ${
-              stop.footer?.trim()
-                ? `<div style="margin-top:10px;font-size:12px;color:#0c0c0e;line-height:1.45">${escapeHtml(stop.footer.trim())}</div>`
-                : ''
-            }
-          </td></tr>
-        </table>
-      </td>
-    </tr>`
-  }
+  const aircraftCard = `${emailEyebrow('AIRCRAFT')}
+                    <div style="margin-top:8px;font-size:20px;font-weight:600;color:${T.text};line-height:1.25">${aircraft}</div>
+                    <div style="margin-top:4px;font-size:12px;color:${T.muted};line-height:1.4">${aircraftBlurb}</div>
+                    <div style="margin-top:14px;padding-top:14px;${emailDividerStyle('top')}">
+                      ${emailEyebrow('TAIL NUMBER')}
+                      <div class="of-tail" style="margin-top:8px;font-family:${T.mono};font-size:26px;font-weight:600;letter-spacing:0.04em;line-height:1.1;color:${T.goldLt};word-break:break-word">${tail}</div>
+                      <div style="margin-top:8px;font-size:12px;line-height:1.4">
+                        <a href="${portalAttr}" style="color:${T.soft};text-decoration:underline">Track this tail live on your portal</a>
+                      </div>
+                    </div>`
 
-  const milestoneRows = tpl.milestones
-    .map((m, i) => {
-      const actual = m.actual?.trim()
-      const actualHtml = actual
-        ? `<span style="color:#0c0c0e;font-weight:600">${escapeHtml(actual)}</span>`
-        : `<span style="color:#9a948a;font-style:italic">— live on portal</span>`
-      return `<tr>
-        <td style="padding:14px 12px;border-top:1px solid ${i === 0 ? '#e5e5e5' : '#ececec'};vertical-align:top">
-          <div style="font-size:14px;font-weight:700;color:#0c0c0e">${escapeHtml(m.label)}</div>
-          ${
-            m.detail?.trim()
-              ? `<div style="margin-top:3px;font-size:12px;color:#6b6560;line-height:1.4">${escapeHtml(m.detail.trim())}</div>`
-              : ''
-          }
-        </td>
-        <td style="padding:14px 12px;border-top:1px solid ${i === 0 ? '#e5e5e5' : '#ececec'};vertical-align:top;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:#0c0c0e;white-space:nowrap">${escapeHtml(m.projected || '—')}</td>
-        <td style="padding:14px 12px;border-top:1px solid ${i === 0 ? '#e5e5e5' : '#ececec'};vertical-align:top;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px">${actualHtml}</td>
-      </tr>`
-    })
-    .join('')
+  const milestoneRows = tpl.milestones.length
+    ? tpl.milestones
+        .map((m, i) => {
+          const actual = m.actual?.trim()
+          return emailLineItem({
+            label: m.label,
+            detail: m.detail,
+            value: m.projected || '—',
+            valueNote: actual ? `Actual ${actual}` : '— live on portal',
+            valueNoteColor: actual ? T.green : undefined,
+            first: i === 0,
+          })
+        })
+        .join('')
+    : `<tr><td colspan="2" style="padding:14px 0 4px;font-size:13px;color:${T.muted};line-height:1.45">Timeline fills in on your portal as the trip progresses.</td></tr>`
 
-  const payButton = payUrl
-    ? `<a href="${escapeAttr(payUrl)}" style="display:inline-block;background:#c9a227;color:#0c0c0e;text-decoration:none;font-size:14px;font-weight:700;padding:12px 18px;border-radius:8px">View and pay →</a>`
-    : `<span style="display:inline-block;background:#c9a227;color:#0c0c0e;font-size:14px;font-weight:700;padding:12px 18px;border-radius:8px">Open attached PDF to pay</span>`
+  const timelineCard = `${emailEyebrow('PROJECTED TIMELINE')}
+                    <div style="margin-top:6px;font-size:12px;color:${T.muted};line-height:1.4">${tzNote}</div>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:12px;${emailDividerStyle('top')}">
+                      ${milestoneRows}
+                    </table>`
 
-  return `<!DOCTYPE html>
-<html>
-<body style="margin:0;padding:0;background:#f4f1ea;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0c0c0e">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;padding:0">
-    <tr>
-      <td style="background:#0c0c0e;padding:22px 24px">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="vertical-align:middle">${logoBlock}</td>
-            <td align="right" style="vertical-align:middle">
-              <span style="display:inline-block;border:1px solid rgba(201,162,39,0.45);border-radius:999px;padding:6px 12px;font-size:11px;color:#f7f2e3;letter-spacing:0.02em">
-                <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#2E7D32;margin-right:6px;vertical-align:middle"></span>
-                24-hr ops · ${phone}
-              </span>
-            </td>
-          </tr>
-        </table>
-        <div style="margin-top:22px;font-size:11px;font-weight:700;letter-spacing:0.18em;color:#c9a227">INVOICE</div>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px">
-          <tr>
-            <td style="vertical-align:top">
-              <div style="font-size:26px;font-weight:700;color:#ffffff;line-height:1.2">PO #${po} · ${lane}</div>
-              <div style="margin-top:8px;font-size:13px;color:#b8b2a6;line-height:1.45">${prepared}${
-                client ? ` · ${escapeHtml(client)}` : ''
-              } — trip details below; track live on your portal.</div>
-            </td>
-            <td align="right" style="vertical-align:top;padding-left:12px">
-              <span style="display:inline-block;background:#c9a227;color:#0c0c0e;font-size:10px;font-weight:700;letter-spacing:0.1em;padding:6px 10px;border-radius:6px">${pattern}</span>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
+  const portalCard = `<div style="font-size:16px;font-weight:600;color:${T.text};line-height:1.3">Watch it move, live</div>
+                    <div style="margin-top:6px;font-size:13px;color:${T.sub};line-height:1.45">
+                      Your portal shows live ADS-B position and milestone actuals as they fill in.
+                    </div>
+                    <div style="margin-top:14px">${emailGhostButton(portal, 'Open live tracking portal →')}</div>
+                    <div style="margin-top:10px;font-size:11px;color:${T.faint};font-family:${T.mono};word-break:break-all;line-height:1.4">${portalDisplay}</div>`
 
-    <tr><td align="center" style="padding:0 12px">
-      <table role="presentation" width="100%" style="max-width:640px;background:#ffffff">
-        <tr>
-          <td style="padding:22px 22px 18px;background:#ffffff;border-bottom:1px solid #e8e4dc">
-            <div style="font-size:10px;font-weight:700;letter-spacing:0.16em;color:#c9a227">BALANCE DUE</div>
-            ${
-              amount
-                ? `<div style="margin-top:8px;font-size:34px;font-weight:700;color:#0c0c0e;line-height:1.1">${escapeHtml(amount)}</div>`
-                : `<div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c0c0e">See attached PDF</div>`
-            }
-            <div style="margin-top:8px;font-size:13px;color:#6b6560;line-height:1.45">
-              Open the attached PDF invoice for full line items. ACH available online.
-            </div>
-            <div style="margin-top:16px">${payButton}</div>
-            ${
-              contractUrl
-                ? `<div style="margin-top:16px;font-size:13px;line-height:1.45">
-              <div style="font-weight:700;color:#0c0c0e;margin-bottom:4px">Please sign the charter contract</div>
-              <a href="${escapeAttr(contractUrl)}" style="color:#1a56db;text-decoration:underline;word-break:break-all">${escapeHtml(contractUrl)}</a>
-            </div>`
-                : ''
-            }
-          </td>
-        </tr>
+  const rows = [
+    emailHeaderRow({ logoUrl: tpl.logoUrl, phone: tpl.phone }),
+    emailRow(hero, '18px 20px 8px'),
+    emailRow(
+      emailCard(balanceCard, { accent: true, padding: '16px 18px 18px' }),
+      '8px 20px 12px',
+    ),
+    tripDetailsRow,
+    emailRow(emailCard(aircraftCard), '0 20px 12px'),
+    emailRow(emailStopCard(tpl.pickup), '0 20px 10px'),
+    emailRow(emailStopCard(tpl.dropoff), '0 20px 12px'),
+    emailRow(
+      `${emailCard(timelineCard)}
+              <p style="margin:12px 2px 0;font-size:12px;color:${T.muted};line-height:1.5">
+                Projections assume current winds and slot times. If any milestone slips more than 15 minutes, dispatch calls your urgent number.
+              </p>`,
+      '0 20px 16px',
+    ),
+    emailRow(emailCard(portalCard, { padding: '18px' }), '0 20px 22px'),
+    emailFooterRow({ phone: tpl.phone, supportEmail: tpl.supportEmail }),
+  ]
+    .filter(Boolean)
+    .join('\n')
 
-        ${tripDetailsBlock}
-
-        <tr>
-          <td style="padding:0;border-bottom:1px solid #e8e4dc">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-              <tr>
-                <td style="width:50%;padding:20px 22px;border-right:1px solid #e8e4dc;vertical-align:top">
-                  <div style="font-size:10px;font-weight:700;letter-spacing:0.16em;color:#c9a227">AIRCRAFT</div>
-                  <div style="margin-top:8px;font-size:22px;font-weight:700;color:#0c0c0e">${aircraft}</div>
-                  <div style="margin-top:4px;font-size:12px;color:#6b6560">${aircraftBlurb}</div>
-                </td>
-                <td style="width:50%;padding:20px 22px;vertical-align:top">
-                  <div style="font-size:10px;font-weight:700;letter-spacing:0.16em;color:#c9a227">TAIL NUMBER</div>
-                  <div style="margin-top:8px;font-size:22px;font-weight:700;color:#0c0c0e;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">${tail}</div>
-                  <div style="margin-top:4px;font-size:12px;color:#6b6560">
-                    <a href="${portalAttr}" style="color:#1a56db;text-decoration:underline">Track this tail live on your portal</a>
-                  </div>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-
-        <tr>
-          <td style="padding:16px 14px;background:#f3f1eb">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-              ${stopCard(tpl.pickup)}
-              ${stopCard(tpl.dropoff)}
-            </table>
-          </td>
-        </tr>
-
-        <tr>
-          <td style="padding:22px 22px 8px">
-            <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;color:#0c0c0e">PROJECTED TIMELINE</div>
-            <div style="margin-top:4px;font-size:11px;color:#6b6560;line-height:1.4">${tzNote}</div>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;border-collapse:collapse">
-              <tr>
-                <th align="left" style="padding:8px 12px;font-size:10px;letter-spacing:0.12em;color:#6b6560;font-weight:700">MILESTONE</th>
-                <th align="left" style="padding:8px 12px;font-size:10px;letter-spacing:0.12em;color:#6b6560;font-weight:700">PROJECTED</th>
-                <th align="left" style="padding:8px 12px;font-size:10px;letter-spacing:0.12em;color:#6b6560;font-weight:700">ACTUAL</th>
-              </tr>
-              ${milestoneRows || `<tr><td colspan="3" style="padding:14px 12px;border-top:1px solid #e5e5e5;font-size:13px;color:#6b6560;font-style:italic">Timeline fills in on your portal as the trip progresses.</td></tr>`}
-            </table>
-            <p style="margin:14px 0 0;font-size:12px;color:#6b6560;line-height:1.45">
-              Projections assume current winds and slot times. If any milestone slips more than 15 minutes, dispatch calls your urgent number.
-            </p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-
-    <tr>
-      <td align="center" style="padding:0 12px 0">
-        <table role="presentation" width="100%" style="max-width:640px;background:#0c0c0e">
-          <tr>
-            <td style="padding:22px 22px;vertical-align:middle">
-              <div style="font-size:18px;font-weight:700;color:#ffffff">Watch it move, live</div>
-              <div style="margin-top:6px;font-size:13px;color:#b8b2a6;line-height:1.45;max-width:320px">
-                Your portal shows live ADS-B position and milestone actuals as they fill in.
-              </div>
-            </td>
-            <td align="right" style="padding:22px 22px;vertical-align:middle">
-              <a href="${portalAttr}" style="display:inline-block;background:#c9a227;color:#0c0c0e;text-decoration:none;font-size:14px;font-weight:700;padding:12px 16px;border-radius:8px">Open live tracking portal →</a>
-              <div style="margin-top:10px;font-size:11px;color:#8a847a;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all">${portalDisplay}</div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-
-    <tr>
-      <td align="center" style="padding:18px 16px 28px">
-        <div style="font-size:12px;color:#6b6560">
-          OnFly Air · 24-hr ops ${phone} ·
-          <a href="mailto:${support}" style="color:#1a56db;text-decoration:underline">${support}</a>
-        </div>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`
+  return emailDocument({
+    title: invoiceEmailSubject({
+      poNumber: tpl.poNumber,
+      laneShort: tpl.laneShort,
+      tail: tpl.tail,
+    }),
+    rows,
+  })
 }
 
 export function renderInvoiceEmailText(tpl: InvoiceEmailTemplate): string {
@@ -444,25 +354,4 @@ export function renderInvoiceEmailText(tpl: InvoiceEmailTemplate): string {
     `OnFly Air · 24-hr ops ${tpl.phone || BRAND_PHONE} · ${tpl.supportEmail || BRAND_EMAIL}`,
   ]
   return lines.filter((l) => l != null && l !== '').join('\n')
-}
-
-function displayPortalHost(url: string): string {
-  try {
-    const u = new URL(url)
-    return `${u.host}${u.pathname}`.replace(/\/$/, '')
-  } catch {
-    return url.replace(/^https?:\/\//i, '')
-  }
-}
-
-function escapeHtml(s: string) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function escapeAttr(s: string) {
-  return escapeHtml(s).replace(/'/g, '&#39;')
 }

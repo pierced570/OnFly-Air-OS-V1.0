@@ -1,10 +1,22 @@
 /**
  * Client tracking update email — reply in the ETA sheet thread.
- * Pure TS (cream client look). Dispatch drafts; this only renders.
+ * Pure TS. Dispatch drafts the words; this only renders them, on the same
+ * dark glass shell as the ETA sheet it replies to (`emailShell.ts`).
  */
 
-import { BRAND_EMAIL, BRAND_PHONE } from '@/domain/brand'
 import { etaSheetEmailSubject } from '@/domain/etaSheetEmail'
+import {
+  EMAIL_TOKENS as T,
+  emailButton,
+  emailCard,
+  emailDisplayUrl,
+  emailDocument,
+  emailEyebrow,
+  emailFooterRow,
+  emailHeaderRow,
+  emailRow,
+  escapeHtml,
+} from '@/domain/emailShell'
 
 export type ClientTrackingUpdateTemplate = {
   logoUrl?: string | null
@@ -40,26 +52,6 @@ export function clientTrackingUpdateSubject(opts: {
   })}`
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function escapeAttr(s: string): string {
-  return escapeHtml(s).replace(/'/g, '&#39;')
-}
-
-function displayPortalHost(url: string): string {
-  try {
-    return new URL(url).host
-  } catch {
-    return url
-  }
-}
-
 /** Paragraph-preserving plain text → simple HTML blocks. */
 function bodyHtml(raw: string): string {
   const parts = raw
@@ -68,11 +60,13 @@ function bodyHtml(raw: string): string {
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean)
-  if (!parts.length) return '<p style="margin:0;font-size:15px;line-height:1.55;color:#0c0c0e">—</p>'
+  const style = (last: boolean) =>
+    `margin:0 0 ${last ? 0 : 12}px;font-size:15px;line-height:1.6;color:${T.text}`
+  if (!parts.length) return `<p style="${style(true)}">—</p>`
   return parts
-    .map((p) => {
+    .map((p, i) => {
       const lines = escapeHtml(p).replace(/\n/g, '<br />')
-      return `<p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:#0c0c0e">${lines}</p>`
+      return `<p style="${style(i === parts.length - 1)}">${lines}</p>`
     })
     .join('')
 }
@@ -80,99 +74,51 @@ function bodyHtml(raw: string): string {
 export function renderClientTrackingUpdateHtml(
   tpl: ClientTrackingUpdateTemplate,
 ): string {
-  const po = escapeHtml(
-    tpl.poNumber.replace(/^PO\s*#?\s*/i, '').trim() || '—',
-  )
+  const poRaw = tpl.poNumber.replace(/^PO\s*#?\s*/i, '').trim() || '—'
+  const po = escapeHtml(poRaw)
   const lane = escapeHtml(tpl.laneShort.trim() || '—')
   const tail = escapeHtml(tpl.tail.trim().toUpperCase() || 'TBD')
-  const phone = escapeHtml(tpl.phone?.trim() || BRAND_PHONE)
-  const support = escapeHtml(tpl.supportEmail?.trim() || BRAND_EMAIL)
   const portal = tpl.portalUrl.trim()
-  const portalAttr = escapeAttr(portal)
-  const portalDisplay = escapeHtml(displayPortalHost(portal))
-  const headline = escapeHtml(
-    (tpl.headline ?? 'Trip update').trim() || 'Trip update',
-  )
+  const portalDisplay = escapeHtml(emailDisplayUrl(portal))
+  const headline = (tpl.headline ?? 'Trip update').trim() || 'Trip update'
   const etaLine = tpl.etaLine?.trim()
-  const logo = tpl.logoUrl?.trim()
-  const logoBlock = logo
-    ? `<img src="${escapeAttr(logo)}" alt="OnFly Air" width="168" style="display:block;max-width:168px;height:auto;border:0;background:transparent" />`
-    : `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:800;letter-spacing:0.14em"><span style="color:#c9a227">ONFLY</span> <span style="color:#f7f2e3">AIR</span></div>`
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>OnFly trip update · PO #${po}</title>
-</head>
-<body style="margin:0;padding:0;background:#f7f2e3;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0c0c0e">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f2e3">
-    <tr>
-      <td style="background:#0c0c0e;padding:16px 20px;border-bottom:3px solid #c9a227">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-          <tr>
-            <td style="vertical-align:middle">${logoBlock}</td>
-            <td align="right" style="vertical-align:middle;font-size:11px;color:#f7f2e3;letter-spacing:0.06em;text-transform:uppercase">
-              24-hr ops <span style="color:#c9a227;font-weight:700;text-transform:none;letter-spacing:0">${phone}</span>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-    <tr>
-      <td align="center" style="padding:0 12px">
-        <table role="presentation" width="100%" style="max-width:640px">
-          <tr>
-            <td style="padding:22px 8px 8px">
-              <div style="font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#c9a227">${headline}</div>
-              <div style="margin-top:6px;font-size:24px;font-weight:700;color:#0c0c0e;letter-spacing:-0.02em">PO #${po}</div>
-              <div style="margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;font-weight:700">${lane}</div>
-              <div style="margin-top:4px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#6b6560">Tail ${tail}</div>
-            </td>
-          </tr>
-          ${
-            etaLine
-              ? `<tr><td style="padding:8px">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5dfd0;border-radius:8px">
-              <tr><td style="padding:14px 16px">
-                <div style="font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#6b6560">Revised timing</div>
-                <div style="margin-top:6px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;font-weight:700;color:#0c0c0e">${escapeHtml(etaLine)}</div>
-              </td></tr>
-            </table>
-          </td></tr>`
-              : ''
-          }
-          <tr>
-            <td style="padding:8px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e5dfd0;border-radius:8px">
-                <tr><td style="padding:18px 16px">
-                  ${bodyHtml(tpl.body)}
-                </td></tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:8px 8px 24px">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0c0c0e;border-radius:8px">
-                <tr>
-                  <td style="padding:18px 16px;text-align:center">
-                    <a href="${portalAttr}" style="display:inline-block;background:#c9a227;color:#0c0c0e;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:6px">Open live tracking</a>
-                    <div style="margin-top:10px;font-size:11px;color:rgba(247,242,227,0.55)">${portalDisplay}</div>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:14px 4px 0;font-size:12px;color:#6b6560;line-height:1.5">
-                Questions? ${support} · ${phone}
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`
+  const hero = `${emailEyebrow(headline)}
+              <div class="of-po" style="margin-top:8px;font-size:28px;font-weight:600;color:${T.text};line-height:1.15;letter-spacing:-0.03em">PO #${po}</div>
+              <div class="of-lane" style="margin-top:8px;font-family:${T.mono};font-size:16px;font-weight:600;color:${T.text};line-height:1.4;word-break:break-word">${lane}</div>
+              <div style="margin-top:6px;font-family:${T.mono};font-size:13px;color:${T.muted};line-height:1.4">Tail <span style="color:${T.goldLt};font-weight:600">${tail}</span></div>`
+
+  // The revised time is the reason this email exists — it gets the gold rule.
+  const etaCard = etaLine
+    ? emailRow(
+        emailCard(
+          `${emailEyebrow('Revised timing')}
+                    <div style="margin-top:8px;font-family:${T.mono};font-size:20px;font-weight:600;color:${T.goldLt};line-height:1.3;word-break:break-word">${escapeHtml(etaLine)}</div>`,
+          { accent: true, padding: '14px 18px 16px' },
+        ),
+        '0 20px 12px',
+      )
+    : ''
+
+  const portalCard = `<div>${emailButton(portal, 'Open live tracking →')}</div>
+                    <div style="margin-top:10px;font-size:11px;color:${T.faint};font-family:${T.mono};word-break:break-all;line-height:1.4">${portalDisplay}</div>`
+
+  const rows = [
+    emailHeaderRow({ logoUrl: tpl.logoUrl, phone: tpl.phone }),
+    emailRow(hero, '18px 20px 14px'),
+    etaCard,
+    emailRow(emailCard(bodyHtml(tpl.body), { padding: '18px' }), '0 20px 12px'),
+    emailRow(emailCard(portalCard, { padding: '18px' }), '0 20px 22px'),
+    emailFooterRow({
+      phone: tpl.phone,
+      supportEmail: tpl.supportEmail,
+      signoff: 'Questions?',
+    }),
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  return emailDocument({ title: `OnFly trip update · PO #${poRaw}`, rows })
 }
 
 export function renderClientTrackingUpdateText(
