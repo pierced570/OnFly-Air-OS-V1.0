@@ -35,14 +35,21 @@ import {
   type MapDot,
   type PriceSummary,
 } from '@/domain/operatorFinder'
+import { callsFromNotes, operatorCallNote, operatorCallNoteId } from '@/domain/teamNoteEntries'
 import { listBasePriorityLists, subscribeBasePriority } from '@/lib/basePriorityStore'
 import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
 import { getSession } from '@/lib/staffStore'
+import {
+  __dropTeamNotesForTests,
+  allTeamNotes,
+  hideNote,
+  onTeamNotesChange,
+  saveTeamNote,
+  startTeamNotesSync,
+} from '@/lib/teamNotesStore'
 
 const OWNER_KEY = 'onfly.operatorOwner.v1'
-const CALLS_KEY = 'onfly.operatorCalls.v1'
 /** Keep the log bounded — plenty for ranking, small enough for browser storage. */
-const MAX_CALLS = 5000
 
 const listeners = new Set<() => void>()
 
@@ -68,8 +75,8 @@ function writeJson(key: string, value: unknown): void {
 let pack = packJson as unknown as DirectoryPack
 let seed = seedJson as OwnerSeed
 let edits: OwnerSeed = readJson<OwnerSeed>(OWNER_KEY, {})
-let calls: CallLogEntry[] = readJson<CallLogEntry[]>(CALLS_KEY, [])
-if (!Array.isArray(calls)) calls = []
+/** The call log lives on the team notes list, so every dispatcher sees the same calls. */
+let calls: CallLogEntry[] = callsFromNotes<CallLogEntry>(allTeamNotes(), 'operator')
 
 let version = 0
 let indexCache: FinderIndex | null = null
@@ -83,8 +90,17 @@ function emit(): void {
   for (const l of listeners) l()
 }
 
+// A call logged here or by another dispatcher lands on the team list first.
+onTeamNotesChange(({ kinds, subjects }) => {
+  if (!kinds.has('call_result') || !subjects.has('operator')) return
+  calls = callsFromNotes<CallLogEntry>(allTeamNotes(), 'operator')
+  callSummaryCache = null
+  emit()
+})
+
 export function subscribeOperatorFinder(fn: () => void): () => void {
   listeners.add(fn)
+  startTeamNotesSync()
   // Call lists and the ledger feed the ranking too — count their changes.
   const external = () => {
     version++
@@ -177,10 +193,8 @@ export function logOperatorCall(input: LogCallInput): CallLogEntry {
     ...(input.dropoff ? { dropoff: input.dropoff } : {}),
     ...(input.people != null ? { people: input.people } : {}),
   }
-  calls = [...calls, entry].slice(-MAX_CALLS)
-  writeJson(CALLS_KEY, calls)
-  callSummaryCache = null
-  emit()
+  const note = operatorCallNote(entry)
+  if (note) saveTeamNote(note)
   return entry
 }
 
@@ -189,35 +203,24 @@ export function updateOperatorCall(
   id: string,
   patch: { price?: number | null; note?: string },
 ): void {
-  let changed = false
-  calls = calls.map((c) => {
-    if (c.id !== id) return c
-    changed = true
-    const next: CallLogEntry = { ...c }
-    if (patch.price !== undefined) {
-      if (patch.price == null || !Number.isFinite(patch.price)) delete next.price
-      else next.price = patch.price
-    }
-    if (patch.note !== undefined) {
-      if (patch.note.trim()) next.note = patch.note.trim()
-      else delete next.note
-    }
-    return next
-  })
-  if (!changed) return
-  writeJson(CALLS_KEY, calls)
-  callSummaryCache = null
-  emit()
+  const current = calls.find((c) => c.id === id)
+  if (!current) return
+  const next: CallLogEntry = { ...current }
+  if (patch.price !== undefined) {
+    if (patch.price == null || !Number.isFinite(patch.price)) delete next.price
+    else next.price = patch.price
+  }
+  if (patch.note !== undefined) {
+    if (patch.note.trim()) next.note = patch.note.trim()
+    else delete next.note
+  }
+  const note = operatorCallNote(next)
+  if (note) saveTeamNote(note)
 }
 
-/** Remove a call logged by mistake. */
+/** Take a call logged by mistake off the log. It is kept on file, marked hidden. */
 export function removeOperatorCall(id: string): void {
-  const next = calls.filter((c) => c.id !== id)
-  if (next.length === calls.length) return
-  calls = next
-  writeJson(CALLS_KEY, calls)
-  callSummaryCache = null
-  emit()
+  hideNote(operatorCallNoteId(id))
 }
 
 // ---------------------------------------------------------------------------
@@ -310,11 +313,9 @@ export function __resetOperatorFinderForTests(opts?: {
   priceCache = null
   callListCache.clear()
   dotsCache.clear()
+  __dropTeamNotesForTests((n) => n.kind === 'call_result' && n.subjectKind === 'operator')
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(OWNER_KEY)
-      localStorage.removeItem(CALLS_KEY)
-    }
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(OWNER_KEY)
   } catch {
     /* ignore */
   }

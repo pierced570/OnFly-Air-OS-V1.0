@@ -21,56 +21,41 @@ import type { RoutePack, TipPack } from '@/domain/operatorIntelPack'
 import { decodeRoutes, groupRoutesByOperator, type OperatorRoute } from '@/domain/operatorRoutes'
 import {
   buildTips,
-  EMPTY_TIP_BOOK,
   type AddedTip,
   type OperatorTip,
   type PlaceSearch,
   type TipBook,
 } from '@/domain/operatorTips'
-import { liveReady, READY_TTL_HOURS, type ReadyAircraft } from '@/domain/readyNow'
+import { liveReady, type ReadyAircraft } from '@/domain/readyNow'
+import {
+  readyFromNotes,
+  readyNote,
+  readyNoteId,
+  tipBookFromNotes,
+  tipConfirmNote,
+  tipNote,
+} from '@/domain/teamNoteEntries'
+import type { TeamNote } from '@/domain/teamNotes'
 import { getFinderIndex } from '@/lib/operatorFinderStore'
 import { getSession } from '@/lib/staffStore'
-
-const TIPS_KEY = 'onfly.operatorTips.v1'
-const READY_KEY = 'onfly.readyNow.v1'
-/** Expired ready-now lines are kept this long for the record, then dropped. */
-const READY_KEEP_HOURS = READY_TTL_HOURS * 7
-const MAX_ADDED_TIPS = 2000
+import {
+  __dropTeamNotesForTests,
+  allTeamNotes,
+  hideNote,
+  onTeamNotesChange,
+  saveTeamNote,
+  saveTeamNotes,
+  startTeamNotesSync,
+} from '@/lib/teamNotesStore'
 
 const listeners = new Set<() => void>()
 
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    if (typeof localStorage === 'undefined') return fallback
-    const raw = localStorage.getItem(key)
-    if (!raw) return fallback
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
-}
-
-function writeJson(key: string, value: unknown): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* storage full or blocked — the in-memory copy still works this session */
-  }
-}
-
-function cleanBook(raw: unknown): TipBook {
-  const b = (raw ?? {}) as Partial<TipBook>
-  return {
-    added: Array.isArray(b.added) ? b.added.filter((t) => t && typeof t.id === 'string' && typeof t.airport === 'string') : [],
-    confirmed: b.confirmed && typeof b.confirmed === 'object' ? { ...b.confirmed } : {},
-  }
-}
-
 let tipPack = tipsJson as unknown as TipPack
 let routePack = routesJson as unknown as RoutePack
-let book: TipBook = cleanBook(readJson<TipBook>(TIPS_KEY, EMPTY_TIP_BOOK))
-let ready: ReadyAircraft[] = readJson<ReadyAircraft[]>(READY_KEY, [])
-if (!Array.isArray(ready)) ready = []
+// Added tips, "still true" taps and ready-now lines live on the team notes
+// list, so every dispatcher sees the same ones.
+let book: TipBook = tipBookFromNotes(allTeamNotes())
+let ready: ReadyAircraft[] = readyFromNotes(allTeamNotes())
 
 let version = 0
 let tipsCache: { index: FinderIndex; value: OperatorTip[] } | null = null
@@ -82,8 +67,23 @@ function emit(): void {
   for (const l of listeners) l()
 }
 
+// A tip or a ready-now line saved here or by another dispatcher lands on the
+// team list first.
+onTeamNotesChange(({ kinds }) => {
+  const tips = kinds.has('tip') || kinds.has('tip_confirm')
+  const readyNow = kinds.has('ready_now')
+  if (!tips && !readyNow) return
+  if (tips) {
+    book = tipBookFromNotes(allTeamNotes())
+    tipsCache = null
+  }
+  if (readyNow) ready = readyFromNotes(allTeamNotes())
+  emit()
+})
+
 export function subscribeFinderIntel(fn: () => void): () => void {
   listeners.add(fn)
+  startTeamNotesSync()
   return () => {
     listeners.delete(fn)
   }
@@ -152,18 +152,14 @@ export function getTips(): OperatorTip[] {
 
 /** Save a tip someone typed. The caller has already shown what was understood. */
 export function addTip(tip: AddedTip): void {
-  book = { ...book, added: [...book.added.filter((t) => t.id !== tip.id), tip].slice(-MAX_ADDED_TIPS) }
-  writeJson(TIPS_KEY, book)
-  tipsCache = null
-  emit()
+  const note = tipNote(tip)
+  if (note) saveTeamNote(note)
 }
 
 /** "Still true" — sets the tip's last-confirmed time to now. */
 export function confirmTip(id: string, at: string = new Date().toISOString()): void {
-  book = { ...book, confirmed: { ...book.confirmed, [id]: at } }
-  writeJson(TIPS_KEY, book)
-  tipsCache = null
-  emit()
+  const note = tipConfirmNote(id, at, currentStaffName())
+  if (note) saveTeamNote(note)
 }
 
 /** Name to put on a tip or a ready-now line. */
@@ -207,21 +203,17 @@ export function getReadyNow(nowIso: string = new Date().toISOString()): ReadyAir
 }
 
 export function addReady(list: readonly ReadyAircraft[]): void {
-  if (!list.length) return
-  const ids = new Set(list.map((r) => r.id))
-  const cutoff = Date.now() - READY_KEEP_HOURS * 3_600_000
-  ready = [...ready.filter((r) => !ids.has(r.id) && Date.parse(r.saidAt) > cutoff), ...list]
-  writeJson(READY_KEY, ready)
-  emit()
+  const by = currentStaffName()
+  // The same line pasted again replaces the first; week-old lines drop off the device.
+  saveTeamNotes(list.map((r) => readyNote(r, by)).filter((n): n is TeamNote => n != null))
 }
 
-/** Take a line off the list — the plane went out, or it was entered by mistake. */
+/**
+ * Take a line off the list — the plane went out, or it was entered by mistake.
+ * It is kept on file, marked hidden.
+ */
 export function removeReady(id: string): void {
-  const next = ready.filter((r) => r.id !== id)
-  if (next.length === ready.length) return
-  ready = next
-  writeJson(READY_KEY, ready)
-  emit()
+  hideNote(readyNoteId(id))
 }
 
 // ---------------------------------------------------------------------------
@@ -258,13 +250,6 @@ export function __resetFinderIntelForTests(opts?: { tips?: TipPack; routes?: Rou
   tipsCache = null
   routesCache = null
   placesCache = null
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem(TIPS_KEY)
-      localStorage.removeItem(READY_KEY)
-    }
-  } catch {
-    /* ignore */
-  }
+  __dropTeamNotesForTests((n) => n.kind === 'tip' || n.kind === 'tip_confirm' || n.kind === 'ready_now')
   emit()
 }
