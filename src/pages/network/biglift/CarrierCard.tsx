@@ -8,6 +8,8 @@
  * logged here is never shown or sent to another carrier.
  */
 import { useState } from 'react'
+import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
+import { freighterPictureFor } from '@/domain/generatedPictures'
 import { TeamNotesFold, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import {
   bigLiftFitRows,
@@ -141,6 +143,7 @@ export function CarrierCard({ card, fit, email, emailGaps, load }: Props) {
   return (
     <article className="opf-glass opf-card bl-card" data-carrier={card.key}>
       <div className="opf-head">
+        <GeneratedPictureTile name={freighterPictureFor(card.aircraft)?.name} size="thumb" />
         <div className="opf-title">
           <div className="opf-name">{name}</div>
           <div className="opf-cert">

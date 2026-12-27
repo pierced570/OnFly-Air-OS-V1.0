@@ -9,6 +9,8 @@
  */
 
 import { useState } from 'react'
+import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
+import { carrierTypePictureName } from '@/domain/generatedPictures'
 import { TeamNotesChip, TeamNotesPanel, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import {
   GROUND_CALL_RESULTS,
@@ -391,6 +393,7 @@ export function GroundCarrierCard(props: {
           <div className="gnd-name">{l.name}</div>
           {l.aka ? <div className="gnd-aka">Also known as {l.aka}</div> : null}
         </div>
+        <GeneratedPictureTile name={carrierTypePictureName(l.type)} size="row" />
       </div>
 
       <div className="gnd-chips">
