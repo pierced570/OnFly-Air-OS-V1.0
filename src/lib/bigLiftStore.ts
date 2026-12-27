@@ -129,7 +129,7 @@ export function confirmBigLiftPhone(key: string, digits: string): void {
   const own = overlay[key] ?? {}
   setOwner(key, {
     ...own,
-    confirmed: { ...(own.confirmed ?? {}), [digits]: { by: who(), at: new Date().toISOString() } },
+    confirmed: { ...own.confirmed, [digits]: { by: who(), at: new Date().toISOString() } },
   })
 }
 
@@ -144,7 +144,7 @@ export function unconfirmBigLiftPhone(key: string, digits: string): void {
 
 /** Save a phone a person typed in for a carrier. Blank removes it. */
 export function setBigLiftPhone(key: string, phone: string): void {
-  const own = { ...(overlay[key] ?? {}) }
+  const own = { ...overlay[key] }
   if (phone.trim()) own.phone = phone.trim()
   else delete own.phone
   setOwner(key, own)

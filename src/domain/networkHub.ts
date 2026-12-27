@@ -10,6 +10,7 @@ export const NETWORK_HUB_TABS = [
     label: 'Who to call',
     blurb: 'Ranked call list · tail lookup · map',
   },
+  { id: 'biglift', label: 'Big lift', blurb: 'Oversized freight · who to call' },
   {
     id: 'operators',
     label: 'Call lists',

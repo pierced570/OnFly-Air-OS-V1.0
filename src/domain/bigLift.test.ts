@@ -4,6 +4,7 @@ import {
   BIG_LIFT_CARRIERS,
   bigLiftEmailDraft,
   bigLiftFit,
+  bigLiftFitRows,
   bigLiftMailto,
   emailGaps,
   filterBigLift,
@@ -207,6 +208,33 @@ describe('bigLiftFit', () => {
       const fit = bigLiftFit(c, big)
       const hasBoth = !!c.limits?.door && c.limits.maxLoadLb != null
       if (!hasBoth) expect(['ask', 'no'], c.key).toContain(fit?.status)
+    }
+  })
+
+  it('breaks the verdict into short lines, one per thing checked, then what to ask', () => {
+    const rows = (key: string, pieces: BigLiftPiece[]) => {
+      const fit = bigLiftFit(carrier(key), pieces)
+      return fit ? bigLiftFitRows(fit) : []
+    }
+    expect(rows('ameristar', [piece(120, 48, 60, 4000)])).toEqual([
+      { status: 'fits', text: 'Fits the door with 24 in to spare (134 × 84 in door)' },
+      { status: 'fits', text: '4,000 lb is under their 22,000 lb max load' },
+    ])
+    expect(rows('ameristar', [piece(100, 48, 60, null)]).at(-1)).toEqual({
+      status: 'ask',
+      text: 'Type in every weight to check their max load',
+    })
+    expect(rows('kalitta-charters-ii', [piece(100, 48, 60, 2000)])).toEqual([
+      { status: 'fits', text: 'Under their 80 in max height' },
+      { status: 'ask', text: 'Not on the sheet — ask: door width, max load' },
+    ])
+    expect(rows('lynden-air-cargo', [piece(480, 100, 100, 30000)])).toEqual([
+      { status: 'ask', text: 'Not on the sheet — ask: door size, max load' },
+    ])
+    // Never a green line for something the sheet does not give.
+    for (const c of BIG_LIFT_CARRIERS) {
+      if (c.limits) continue
+      expect(rows(c.key, [piece(50, 40, 40, 500)]).map((r) => r.status), c.key).toEqual(['ask'])
     }
   })
 

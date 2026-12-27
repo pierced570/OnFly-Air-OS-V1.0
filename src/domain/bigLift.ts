@@ -565,6 +565,23 @@ export function bigLiftFit(
   }
 }
 
+export type BigLiftFitRow = { status: BigLiftFitStatus; text: string }
+
+/**
+ * The verdict as short lines for the card, one per thing checked, each with
+ * its own marker — then what the sheet does not give and has to be asked.
+ */
+export function bigLiftFitRows(fit: BigLiftFit): BigLiftFitRow[] {
+  const rows: BigLiftFitRow[] = fit.checks.map((c) => ({ status: c.status, text: sentence(c.text) }))
+  if (fit.ask.length > 0) {
+    rows.push({ status: 'ask', text: `Not on the sheet — ask: ${fit.ask.join(', ').toLowerCase()}` })
+  } else if (fit.status === 'ask') {
+    // Everything is on the sheet but a weight is missing on the form.
+    rows.push({ status: 'ask', text: 'Type in every weight to check their max load' })
+  }
+  return rows
+}
+
 const ORDER: Record<BigLiftFitStatus, number> = { fits: 0, tight: 1, ask: 2, no: 3 }
 
 /** Carriers that look like they can take it first, "does not fit" last. Sheet order otherwise. */

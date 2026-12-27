@@ -5,6 +5,7 @@ describe('networkHub', () => {
   it('opens on the finder; Add operator last', () => {
     expect(NETWORK_HUB_TABS.map((t) => t.id)).toEqual([
       'finder',
+      'biglift',
       'operators',
       'radar',
       'fbos',
