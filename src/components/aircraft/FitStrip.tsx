@@ -80,7 +80,8 @@ export function FitStrip({ piece, people, classes = AIRCRAFT_CLASSES, profiles, 
     <div className="acv-strip__foot">
       Typical sizes for each type — the operator has the final word on their own aircraft.{' '}
       {guideLink ? (
-        <Link className="acv-link" to={guideHref(piece, people)}>
+        // A new tab: the strip sits inside forms, and leaving would lose what was typed.
+        <Link className="acv-link" to={guideHref(piece, people)} target="_blank" rel="noopener noreferrer">
           See the drawings
         </Link>
       ) : null}
