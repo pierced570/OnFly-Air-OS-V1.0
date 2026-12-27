@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { EMPTY_PARSED_INVOICE } from './intake'
+import {
+  fillParsedBlanks,
+  parsedFieldCount,
+  parseLooseDate,
+  readInvoiceText,
+} from './invoiceText'
+
+describe('reading an invoice from text', () => {
+  it('reads dates in the forms invoices use', () => {
+    expect(parseLooseDate('2030-07-01')).toBe('2030-07-01')
+    expect(parseLooseDate('7/1/2030')).toBe('2030-07-01')
+    expect(parseLooseDate('07-01-30')).toBe('2030-07-01')
+    expect(parseLooseDate('Jul 1, 2030')).toBe('2030-07-01')
+    expect(parseLooseDate('1 July 2030')).toBe('2030-07-01')
+    expect(parseLooseDate('July 1st, 2030')).toBe('2030-07-01')
+    expect(parseLooseDate('13/45/2030')).toBeNull()
+    expect(parseLooseDate('2/30/2030')).toBeNull()
+    expect(parseLooseDate('soon')).toBeNull()
+  })
+
+  it('pulls every field out of a plain invoice', () => {
+    const body = [
+      'Acme Air Charter LLC',
+      'INVOICE',
+      'Invoice #: INV-0077',
+      'Customer PO: 01001',
+      'Aircraft: N100AA',
+      'Flight charges      4,800.00',
+      'Fuel surcharge        200.00',
+      'Subtotal            5,000.00',
+      'Total Due:        $5,000.00',
+      'Due Date: 07/01/2030',
+    ].join('\n')
+    expect(
+      readInvoiceText(body, { email_from: 'Acme Air Charter <billing@example.com>' }),
+    ).toEqual({
+      operator_name: 'Acme Air Charter',
+      po_text: '01001',
+      tail: 'N100AA',
+      invoice_number: 'INV-0077',
+      amount_cents: 500_000,
+      due_date: '2030-07-01',
+    })
+  })
+
+  it('prefers the balance due over a subtotal, and the last total on the page', () => {
+    const body = 'Total 4,800.00\nTax 0.00\nTotal 5,000.00\nBalance Due $5,150.25'
+    expect(readInvoiceText(body).amount_cents).toBe(515_025)
+    expect(readInvoiceText('Total 4,800.00\nTotal 5,000.00').amount_cents).toBe(500_000)
+  })
+
+  it('finds the PO and invoice number in a subject line or file name', () => {
+    const fromSubject = readInvoiceText('See attached.', {
+      email_subject: 'Invoice 4471 for PO# 1001',
+    })
+    expect(fromSubject.po_text).toBe('1001')
+    expect(fromSubject.invoice_number).toBe('4471')
+
+    const fromFile = readInvoiceText('', { file_name: 'PO_1001_invoice_4471.pdf' })
+    expect(fromFile.po_text).toBe('1001')
+  })
+
+  it('does not take an address or a date for a number', () => {
+    const body = 'Remit to: PO Box 123, Springfield\nInvoice Date: 6/12/2030\nInvoice No. 88'
+    const p = readInvoiceText(body)
+    expect(p.po_text).toBeNull()
+    expect(p.invoice_number).toBe('88')
+  })
+
+  it('leaves what it cannot read blank', () => {
+    expect(readInvoiceText('Thanks for the business!')).toEqual(EMPTY_PARSED_INVOICE)
+    expect(readInvoiceText(null)).toEqual(EMPTY_PARSED_INVOICE)
+    // A bare address is not an operator name.
+    expect(readInvoiceText('', { email_from: 'billing@example.com' }).operator_name).toBeNull()
+  })
+
+  it('fills blanks without overwriting what is known', () => {
+    const typed = { ...EMPTY_PARSED_INVOICE, operator_name: 'Acme Air Charter', amount_cents: 500_000 }
+    const read = { ...EMPTY_PARSED_INVOICE, operator_name: 'ACME', amount_cents: 1, po_text: '1001' }
+    const merged = fillParsedBlanks(typed, read)
+    expect(merged.operator_name).toBe('Acme Air Charter')
+    expect(merged.amount_cents).toBe(500_000)
+    expect(merged.po_text).toBe('1001')
+    expect(parsedFieldCount(merged)).toBe(3)
+  })
+})
