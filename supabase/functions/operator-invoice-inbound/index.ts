@@ -9,8 +9,17 @@
  *
  * This function never reads a mailbox and never sends anything.
  *
+ * Who may call it (header `x-inbound-secret`), either of:
+ *   - a mailbox key made on the ledger's Exceptions tab. Only its SHA-256
+ *     hash is stored (`ledger_inbound_keys`, migration 0055); turning the
+ *     mailbox off there refuses the key from then on.
+ *   - OPERATOR_INVOICE_INBOUND_SECRET, when that secret is set (16+ chars).
+ * With neither in place every request is refused.
+ *
  * Request
- *   POST, header  x-inbound-secret: <OPERATOR_INVOICE_INBOUND_SECRET>
+ *   POST, header  x-inbound-secret: <mailbox key or the secret>
+ *   { "ping": true }            checks the key and files nothing
+ *   or
  *   {
  *     "from": "billing@example.com",
  *     "subject": "Invoice for PO 1234",
@@ -21,8 +30,8 @@
  *     ]
  *   }
  *
- * Secrets: OPERATOR_INVOICE_INBOUND_SECRET (required — with no secret set,
- * every request is refused), SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+ * Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY; optional
+ * OPERATOR_INVOICE_INBOUND_SECRET.
  * Deploy without JWT verification: the caller is a mail system, not a person.
  */
 
@@ -47,18 +56,20 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405)
 
-  // Shared secret first. No secret configured means nobody gets in.
-  const secret = Deno.env.get('OPERATOR_INVOICE_INBOUND_SECRET') ?? ''
-  if (secret.length < 16) {
-    return json({ error: 'Inbound secret is not set. Set OPERATOR_INVOICE_INBOUND_SECRET (16+ characters).' }, 503)
-  }
-  if (!sameText(req.headers.get('x-inbound-secret') ?? '', secret)) {
-    return json({ error: 'Unauthorized' }, 401)
-  }
-
   const url = Deno.env.get('SUPABASE_URL')
   const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (!url || !service) return json({ error: 'Supabase env missing' }, 500)
+  const sb = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  // The key first. Nothing is read or filed for a caller without one.
+  const allowed = await callerAllowed(sb, req.headers.get('x-inbound-secret') ?? '')
+  if (allowed === 'not_set') {
+    return json(
+      { error: 'Invoices by email are not switched on. Make a mailbox key on the ledger (Money, Exceptions).' },
+      503,
+    )
+  }
+  if (allowed !== 'ok') return json({ error: 'Unauthorized' }, 401)
 
   let body: Loose
   try {
@@ -66,6 +77,9 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'Invalid JSON' }, 400)
   }
+
+  // The mailbox script checks in with this before and between runs.
+  if (body.ping === true) return json({ ok: true, pong: true })
 
   const from = sender(body.from)
   const subject = text(body.subject)?.slice(0, 500) ?? null
@@ -76,7 +90,6 @@ Deno.serve(async (req) => {
     return json({ error: 'Nothing to file: no sender, subject, text or attachment.' }, 400)
   }
 
-  const sb = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
   const month = new Date().toISOString().slice(0, 7)
   const added: Array<{ file_name: string | null; dedupe_key: string }> = []
   const skipped: Array<{ file_name: string | null; reason: string }> = []
@@ -157,6 +170,43 @@ Deno.serve(async (req) => {
 
   return json({ ok: true, added: added.length, skipped })
 })
+
+/**
+ * Is this caller allowed in? `ok` for the configured secret or a mailbox key
+ * that is still on; `not_set` when nothing at all has been set up; otherwise
+ * `no`. A mailbox key that gets in has its last check-in time stamped, which
+ * is what the ledger's setup card shows.
+ */
+async function callerAllowed(
+  sb: ReturnType<typeof createClient>,
+  supplied: string,
+): Promise<'ok' | 'no' | 'not_set'> {
+  const secret = Deno.env.get('OPERATOR_INVOICE_INBOUND_SECRET') ?? ''
+  const secretSet = secret.length >= 16
+  if (secretSet && sameText(supplied, secret)) return 'ok'
+
+  if (supplied.length >= 32 && supplied.length <= 200) {
+    const hash = await sha256Hex(new TextEncoder().encode(supplied))
+    const { data } = await sb
+      .from('ledger_inbound_keys')
+      .select('id, revoked_at')
+      .eq('key_hash', hash)
+      .maybeSingle()
+    const row = data as { id?: string; revoked_at?: string | null } | null
+    if (row?.id && !row.revoked_at) {
+      await sb.from('ledger_inbound_keys').update({ last_used_at: new Date().toISOString() }).eq('id', row.id)
+      return 'ok'
+    }
+  }
+
+  if (secretSet) return 'no'
+  // No secret: is any mailbox key on? A missing table counts as none.
+  const { count, error } = await sb
+    .from('ledger_inbound_keys')
+    .select('id', { count: 'exact', head: true })
+    .is('revoked_at', null)
+  return !error && (count ?? 0) > 0 ? 'no' : 'not_set'
+}
 
 function obj(v: unknown): Loose {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Loose) : {}

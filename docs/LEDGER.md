@@ -128,6 +128,31 @@ on the card). Then it decides:
 Anything that waits is a card in the Exceptions queue with the reason and the
 best guess. A person accepts it, picks the trip, or removes it with a reason.
 
+### Invoices from the mailbox
+
+The ledger never reads a mailbox. The mailbox hands invoices over:
+
+1. On the Exceptions tab, **Invoices from email → Turn on**, name the
+   mailbox, **Make the script**. The script carries a key that is shown once;
+   the database keeps only its SHA-256 hash (`ledger_inbound_keys`).
+2. Signed in to Google as that mailbox, open a new project at
+   script.google.com, paste the script over what is there and save.
+3. Run `setUp` once and allow it. It adds two Gmail labels, starts a
+   10-minute timer and checks in with the ledger; the card turns green.
+
+Every 10 minutes the script looks at the last 14 days for emails with a PDF
+or photo attached that read like an invoice (`invoice`, `amount due`,
+`balance due`, `remit`), sends each to `operator-invoice-inbound`, and labels
+the thread `in-ledger`. An email the search missed is sent when a person
+labels it `to-ledger`. The mailbox's own replies and QuickBooks's own
+notices are skipped. The script only reads mail and adds that one label: it
+never replies, forwards, deletes, archives or marks anything read.
+
+The same file sent twice is filed once (the function keys on the file's own
+fingerprint). **Turn off** on the card refuses the key from then on; delete
+the Apps Script project as well to stop it running. The text of the script
+is built in `src/domain/ledger/inboundMail.ts`.
+
 ## The check against QuickBooks
 
 The Check tab reads the books for a date range and lists where the ledger and
@@ -288,9 +313,12 @@ not switched on.
 
 3. Deploy `quickbooks-api`. The new actions need a staff session with the
    Financials section; the existing invoice actions are unchanged.
-4. Deploy `operator-invoice-inbound` without JWT verification, set the secret
-   `OPERATOR_INVOICE_INBOUND_SECRET` (16 characters or more), and point the
-   mail forwarder at it with the header `x-inbound-secret`.
+4. Apply `supabase/migrations/0055_ledger_inbound_keys.sql` and deploy
+   `operator-invoice-inbound` without JWT verification. Then, signed in, open
+   the Exceptions tab and press **Turn on** under "Invoices from email" (see
+   "Invoices from the mailbox" above). No server secret is needed for this;
+   `OPERATOR_INVOICE_INBOUND_SECRET` (16 characters or more) is still honoured
+   for a mail forwarder that is not a Google mailbox.
 5. Leave `QB_WRITES_ENABLED` unset.
 6. On the Cash tab, open "Rules the ledger uses" and check the funder name,
    fee, and locked-through date.

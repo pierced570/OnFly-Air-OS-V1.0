@@ -35,6 +35,7 @@ import {
   formatDay,
   useAction,
 } from '@/pages/ledger/ledgerUi'
+import { MailboxCard } from '@/pages/ledger/MailboxCard'
 
 const SOURCE_LABELS: Record<InboxItem['source'], string> = {
   upload: 'Uploaded',
@@ -457,6 +458,7 @@ export function ExceptionsTab({
   return (
     <>
       <UploadBox canEdit={state.can_edit} />
+      <MailboxCard state={state} />
 
       <div className="lgr-eyebrow">Invoices waiting for a person · {waiting.length}</div>
       {waiting.length === 0 ? (

@@ -219,4 +219,8 @@ html[data-appearance="light"] .lgr{
 .lgr-details > summary::-webkit-details-marker{display:none}
 .lgr-details > summary::after{content:"+";font:500 18px/1 var(--ofa-font);color:var(--lgr-mute)}
 .lgr-details[open] > summary::after{content:"\2212"}
+/* Numbered steps: the number stays readable until the step is done. */
+.lgr-steplist--num li:not(.is-done) .dot{color:var(--lgr-mute)}
+/* The mailbox script, shown once: small, scrolls inside its own box. */
+.lgr-code{display:block;width:100%;min-width:0;max-height:240px;padding:10px 12px;border-radius:11px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft);color:var(--lgr-ink);font:400 11.5px/1.5 var(--ofa-mono);white-space:pre;overflow:auto;resize:vertical}
 @media (prefers-reduced-motion:no-preference){.lgr-rise{animation:ofaRise .24s ease-out both}}
