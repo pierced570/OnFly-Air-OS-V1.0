@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AirportSelect } from '@/components/AirportSelect'
+import { VanOptions } from '@/components/ground/VanOptions'
 import {
   AircraftTailFleetSelect,
   AircraftTypeFleetSelect,
@@ -1058,9 +1059,17 @@ export default function QuickDispatchPage({
 
       {/* The fork */}
       {ground ? (
-        <p className="text-xs text-muted">
-          Ground jobs are awarded directly — call the vendor, then award.
-        </p>
+        <>
+          <p className="text-xs text-muted">
+            Ground jobs are awarded directly — call the vendor, then award.
+          </p>
+          {/* Vans near the pickup, with a rough drive time. Staff only. */}
+          <VanOptions
+            pickupCode={firstFrom}
+            dropoffCode={lastTo}
+            always
+          />
+        </>
       ) : (
         <div
           className="flex rounded-lg border border-border bg-surface-2 p-0.5"

@@ -12,6 +12,8 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
+import { customerTripFacts } from '@/domain/brokerAuthority'
+import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { MapBackdrop } from '@/components/MapBackdrop'
 import { PortalPodCard } from '@/components/PortalPodCard'
 import { PortalRequestReceivedDesktop } from '@/components/PortalRequestReceivedDesktop'
@@ -300,6 +302,7 @@ export function PortalDesktopApp(props: {
   const [moving, setMoving] = useState<'cargo' | 'pax'>('cargo')
   const [loadText, setLoadText] = useState('')
   const [poText, setPoText] = useState('')
+  const groundOk = useGroundQuotesAllowed()
   const [pickup, setPickup] = useState(false)
   const [deliver, setDeliver] = useState(false)
   const [courierAddr, setCourierAddr] = useState('')
@@ -633,13 +636,17 @@ export function PortalDesktopApp(props: {
       draft.urgent_phone = acctOps || acctDesk || ''
       draft.cargo_only = moving === 'cargo'
       draft.timing = need === 'asap' ? 'asap' : 'scheduled'
-      draft.service_mode = pickup || deliver ? 'd2d' : 'a2a'
+      // The ground courier add-on is offered only once freight broker authority is confirmed.
+      const pickupOn = groundOk && pickup
+      const deliverOn = groundOk && deliver
+      const courier = pickupOn || deliverOn ? courierAddr : ''
+      draft.service_mode = pickupOn || deliverOn ? 'd2d' : 'a2a'
       draft.po_number = poText.trim()
       draft.notes = [
         notes.trim(),
         loadText.trim() ? `Load: ${loadText.trim()}` : '',
         need !== 'asap' ? `Need: ${need}` : '',
-        courierAddr.trim() ? `Courier address: ${courierAddr.trim()}` : '',
+        courier.trim() ? `Courier address: ${courier.trim()}` : '',
       ]
         .filter(Boolean)
         .join('\n')
@@ -648,10 +655,10 @@ export function PortalDesktopApp(props: {
           ...draft.legs[0]!,
           origin_icao: origin,
           dest_icao: dest,
-          pickup_address: pickup ? courierAddr : '',
-          dropoff_address: deliver ? courierAddr : '',
-          pickup_tbd: pickup && !courierAddr.trim(),
-          dropoff_tbd: deliver && !courierAddr.trim(),
+          pickup_address: pickupOn ? courier : '',
+          dropoff_address: deliverOn ? courier : '',
+          pickup_tbd: pickupOn && !courier.trim(),
+          dropoff_tbd: deliverOn && !courier.trim(),
           payload: moving === 'cargo' ? 'cargo' : 'pax',
           cargo_notes: moving === 'cargo' ? loadText : '',
           cargo_dims_status: 'not_yet',
@@ -1513,6 +1520,7 @@ function RequestPanel(props: {
   onNotes: (v: string) => void
   onSend: () => void
 }) {
+  const groundOk = useGroundQuotesAllowed()
   const hint = (txt: string, ap: typeof props.fromAp) =>
     !txt
       ? ''
@@ -1674,6 +1682,8 @@ function RequestPanel(props: {
           />
         </div>
 
+        {groundOk ? (
+        <>
         <div className="g-label" style={{ margin: '14px 0 6px' }}>
           Ground courier
         </div>
@@ -1713,6 +1723,8 @@ function RequestPanel(props: {
             value={props.courierAddr}
             onChange={(e) => props.onCourierAddr(e.target.value)}
           />
+        ) : null}
+        </>
         ) : null}
 
         <div className="g-label" style={{ margin: '14px 0 6px' }}>
@@ -2317,7 +2329,9 @@ function DetailCard(props: {
   const t = props.trip
   const st = portalDesktopStatusMeta(t.status)
   const cta = portalDesktopCta(t.status)
-  const facts = [
+  const groundOk = useGroundQuotesAllowed()
+  // Courier and door-to-door lines stay off until freight broker authority is confirmed.
+  const facts = customerTripFacts([
     {
       k: t.status === 'live' ? 'Wheels up' : 'Timing',
       v: t.lastEvent.replace(
@@ -2335,7 +2349,7 @@ function DetailCard(props: {
       v: `${t.dispatcher?.name ?? 'Desk'} · ${t.dispatcher?.phone ?? BRAND_PHONE}`,
       color: '#F7F2E3',
     },
-  ]
+  ], groundOk)
   const linePct = Math.round((Math.min(t.currentStep, 4) / 4) * 100)
 
   return (

@@ -13,6 +13,7 @@ import {
 } from '@/domain/portalChat'
 import { normalizeTripPassengers, normalizeTripPortalCargoDetails } from '@/domain/tripPassengers'
 import { normalizeProofsOfDelivery } from '@/domain/proofOfDelivery'
+import { normalizeLoadingPlans } from '@/domain/loadingPlan'
 import { getClient } from '@/lib/clientStore'
 import { restoredTripClientId } from '@/lib/db/tripClientKey'
 import { canPersist, db, safeQuery } from '@/lib/db/client'
@@ -218,6 +219,7 @@ function mapTripShellRow(
       ? normalizeTripPassengers(meta.passengers)
       : undefined,
     portal_cargo: normalizeTripPortalCargoDetails(meta.portal_cargo),
+    loading_plans: normalizeLoadingPlans(meta.loading_plans),
     portal_chat: mergePortalChatMessages(
       normalizePortalChat(meta.portal_chat),
       portalChatFromEvents(extras?.events ?? []),

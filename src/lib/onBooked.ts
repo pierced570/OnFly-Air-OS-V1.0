@@ -10,6 +10,9 @@ import { buildManifestModel, renderManifestHtml } from '@/domain/manifest'
 import { tripRouteIcaos } from '@/domain/tripRouteIcaos'
 import { listEtaTrackingEmails } from '@/lib/clientStore'
 import { scheduleCheckpointsForTrip } from '@/lib/checkpointStore'
+import { customerSendsHeld } from '@/domain/brokerAuthority'
+import { serviceTypeOfTrip } from '@/domain/newJob'
+import { groundQuotesAllowedNow } from '@/lib/brokerAuthorityStore'
 import { sendBookedEtaSheetToTrackers } from '@/lib/etaSheetSender'
 import {
   addTripDocument,
@@ -89,6 +92,18 @@ export async function runOnBookedAutomations(
           reason: 'no tracker/base/supply_chain emails on client',
           client_id: t.client_id ?? null,
         },
+      })
+    })
+    return { etaSentTo: [], checkpoints: scheduled.length }
+  }
+
+  if (customerSendsHeld(serviceTypeOfTrip(getTrip(tripId)!), groundQuotesAllowedNow())) {
+    mutateTrip(tripId, (t) => {
+      t.events.push({
+        at: new Date().toISOString(),
+        actor: 'system',
+        kind: 'eta_sheet_skipped',
+        payload: { reason: 'ground job — freight broker authority not confirmed' },
       })
     })
     return { etaSentTo: [], checkpoints: scheduled.length }

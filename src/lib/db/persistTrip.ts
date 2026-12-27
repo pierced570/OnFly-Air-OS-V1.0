@@ -249,6 +249,8 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
           portal_ops_stage: trip.portal_ops_stage ?? null,
           passengers: trip.passengers ?? [],
           portal_cargo: trip.portal_cargo ?? null,
+          // Staff only — portal views pick their own keys and never read this.
+          loading_plans: trip.loading_plans ?? null,
           portal_chat: portalChat,
           proofs_of_delivery: proofsOfDelivery,
           request_id: trip.request_id ?? null,

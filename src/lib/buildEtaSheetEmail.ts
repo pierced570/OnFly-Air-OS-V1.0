@@ -17,6 +17,8 @@ import {
 import { QD_LOADING_TAXI_MIN } from '@/domain/quickDispatchChain'
 import { formatClientLocal } from '@/domain/timeFmt'
 import { lookupAirport } from '@/domain/airports'
+import { customerItineraryShowsLeg, customerPatternLabel } from '@/domain/brokerAuthority'
+import { groundQuotesAllowedNow } from '@/lib/brokerAuthorityStore'
 import { invoiceEmailLogoUrl } from '@/lib/invoiceEmailLogo'
 import type { EtaSheetContext } from '@/lib/etaSheet'
 import type { TripStoreRow } from '@/lib/tripStore'
@@ -97,6 +99,8 @@ function milestoneFromLeg(leg: ChainLeg): EtaSheetEmailMilestone | null {
   if (leg.type === 'ground_stop' || leg.duration_key === 'acft_turn') {
     return null
   }
+  // A courier pickup is ground transport: held back until authority is confirmed.
+  if (!customerItineraryShowsLeg(leg.type, groundQuotesAllowedNow())) return null
 
   let label = leg.event || leg.label || 'Milestone'
   let detail: string | null = null
@@ -302,7 +306,10 @@ export function buildEtaSheetEmailTemplate(opts: {
     poNumber: sheet.po || trip.po_number || `T-${trip.ref}`,
     laneShort: fullLane,
     preparedLabel: preparedLabel(tz),
-    patternLabel: patternLabelForService(trip.service_pattern ?? sheet.pattern),
+    patternLabel: customerPatternLabel(
+      patternLabelForService(trip.service_pattern ?? sheet.pattern),
+      groundQuotesAllowedNow(),
+    ),
     aircraftType: sheet.aircraft_type || 'Aircraft TBD',
     aircraftBlurb: aircraftBlurb(sheet.aircraft_type || ''),
     tail: sheet.tail || 'TBD',

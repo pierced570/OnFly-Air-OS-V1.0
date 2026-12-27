@@ -22,6 +22,11 @@ import {
   bookedTripClientKey,
 } from '@/domain/bookedSendRecipients'
 import { DeskPortalSharePanel } from '@/components/DeskPortalSharePanel'
+import { LoadingPlanCard } from '@/components/ground/LoadingPlanCard'
+import { GROUND_HELD_SEND_REASON, customerSendsHeld } from '@/domain/brokerAuthority'
+import { isLoadingPlanRequiredError } from '@/domain/loadingPlan'
+import { serviceTypeOfTrip } from '@/domain/newJob'
+import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { InvoicePoVendorFields } from '@/components/InvoicePoVendorFields'
 import { computeEtaSheetFromBookedTrip } from '@/lib/etaSheet'
 import {
@@ -37,6 +42,7 @@ import {
   safeTransitionTrip,
   sendTripInvoiceEmail,
   subscribeTrips,
+  tripLoadingGate,
 } from '@/lib/tripStore'
 import { tripRefLabel } from '@/domain/invoicePoHint'
 import { resolveTripPoNumber } from '@/domain/tripPo'
@@ -71,6 +77,9 @@ export function BookedTripActionsPanel({ tripId }: Props) {
   )
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  // Bumped to open the loading plan card on the end that still needs one.
+  const [planOpen, setPlanOpen] = useState(0)
+  const groundOk = useGroundQuotesAllowed()
   const draftType =
     trip?.quick?.aircraft_type ||
     trip?.offers.find((o) => o.state === 'selected')?.type_name ||
@@ -175,6 +184,10 @@ export function BookedTripActionsPanel({ tripId }: Props) {
     'TBD'
   const trackUrl = portalTrackingUrlForTrip(trip.id)
   const vendorRecommended = client?.profile.needs_vendor_number === true
+  // Customer emails for a ground job wait for freight broker authority.
+  const sendsHeld = customerSendsHeld(serviceTypeOfTrip(trip), groundOk)
+  // A heavy piece needs a loading plan at both ends before the job goes out.
+  const loadGate = tripLoadingGate(trip)
 
   function saveBillingIds() {
     const cleanedPo = poDraft.trim()
@@ -212,6 +225,15 @@ export function BookedTripActionsPanel({ tripId }: Props) {
       </div>
 
       {err ? <p className="text-xs text-late">{err}</p> : null}
+      {sendsHeld ? (
+        <p
+          className="rounded-md border border-gold/40 bg-gold/10 px-3 py-2 text-xs text-cream"
+          role="status"
+          data-testid="ground-sends-held"
+        >
+          {GROUND_HELD_SEND_REASON}
+        </p>
+      ) : null}
       {msg ? <p className="text-xs text-onplan">{msg}</p> : null}
 
       {!trip.invoice && (trip.quick?.client_price ?? 0) > 0 ? (
@@ -292,6 +314,7 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         <button
           type="button"
           disabled={
+            sendsHeld ||
             busy !== null ||
             invoiceSel.to.length === 0 ||
             !confirmedType.trim() ||
@@ -386,7 +409,7 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={busy !== null || etaSel.to.length === 0}
+            disabled={sendsHeld || busy !== null || etaSel.to.length === 0}
             className="min-h-11 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink hover:bg-gold-lt disabled:opacity-40"
             onClick={() => {
               setBusy('eta')
@@ -436,6 +459,7 @@ export function BookedTripActionsPanel({ tripId }: Props) {
       <button
         type="button"
         disabled={
+          sendsHeld ||
           busy !== null ||
           invoiceSel.to.length === 0 ||
           etaSel.to.length === 0 ||
@@ -481,18 +505,40 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         {busy === 'both' ? 'Sending both…' : 'Send invoice and itinerary'}
       </button>
 
+      {trip.state === 'booked' || trip.state === 'in_progress' ? (
+        <LoadingPlanCard trip={trip} openRequest={planOpen} />
+      ) : null}
+
       {trip.state === 'booked' ? (
         <div className="space-y-2 rounded-md border border-gold/40 bg-gold/5 p-2.5">
           <div className="text-sm font-medium text-cream">
             3. Start live tracking
           </div>
+          {!loadGate.ok ? (
+            <div
+              className="space-y-2 rounded-md border border-late/50 bg-late/10 px-3 py-2"
+              role="status"
+              data-testid="loading-block"
+            >
+              <p className="text-sm text-cream">{loadGate.reason}</p>
+              <button
+                type="button"
+                className="min-h-11 rounded-md bg-gold px-3 py-2 text-sm font-semibold text-ink hover:bg-gold-lt"
+                onClick={() => setPlanOpen((n) => n + 1)}
+                data-testid="loading-block-open"
+              >
+                Open the loading plan
+              </button>
+            </div>
+          ) : null}
           <p className="text-[11px] text-muted">
             Moves this trip to Live tracking — portal link + trip contacts for the
             ops group.
           </p>
           <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || !loadGate.ok}
+            data-testid="start-live-tracking"
             className="min-h-11 rounded-md border border-gold/50 bg-gold/15 px-3 py-2 text-sm font-semibold text-gold hover:bg-gold/25 disabled:opacity-40"
             onClick={() => {
               setBusy('start')
@@ -507,6 +553,8 @@ export function BookedTripActionsPanel({ tripId }: Props) {
                 setMsg('Moved to Live tracking')
               } catch (e) {
                 setErr(e instanceof Error ? e.message : String(e))
+                // The trip store refused: a heavy piece still has no plan.
+                if (isLoadingPlanRequiredError(e)) setPlanOpen((n) => n + 1)
               } finally {
                 setBusy(null)
               }
