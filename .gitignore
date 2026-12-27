@@ -53,3 +53,6 @@ android/app/src/main/assets/public/**
 *.jks
 *.keystore
 *.mobileprovision
+
+# Claude Code helper working copies (scratch, never commit)
+.claude/worktrees/
