@@ -8,6 +8,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
+import { LOADING_PALLET_JACK_PICTURE } from '@/domain/generatedPictures'
 import type { AirportForkliftView } from '@/domain/airportForklifts'
 import { FORKLIFT_STATUS_LABEL } from '@/domain/airportForklifts'
 import {
@@ -260,9 +262,15 @@ export function LoadingPlanCard(props: {
       data-ok={gate.ok ? 'yes' : 'no'}
     >
       <div className="gnd-van-head">
-        <span className="gnd-van-ico">
-          <ForkliftIcon size={22} />
-        </span>
+        <GeneratedPictureTile
+          name={LOADING_PALLET_JACK_PICTURE}
+          size="thumb"
+          fallback={
+            <span className="gnd-van-ico">
+              <ForkliftIcon size={22} />
+            </span>
+          }
+        />
         <div className="gnd-van-title">
           <div className="gnd-eyebrow">Loading plan</div>
           <h3 className="gnd-h">
