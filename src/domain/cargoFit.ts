@@ -402,6 +402,18 @@ export const FIT_LABEL: Record<FitStatus, string> = {
   no: 'Does not fit',
 }
 
+/**
+ * The status word and the rest of the sentence, without saying "Fits" twice:
+ * "Fits" + " the door with 2 in to spare", "Does not fit" + " — 7 in too tall for the door".
+ */
+export function fitSentence(result: Pick<FitResult, 'status' | 'reason'>): { lead: string; rest: string } {
+  const lead = FIT_LABEL[result.status]
+  if (result.reason.startsWith(lead)) return { lead, rest: result.reason.slice(lead.length) }
+  const first = result.reason.charAt(0)
+  const rest = /[A-Z]/.test(first) ? first.toLowerCase() + result.reason.slice(1) : result.reason
+  return { lead, rest: ` — ${rest}` }
+}
+
 /** The biggest box that goes straight in through the main door with room to spare. */
 export function largestBoxIn(profile: AircraftProfile): {
   acrossIn: number

@@ -6,6 +6,7 @@ import {
   DOOR_CLEARANCE_IN,
   fitByClass,
   fitForProfiles,
+  fitSentence,
   largestBoxIn,
   largestBoxLine,
   PERSON_WITH_BAG_LB,
@@ -231,6 +232,23 @@ describe('cargo fit — helpers', () => {
     const b = largestBoxIn(navajo)
     const r = checkFit({ lengthIn: b.deepIn, widthIn: b.acrossIn, heightIn: b.tallIn }, navajo)!
     expect(r.status).toBe('fits')
+  })
+
+  it('words the answer without repeating the status', () => {
+    expect(fitSentence({ status: 'fits', reason: 'Fits the door with 2 in to spare' })).toEqual({
+      lead: 'Fits',
+      rest: ' the door with 2 in to spare',
+    })
+    expect(fitSentence({ status: 'no', reason: '7 in too tall for the door' })).toEqual({
+      lead: 'Does not fit',
+      rest: ' — 7 in too tall for the door',
+    })
+    expect(fitSentence({ status: 'tight', reason: 'Only goes through the door tilted on the diagonal' }).rest).toBe(
+      ' — only goes through the door tilted on the diagonal',
+    )
+    expect(fitSentence({ status: 'tight', reason: 'Tight at the door — 1 in to spare' }).rest).toBe(
+      ' at the door — 1 in to spare',
+    )
   })
 
   it('checks a list of profiles in order', () => {

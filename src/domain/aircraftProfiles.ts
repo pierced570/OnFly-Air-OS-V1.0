@@ -1622,7 +1622,8 @@ export function classRenderPath(cls: AircraftClass, ext: 'webp' | 'jpg' = 'webp'
 
 /** The line shown under any picture that is not a photo of the assigned aircraft. */
 export function pictureCaption(p: AircraftProfile): string {
-  return `Typical ${p.name} — the actual aircraft may differ`
+  const name = p.classLevel ? p.name.toLowerCase() : p.name
+  return `Typical ${name} — the actual aircraft may differ`
 }
 
 export const CONFIDENCE_LABEL: Record<Confidence, string> = {
