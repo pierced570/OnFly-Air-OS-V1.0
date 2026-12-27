@@ -216,7 +216,9 @@ function InfoTab({
 }) {
   const suggested = suggestPortalDomainFromWebsite(profile.website)
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    // grid-cols-1: without it the single phone column grows to its widest
+    // unbroken line (a long portal link) and the page scrolls sideways.
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <section className="space-y-3 rounded-lg border border-border bg-surface p-4">
         <h3 className="text-xs font-medium uppercase tracking-wider text-muted">
           Company
@@ -1103,7 +1105,9 @@ function BillingTab({
   }
 
   return (
-    <div className="grid max-w-2xl gap-4">
+    // grid-cols-1 + wrap-anywhere on the pills: a long address breaks inside
+    // its pill on a phone instead of widening the whole tab.
+    <div className="grid max-w-2xl grid-cols-1 gap-4">
       <section className="space-y-3 rounded-lg border border-gold/35 bg-gold/5 p-4">
         <div>
           <h3 className="text-xs font-medium uppercase tracking-wider text-gold">
@@ -1136,7 +1140,7 @@ function BillingTab({
               return (
                 <li
                   key={email}
-                  className="rounded-full border border-gold/50 bg-gold/20 px-2.5 py-1 font-mono text-[11px] text-cream"
+                  className="wrap-anywhere rounded-full border border-gold/50 bg-gold/20 px-2.5 py-1 font-mono text-[11px] text-cream"
                 >
                   To · {c?.name ? `${c.name} · ${email}` : email}
                 </li>
@@ -1178,7 +1182,7 @@ function BillingTab({
                       }
                     }}
                     className={[
-                      'rounded-full border px-2.5 py-1 text-left text-[11px] transition-colors',
+                      'wrap-anywhere rounded-full border px-2.5 py-1 text-left text-[11px] transition-colors',
                       on
                         ? 'border-gold bg-gold/25 text-cream'
                         : 'border-border bg-ink/40 text-muted hover:border-gold/40 hover:text-cream',
