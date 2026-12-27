@@ -9,7 +9,7 @@
 import { useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/ledger.css'
-import { refreshLedger } from '@/lib/ledgerStore'
+import { importOldSheetToLive, oldSheetTripCount, refreshLedger } from '@/lib/ledgerStore'
 import { CashTab } from '@/pages/ledger/CashTab'
 import { CheckTab } from '@/pages/ledger/CheckTab'
 import { ExceptionsTab } from '@/pages/ledger/ExceptionsTab'
@@ -89,6 +89,24 @@ export default function LedgerPage() {
               </button>
             ) : null}
           </span>
+          {state.mode === 'signed_out' ? (
+            <Link
+              className="lgr-btn lgr-btn--gold"
+              to={`/staff/sign-in?next=${encodeURIComponent('/financials')}`}
+            >
+              Sign in with a code
+            </Link>
+          ) : null}
+          {state.mode === 'live' && state.bundles.length === 0 && oldSheetTripCount() > 0 ? (
+            <button
+              type="button"
+              className="lgr-btn lgr-btn--gold"
+              disabled={state.busy}
+              onClick={() => void importOldSheetToLive()}
+            >
+              Bring in the old sheet ({oldSheetTripCount()} trips)
+            </button>
+          ) : null}
         </div>
       ) : null}
       {state.error && state.mode !== 'error' ? (

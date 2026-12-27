@@ -426,3 +426,15 @@ verify_jwt = false
 # FlightAware posts movement alerts without a user JWT
 [functions.adsb-alert-webhook]
 verify_jwt = false
+
+# Called by the database every three minutes; does its own limiting.
+[functions.adsb-tick]
+verify_jwt = false
+
+# Sign-in itself: nobody has a session yet when they ask for a code.
+[functions.staff-login]
+verify_jwt = false
+
+# Mail forwarder webhook; checks its own shared secret.
+[functions.operator-invoice-inbound]
+verify_jwt = false

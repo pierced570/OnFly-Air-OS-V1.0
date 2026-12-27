@@ -19,6 +19,8 @@ import {
   getLedgerState,
   mergeBookedTrip,
   reopenInboxItem,
+  importOldSheetToLive,
+  oldSheetTripCount,
   runLedgerCheck,
   subscribeLedger,
   updateInboxParsed,
@@ -197,6 +199,16 @@ describe('ledger store, demo mode', () => {
     await wait()
     expect(booked().assignments[0]!.final_cost_cents).toBe(520_000)
     expect(booked().fundings[0]!.source).toBe('own_cash')
+  })
+
+  it('the old sheet can only be brought in by a signed-in person', async () => {
+    expect(oldSheetTripCount()).toBeGreaterThanOrEqual(1)
+    const before = getLedgerState().bundles.length
+    const r = await importOldSheetToLive()
+    expect(r.ok).toBe(false)
+    expect(r.trips).toBe(0)
+    expect(r.error).toMatch(/Sign in/)
+    expect(getLedgerState().bundles.length).toBe(before)
   })
 
   it('runs the check against sample books and marks it as a sample', async () => {

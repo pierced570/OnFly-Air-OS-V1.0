@@ -121,7 +121,16 @@ Deno.serve(async (req) => {
     const action = String(body.action ?? 'positions').toLowerCase()
 
     if (providerName() === 'adsblol') {
-      return json(await handleFeed(action, body))
+      try {
+        return json(await handleFeed(action, body))
+      } catch (e) {
+        // Right after a cold start the database can reject the function's own
+        // token as "issued at future" (clocks a moment apart). Once more, a
+        // beat later, is enough; anything else is a real error.
+        if (!/issued at future/i.test(e instanceof Error ? e.message : String(e))) throw e
+        await new Promise((r) => setTimeout(r, 900))
+        return json(await handleFeed(action, body))
+      }
     }
     if (action === 'fleet' || action === 'usage' || action === 'tick') {
       // Paid providers are looked up per tail only; there is no fleet picture.

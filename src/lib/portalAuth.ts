@@ -164,7 +164,8 @@ export async function listPortalHistoryForSession(): Promise<PortalTripCard[]> {
 
 export async function signOutPortal(): Promise<void> {
   if (!supabase) return
-  await supabase.auth.signOut()
+  // This device only: a staff member signed in elsewhere stays signed in.
+  await supabase.auth.signOut({ scope: 'local' })
 }
 
 /** Sign out and drop guest track + domain/local portal client so landing shows again. */

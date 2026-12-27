@@ -14,6 +14,8 @@ import { canTransition } from '@/domain/stateMachine'
 import { exclusiveDrawerForTrip } from '@/domain/dispatchCenter'
 import { PipelineStrip } from '@/components/PipelineStrip'
 import { EtaSheetPanel } from '@/components/EtaSheetPanel'
+import { RateAskPanel } from '@/components/RateAskPanel'
+import { listRateAsksForTrip, rateAskVersion, subscribeRateAsks } from '@/lib/rateAskStore'
 import { ParticipantsPanel } from '@/components/ParticipantsPanel'
 import { ProofOfDeliveryCard } from '@/components/ProofOfDeliveryCard'
 import { TripThreadPanel } from '@/components/TripThreadPanel'
@@ -30,6 +32,7 @@ import {
 export default function TripPage() {
   const { id } = useParams()
   useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
+  useSyncExternalStore(subscribeRateAsks, rateAskVersion, rateAskVersion)
   const allChecks = useSyncExternalStore(
     subscribeCheckpoints,
     listCheckpoints,
@@ -175,6 +178,27 @@ export default function TripPage() {
       )}
 
       <EtaSheetPanel trip={trip} />
+
+      {/* Yes-or-no at a set rate. Open while the trip still needs an aircraft,
+          and whenever an ask is already out; folded away once it is booked. */}
+      {(() => {
+        const asks = listRateAsksForTrip(trip.id).length
+        const stillSourcing = ['draft', 'routed', 'quoted_estimated', 'offers_out', 'quoted_hard'].includes(
+          trip.state,
+        )
+        if (!asks && !stillSourcing) return null
+        return (
+          <details className="rounded-lg border border-border bg-surface" open={asks > 0}>
+            <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium">
+              Ask operators: yes or no at your rate
+              {asks > 0 ? <span className="ml-2 text-muted">· {asks} sent</span> : null}
+            </summary>
+            <div className="px-2 pb-2">
+              <RateAskPanel tripId={trip.id} />
+            </div>
+          </details>
+        )
+      })()}
 
       <section className="rounded-lg border border-border bg-surface p-4">
         <h2 className="text-xs uppercase tracking-wider text-muted">One-tap legs</h2>

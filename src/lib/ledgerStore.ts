@@ -264,7 +264,7 @@ async function loadLive(): Promise<void> {
       saves: true,
       notice: snap.bundles.length
         ? null
-        : 'The live ledger has no trips yet. Import the old sheet (see docs/LEDGER.md) or book a trip.',
+        : 'The live ledger has no trips yet. Bring in the old sheet below, or book a trip.',
       error: null,
       busy: false,
       bundles: markPoCollisions(snap.bundles),
@@ -305,6 +305,47 @@ export function ensureLedgerStarted(): void {
       showPreview('signed_out')
     })
     .catch((e) => showPreview('error', explain(e)))
+}
+
+/** How many trips the old sheet holds — shown on the "bring it in" button. */
+export function oldSheetTripCount(): number {
+  return listFinancials().length
+}
+
+/**
+ * One time: copy the old sheet into the live ledger, as the signed-in person.
+ * Ids are derived from the old record ids, so running it twice changes
+ * nothing. Old "paid" ticks arrive as unconfirmed until QuickBooks says so.
+ */
+export async function importOldSheetToLive(): Promise<{
+  ok: boolean
+  trips: number
+  error?: string
+}> {
+  if (state.mode !== 'live') {
+    return { ok: false, trips: 0, error: 'Sign in with a code first.' }
+  }
+  set({ busy: true, error: null, notice: 'Bringing in the old sheet…' })
+  try {
+    const bundles = bundlesFromFinancialRecords(listFinancials())
+    await saveBundles(bundles)
+    if (!state.settings.funder_names.length) {
+      const next = previewSettings(bundles, state.settings)
+      if (next !== state.settings) await saveSettings(next, actor())
+    }
+    await writeAudit({
+      action: 'import_old_sheet',
+      dry_run: false,
+      actor: actor(),
+      note: `${bundles.length} trips copied from the old sheet`,
+    })
+    await loadLive()
+    return { ok: true, trips: bundles.length }
+  } catch (e) {
+    const msg = explain(e)
+    set({ busy: false, error: msg })
+    return { ok: false, trips: 0, error: msg }
+  }
 }
 
 /** Load again from the database (or rebuild the in-memory view). */

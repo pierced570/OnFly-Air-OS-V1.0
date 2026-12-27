@@ -51,6 +51,8 @@ html[data-appearance="light"] .lgr{
 .lgr-notice--bad{border-color:rgba(194,70,52,.5);background:var(--lgr-red-fill)}
 .lgr-notice--good{border-color:rgba(95,163,111,.45);background:var(--lgr-green-fill)}
 .lgr-notice b{font-weight:600}
+.lgr-notice{flex-wrap:wrap;align-items:center}
+.lgr-notice>span{flex:1 1 220px}
 
 /* ---- Tabs ---- */
 .lgr-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border-radius:14px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft)}

@@ -12,10 +12,19 @@ initAppearance()
 bootNativeClientShell()
 registerPortalServiceWorker()
 
+/**
+ * Operator links (/op/…, /ask/…) read only that operator's own rows through
+ * token-checked database functions. They must not pull the staff roster or
+ * the desk's trips and clients into an operator's browser.
+ */
+const isOperatorLink = /^\/(op|ask)\//.test(window.location.pathname)
+
 /** Staff roster must load before login — do not defer behind idle hydrate. */
-void import('@/lib/staffStore').then((m) => {
-  void m.ensureStaffHydrated()
-})
+if (!isOperatorLink) {
+  void import('@/lib/staffStore').then((m) => {
+    void m.ensureStaffHydrated()
+  })
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -65,4 +74,4 @@ function scheduleHydrate() {
   }
 }
 
-scheduleHydrate()
+if (!isOperatorLink) scheduleHydrate()

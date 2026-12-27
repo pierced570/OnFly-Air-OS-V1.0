@@ -594,6 +594,8 @@ grant execute on function operator_invoice_submit(text, uuid, text, text, numeri
 --    Granted to signed-in (authenticated) users only. A link opens that
 --    operator's statement, so the public (anon) key must not be able to mint
 --    one for any operator name it likes.
+--    Client-portal users are "authenticated" as well, so both functions also
+--    check public.is_staff() (from 0045, which must be applied first).
 --
 --    Until staff sign in through Supabase Auth, the staff app talks to the
 --    database as anon and the "Copy operator link" button will be refused.
@@ -623,6 +625,13 @@ declare
   v_row operator_portal_tokens%rowtype;
   v_by text;
 begin
+  -- Signed-in clients are "authenticated" too. Only staff may do this from a
+  -- browser; the SQL editor and the service role carry no browser session.
+  if coalesce(auth.jwt() ->> 'role', '') in ('anon', 'authenticated')
+     and not public.is_staff() then
+    raise exception 'Staff sign-in required' using errcode = '42501';
+  end if;
+
   if v_key = '' then
     raise exception 'operator name required';
   end if;
@@ -667,6 +676,13 @@ security definer
 set search_path = public
 as $$
 begin
+  -- Signed-in clients are "authenticated" too. Only staff may do this from a
+  -- browser; the SQL editor and the service role carry no browser session.
+  if coalesce(auth.jwt() ->> 'role', '') in ('anon', 'authenticated')
+     and not public.is_staff() then
+    raise exception 'Staff sign-in required' using errcode = '42501';
+  end if;
+
   update operator_portal_tokens
   set revoked_at = now()
   where token = btrim(coalesce(p_token, ''))
