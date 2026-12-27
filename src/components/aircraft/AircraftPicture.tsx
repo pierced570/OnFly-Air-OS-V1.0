@@ -54,7 +54,7 @@ export function AircraftPicture({ profile, size = 'card', caption = true }: Prop
 
 /**
  * The class render — a real-looking picture of a typical aircraft of a class.
- * Only four classes have one; the others render nothing.
+ * A class with no picture in the app yet renders nothing.
  */
 export function AircraftClassRender({ cls }: { cls: AircraftClass }) {
   const src = classRenderPath(cls)

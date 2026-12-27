@@ -14,6 +14,7 @@
  * replaces the operator's own word on what their aircraft will take.
  */
 
+import { classPictureName, generatedPicture } from '@/domain/generatedPictures'
 import type { AircraftClass } from '@/domain/operatorDirectory'
 
 export type Confidence = 'published' | 'typical' | 'estimate'
@@ -1614,10 +1615,16 @@ const CLASS_RENDER: Partial<Record<AircraftClass, string>> = {
   'Heavy jet': 'heavy-jet',
 }
 
-/** The class render (a picture, not a drawing) when the class has one. */
+/**
+ * The class picture (a picture, not a drawing) when the class has one: a
+ * JetGrade render for four classes, a generated picture for the piston and
+ * single-turboprop classes once it has been pulled into the app.
+ */
 export function classRenderPath(cls: AircraftClass, ext: 'webp' | 'jpg' = 'webp'): string | null {
   const stem = CLASS_RENDER[cls]
-  return stem ? `/aircraft/class/${stem}.${ext}` : null
+  if (stem) return `/aircraft/class/${stem}.${ext}`
+  const made = generatedPicture(classPictureName(cls))
+  return made ? (ext === 'jpg' ? made.email : made.src) : null
 }
 
 /** The line shown under any picture that is not a photo of the assigned aircraft. */
