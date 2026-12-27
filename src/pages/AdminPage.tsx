@@ -130,10 +130,10 @@ export default function AdminPage() {
   return (
     <div className="flex flex-col gap-4 p-4 sm:gap-6 sm:p-6 lg:p-8">
       <header>
-        <h1 className="text-2xl font-semibold text-cream">Admin wizards</h1>
+        <h1 className="text-2xl font-semibold text-cream">Admin</h1>
         <p className="mt-1 text-sm text-muted">
-          Invite clients or operators by email, or run guided interviews — skip
-          writes NEEDS-INFO, never blank tables.
+          Settings, invites, and what the app is connected to. Skipped answers are
+          saved as "still needed", never as blanks.
         </p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {doors.map((d) => (
@@ -151,7 +151,7 @@ export default function AdminPage() {
             >
               {d.label}
               <span className="ml-1 opacity-70">
-                {d.state === 'live' ? 'live' : d.state === 'blocked' ? 'wire' : 'local'}
+                {d.state === 'live' ? 'connected' : d.state === 'blocked' ? 'not connected' : 'sample data'}
               </span>
             </li>
           ))}
@@ -783,7 +783,7 @@ function OperatorWizard() {
           )}
           <ul className="text-gold">
             {skipped.map((s) => (
-              <li key={s}>NEEDS-INFO: {s}</li>
+              <li key={s}>Still needed: {s}</li>
             ))}
           </ul>
         </div>

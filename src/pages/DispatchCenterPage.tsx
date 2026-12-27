@@ -1226,7 +1226,7 @@ export default function DispatchCenterPage() {
         </h1>
         <p className="text-sm text-muted">
           Record a trip, message operators, quote the client, invoice, then
-          track — one trip spine.
+          track. Every step lives on the one trip.
         </p>
       </header>
 
@@ -1343,7 +1343,7 @@ export default function DispatchCenterPage() {
               Active
             </h2>
             <p className="mt-1 text-xs text-muted">
-              Trips that need a tap — not empty stage theater.
+              Trips that need something from you.
             </p>
           </div>
           <span className="avionic text-sm text-muted">

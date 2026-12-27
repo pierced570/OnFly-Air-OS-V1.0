@@ -616,7 +616,7 @@ export default function FbosPage({
               </div>
               {f.needs_info.length > 0 && (
                 <p className="mt-1 text-xs text-late">
-                  NEEDS-INFO: {f.needs_info.join(', ')}
+                  Still needed: {f.needs_info.join(', ')}
                 </p>
               )}
             </li>

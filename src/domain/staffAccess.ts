@@ -17,7 +17,7 @@ export const STAFF_SECTIONS = [
   { id: 'quotes', label: 'Quotes', pathPrefix: '/quotes' },
   { id: 'network', label: 'Network', pathPrefix: '/network' },
   { id: 'radar', label: 'Radar (Network hub)', pathPrefix: '/network' },
-  { id: 'admin', label: 'Admin wizards', pathPrefix: '/admin' },
+  { id: 'admin', label: 'Admin', pathPrefix: '/admin' },
   { id: 'vault_keys', label: 'Logins & keys', pathPrefix: '/admin/keys' },
   { id: 'staff_access', label: 'Staff access', pathPrefix: '/admin/staff' },
 ] as const

@@ -166,9 +166,9 @@ export default function AllTimeInfoPage() {
           <div>
             <h1 className="text-xl font-semibold text-cream">All Time Info</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted">
-              Master ops log — every parsed request, quote, book, ADS-B wheels
-              up/down, invoice, vendor & client price, discard. CSV-shaped; trip
-              spine is still the source of truth.
+              The running log of everything: each request, quote, booking, takeoff and
+              landing, invoice, operator and client price, and discard. It can be
+              downloaded as a spreadsheet. The trip record itself is still the final word.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
