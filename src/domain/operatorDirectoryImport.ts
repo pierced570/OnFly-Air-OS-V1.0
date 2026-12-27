@@ -827,6 +827,8 @@ export function buildOperatorDirectory(
       if (!inFile || !onFile || inFile === onFile) continue
       if (field === 'notes' && onFile.includes(inFile)) continue
       if (field === 'phone' && digits(inFile) === digits(onFile)) continue
+      // A second number already written into the note is not news.
+      if (field === 'phone' && String(kept.notes ?? '').includes(inFile)) continue
       ownerConflicts.push({ key, operator: operators.get(key)?.[1] ?? key, field, onFile, inFile })
     }
   }
