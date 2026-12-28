@@ -473,7 +473,7 @@ export default function ReferralsPage() {
                   onChange={(e) => {
                     if (/^\d{4}-\d{2}$/.test(e.target.value)) setMonth(e.target.value)
                   }}
-                  className={`mt-1 ${INPUT} w-full sm:w-44`}
+                  className={`mt-1 block ${INPUT} sm:w-44`}
                   data-testid="referral-month"
                 />
               </label>
