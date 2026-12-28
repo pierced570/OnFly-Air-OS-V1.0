@@ -50,7 +50,9 @@ function memoFor(net: LoadedNetwork, threshold: number) {
 }
 
 /** Maximum takeoff weight of an operator's aircraft, in pounds. Null = not known. */
-export function weightOfAssignment(assignment: OperatorAssignment): number | null {
+export function weightOfAssignment(
+  assignment: Pick<OperatorAssignment, 'tail' | 'aircraft_type'>,
+): number | null {
   const net = getCachedNetwork()
   if (!net) return null
   const threshold = fetExemptMtowThreshold(getTaxRates())

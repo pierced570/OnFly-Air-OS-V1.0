@@ -1,16 +1,19 @@
 /**
- * Big lift — who to call when the freight is too big for the usual aircraft.
+ * Cargo only (the old Big lift tab): operators that fly freight and not
+ * people, split by aircraft size into big, medium and small.
  *
  * A load form, one search box, and a card per carrier with tap-to-call, an
  * email draft filled from the form, what they said last, whether the load
  * looks like it goes (only where the carrier sheet gives a door size or a max
- * load — otherwise "ask"), and one tap to log how the call went.
+ * load — otherwise "ask"), and one tap to log how the call went. Under the
+ * cards, the cargo companies from the FAA directory, each a row that opens in
+ * Who to call.
  *
  * Staff only, loaded on demand from the Network hub. Nothing on this screen
  * calls, texts or emails anyone, and a carrier's price never leaves it.
  */
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/operator-finder.css'
 import '@/styles/aircraft-visuals.css'
 import '@/styles/big-lift.css'
@@ -31,6 +34,16 @@ import {
 } from '@/domain/bigLift'
 import { BRAND_PHONE } from '@/domain/brand'
 import {
+  CARGO_SIZES,
+  cargoCompanies,
+  cargoSizesOf,
+  filterCargoCompanies,
+  parseCargoSize,
+  type CargoCompany,
+  type CargoSize,
+} from '@/domain/cargoOnly'
+import { telHref } from '@/domain/operatorForm'
+import {
   bigLiftVersion,
   clearBigLiftLoad,
   getBigLiftCards,
@@ -38,6 +51,11 @@ import {
   setBigLiftLoad,
   subscribeBigLift,
 } from '@/lib/bigLiftStore'
+import {
+  getFinderIndex,
+  operatorFinderVersion,
+  subscribeOperatorFinder,
+} from '@/lib/operatorFinderStore'
 import { getSession, subscribeStaff } from '@/lib/staffStore'
 import { CarrierCard } from '@/pages/network/biglift/CarrierCard'
 import { LoadForm, type Place } from '@/pages/network/biglift/LoadForm'
@@ -54,17 +72,55 @@ function placeOf(code: string): Place | null {
 
 const tzOf = (code: string) => placeOf(code)?.tz ?? null
 
+/** A cargo company from the FAA directory. Its notes and calls live in Who to call. */
+function CompanyRow({ company }: { company: CargoCompany }) {
+  const tel = telHref(company.phone)
+  return (
+    <div className="opf-glass opf-hit co-row" data-testid="cargo-company">
+      <span className="body">
+        <span className="t">{company.name}</span>
+        <span className="s" style={{ display: 'block' }}>
+          {[company.fleet, company.base].filter(Boolean).join(' · ')}
+        </span>
+        {company.often.length ? (
+          <span className="s" style={{ display: 'block' }}>
+            Often seen at {company.often.join(', ')}
+          </span>
+        ) : null}
+      </span>
+      {tel ? (
+        <a className="bl-btn opf-mono" href={tel} aria-label={`Call ${company.name} at ${company.phone}`}>
+          {company.phone}
+        </a>
+      ) : null}
+      <Link className="bl-btn" to={`/network?tab=finder&view=lookup&q=${encodeURIComponent(company.name)}`}>
+        Open
+      </Link>
+    </div>
+  )
+}
+
 export default function BigLiftPanel() {
   const [params, setParams] = useSearchParams()
   const version = useSyncExternalStore(subscribeBigLift, bigLiftVersion, bigLiftVersion)
   const session = useSyncExternalStore(subscribeStaff, getSession, getSession)
+  const finderVersion = useSyncExternalStore(subscribeOperatorFinder, operatorFinderVersion, operatorFinderVersion)
   const q = params.get('q') ?? ''
+  const size = parseCargoSize(params.get('size'))
 
   function setQuery(next: string) {
     const p = new URLSearchParams(params)
     p.set('tab', 'biglift')
     if (next) p.set('q', next)
     else p.delete('q')
+    setParams(p, { replace: true })
+  }
+
+  function setSize(next: CargoSize | null) {
+    const p = new URLSearchParams(params)
+    p.set('tab', 'biglift')
+    if (next) p.set('size', next)
+    else p.delete('size')
     setParams(p, { replace: true })
   }
 
@@ -82,10 +138,20 @@ export default function BigLiftPanel() {
     // `version` covers a pack swap; cards is rebuilt whenever staff fields change.
   }, [cards, pieces])
 
-  const shown = useMemo(() => {
+  // `finderVersion` changes when a person marks a company cargo only in Who to call.
+  const companies = useMemo(() => cargoCompanies(getFinderIndex().operators, cards), [cards, finderVersion])
+
+  const matchedCards = useMemo(() => {
     const matched = filterBigLift(q, cards)
     return pieces.length > 0 ? orderByFit(matched, fits) : matched
   }, [q, cards, pieces.length, fits])
+  const matchedCompanies = useMemo(() => filterCargoCompanies(q, companies), [q, companies])
+  const inSize = (sizes: CargoSize[], want: CargoSize | null) => !want || sizes.includes(want)
+  const shown = matchedCards.filter((c) => inSize(cargoSizesOf(c.aircraft), size))
+  const shownCompanies = matchedCompanies.filter((c) => inSize(c.sizes, size))
+  const countOf = (want: CargoSize | null) =>
+    matchedCards.filter((c) => inSize(cargoSizesOf(c.aircraft), want)).length +
+    matchedCompanies.filter((c) => inSize(c.sizes, want)).length
 
   const emailLoad: BigLiftEmailLoad = useMemo(
     () => ({
@@ -102,8 +168,7 @@ export default function BigLiftPanel() {
   const sender = { name: session?.name ?? 'OnFly Air dispatch', company: 'OnFly Air', phone: BRAND_PHONE }
 
   const hasLoad = summary.sizedCount > 0 || summary.totalWeightLb > 0
-  // The form starts open on an empty load and folded once there is one, so the carriers are in reach.
-  const [formOpen, setFormOpen] = useState(() => !hasLoad)
+  const [formOpen, setFormOpen] = useState(false)
   const cardLoad = { line: hasLoad ? loadLine(summary) : '', pickup: load.pickup, dropoff: load.dropoff }
 
   const counts = { fits: 0, tight: 0, no: 0, ask: 0 }
@@ -112,7 +177,9 @@ export default function BigLiftPanel() {
   const carriers = (
     <>
       <div className="bl-listhead">
-        <h3 className="bl-h">{q ? `${shown.length} of ${cards.length} carriers match “${q}”` : `${cards.length} carriers`}</h3>
+        <h3 className="bl-h">
+          {shown.length + shownCompanies.length} {size ? `${size} ` : ''}cargo operators{q ? ` match “${q}”` : ''}
+        </h3>
         {pieces.length > 0 && shown.length > 0 && (
           <span className="opf-sub">
             {[
@@ -128,10 +195,10 @@ export default function BigLiftPanel() {
         )}
       </div>
 
-      {shown.length === 0 ? (
+      {shown.length + shownCompanies.length === 0 ? (
         <div className="opf-glass" style={{ padding: 18 }}>
           <p className="opf-sub" style={{ margin: 0 }}>
-            No carrier matches “{q}”. Try an aircraft type such as 747, C-130, DC-9 or Shorts, or a name.
+            Nobody matches{q ? ` “${q}”` : ''}. Try another size, an aircraft such as DC-9 or Falcon, or a name.
           </p>
         </div>
       ) : (
@@ -148,15 +215,30 @@ export default function BigLiftPanel() {
           ))}
         </div>
       )}
+
+      {shownCompanies.length > 0 && (
+        <section className="co-more" aria-label="More cargo companies">
+          <h3 className="bl-h">{shown.length ? 'More cargo companies' : 'Cargo companies'}</h3>
+          <div className="opf-list">
+            {shownCompanies.map((c) => (
+              <CompanyRow key={c.key} company={c} />
+            ))}
+          </div>
+          <p className="opf-sub">
+            From the FAA list. To add one, mark it Cargo only in Who to call. Seen at is where planes have been, not
+            where one is free.
+          </p>
+        </section>
+      )}
     </>
   )
 
   return (
     <div className="opf acv bl" data-version={version}>
       <div>
-        <h2 style={{ margin: 0, font: '600 22px/1.2 var(--ofa-font)', letterSpacing: '-.01em' }}>Big lift</h2>
+        <h2 style={{ margin: 0, font: '600 22px/1.2 var(--ofa-font)', letterSpacing: '-.01em' }}>Cargo only</h2>
         <p className="opf-sub" style={{ marginTop: 4 }}>
-          {cards.length} carriers for freight too big for the usual aircraft · internal only
+          Operators that fly freight, not people · internal only
         </p>
       </div>
 
@@ -169,8 +251,8 @@ export default function BigLiftPanel() {
           enterKeyHint="search"
           value={q}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search — C-130, 747, a name"
-          aria-label="Search big-lift carriers by aircraft, operator or person"
+          placeholder="Search: DC-9, Falcon, a name"
+          aria-label="Search cargo operators by aircraft, name or person"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -180,6 +262,24 @@ export default function BigLiftPanel() {
             ×
           </button>
         )}
+      </div>
+
+      <div className="co-sizes" role="group" aria-label="Aircraft size">
+        {[{ id: null, label: 'All', example: '' }, ...CARGO_SIZES].map((s) => (
+          <button
+            key={s.label}
+            type="button"
+            className={size === s.id ? 'co-size is-on' : 'co-size'}
+            aria-pressed={size === s.id}
+            onClick={() => setSize(s.id)}
+            data-testid={`cargo-size-${s.id ?? 'all'}`}
+          >
+            <b>
+              {s.label} <span className="n">{countOf(s.id)}</span>
+            </b>
+            <small>{s.example || 'Every size'}</small>
+          </button>
+        ))}
       </div>
 
       {/* While searching, the matches sit straight under the box. */}

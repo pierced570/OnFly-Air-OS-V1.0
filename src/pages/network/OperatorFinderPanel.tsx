@@ -773,7 +773,7 @@ export function OperatorFinderPanel() {
               )}
               {bigLiftHits.map((b) => (
                 <div key={b.href} className="opf-glass opf-hit" style={{ cursor: 'default' }} data-testid="finder-biglift-hit">
-                  <span className="tail">Big lift</span>
+                  <span className="tail">Cargo only</span>
                   <span className="body">
                     <span className="t">{b.title}</span>
                     <span className="s" style={{ display: 'block' }}>{b.subtitle}</span>

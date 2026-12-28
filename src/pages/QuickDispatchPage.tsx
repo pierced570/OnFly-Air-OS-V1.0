@@ -7,6 +7,7 @@ import {
   AircraftTypeFleetSelect,
 } from '@/components/AircraftFleetSelects'
 import { HrsMinsInput } from '@/components/HrsMinsInput'
+import { JobKeepLine, useJobPrice } from '@/components/JobKeepLine'
 import { NumericDraftInput } from '@/components/NumericDraftInput'
 import { OperatorSelect } from '@/components/OperatorSelect'
 import { PortalStopPicker } from '@/components/PortalStopPicker'
@@ -60,7 +61,7 @@ import {
   listActiveReferrals,
   subscribeReferrals,
 } from '@/lib/referralStore'
-import { centsToUsd, referralEarnedCents, referrerTerms, toCents } from '@/domain/referrals'
+import { centsToUsd, referralEarnedCents, referrerTerms } from '@/domain/referrals'
 import { looksLikeEmail, type LogSource } from '@/domain/allTimeInfo'
 import {
   ensureDeskOperatorsLoaded,
@@ -212,20 +213,26 @@ export default function QuickDispatchPage({
     return Math.round((a + b) * 100) / 100
   }, [vendorCost, vendorCost2, addSecondOp])
 
-  const margin = useMemo(() => {
-    const p = Number(clientPrice)
-    if (!Number.isFinite(p)) return null
-    return Math.round((p - combinedVendorCost) * 100) / 100
-  }, [clientPrice, combinedVendorCost])
+  const job = useJobPrice({
+    price: clientPrice,
+    cost: combinedVendorCost,
+    aircraft: [
+      { type: aircraftType, tail },
+      ...(addSecondOp ? [{ type: aircraftType2, tail: tail2 }] : []),
+    ],
+    payload: serviceType === 'air_pax' ? 'pax' : 'cargo',
+    route: legs.flatMap((l) => [l.origin_icao, l.dest_icao]).filter(Boolean).join(' → ') || null,
+    ground,
+  })
 
   const selectedReferrer = referredById ? getReferral(referredById) : undefined
-  /** What this job would earn the referrer, once both prices are in (Award now). */
+  /** About what this job would earn the referrer (Award now). The investor's fee is not known yet. */
   const previewShareCents =
-    selectedReferrer && mode === 'award' && margin != null && Number(clientPrice) > 0
+    selectedReferrer && mode === 'award' && job != null
       ? referralEarnedCents({
           share_mode: selectedReferrer.share_mode,
           share_value: selectedReferrer.share_value,
-          margin_cents: toCents(margin),
+          margin_cents: job.keep_cents,
         })
       : null
 
@@ -1421,7 +1428,7 @@ export default function QuickDispatchPage({
         <div className="text-xs font-medium uppercase tracking-wider text-muted">
           Pricing &amp; invoice
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
           <label className={label}>
             Client price ($)
             <input
@@ -1436,21 +1443,7 @@ export default function QuickDispatchPage({
               placeholder="0.00"
             />
           </label>
-          <label className={label}>
-            Margin
-            <div className="mt-1 rounded-md border border-border bg-surface-2 px-3 py-2.5 avionic text-sm text-cream">
-              {margin == null
-                ? '—'
-                : `$${margin.toLocaleString(undefined, {
-                    maximumFractionDigits: 0,
-                  })}`}
-              {addSecondOp ? (
-                <span className="ml-2 text-[11px] font-sans text-muted">
-                  after both operator costs
-                </span>
-              ) : null}
-            </div>
-          </label>
+          <JobKeepLine job={job} price={clientPrice} onPrice={setClientPrice} />
         </div>
         <label className="flex items-center gap-2 text-sm text-cream">
           <input
@@ -1500,7 +1493,7 @@ export default function QuickDispatchPage({
             <>
               {selectedReferrer.name} earns {referrerTerms(selectedReferrer)}.
               {previewShareCents != null
-                ? ` On this job that is ${centsToUsd(previewShareCents)}.`
+                ? ` On this job that is about ${centsToUsd(previewShareCents)}.`
                 : ''}
             </>
           ) : referrers.length === 0 ? (
