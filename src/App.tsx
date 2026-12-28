@@ -105,8 +105,6 @@ function isClientThemePath(pathname: string) {
     pathname === '/client' ||
     pathname.startsWith('/client/') ||
     pathname.startsWith('/accept/') ||
-    pathname === '/onboard' ||
-    pathname.startsWith('/onboard/') ||
     pathname.startsWith('/join/') ||
     pathname === '/vendor' ||
     pathname.startsWith('/vendor/') ||
