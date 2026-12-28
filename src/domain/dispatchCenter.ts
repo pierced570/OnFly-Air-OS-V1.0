@@ -187,7 +187,10 @@ export function drawerForTripState(state: TripState): DispatchDrawerId | null {
   }
 }
 
-/** Deep link into Submitted quotes with compare open (+ optional offer expand). */
+/**
+ * Deep link into Submitted quotes. With an offer id the card opens with
+ * compare showing that operator's quote; without one it opens folded.
+ */
 export function submittedQuoteDeepLink(
   tripId: string,
   offerId?: string | null,
