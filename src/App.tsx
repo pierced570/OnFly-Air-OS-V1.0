@@ -29,7 +29,6 @@ const PortalTripTrackPage = lazy(() =>
     default: m.PortalTripTrackPage,
   })),
 )
-const FinancialsPage = lazy(() => import('@/pages/FinancialsPage'))
 const LedgerPage = lazy(() => import('@/pages/ledger/LedgerPage'))
 const AllTimeInfoPage = lazy(() => import('@/pages/AllTimeInfoPage'))
 const ReferralsPage = lazy(() => import('@/pages/ReferralsPage'))
@@ -165,7 +164,8 @@ export function App() {
           element={<Navigate to="/dispatch?tool=quick" replace />}
         />
         <Route path="/financials" element={<LedgerPage />} />
-        <Route path="/financials/sheet" element={<FinancialsPage />} />
+        {/* The old second sheet is gone: one sheet, at /financials. */}
+        <Route path="/financials/sheet" element={<Navigate to="/financials" replace />} />
         <Route path="/all-time" element={<AllTimeInfoPage />} />
         <Route path="/referrals" element={<ReferralsPage />} />
         <Route path="/clients" element={<ClientsPage />} />

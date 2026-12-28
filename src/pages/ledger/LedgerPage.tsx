@@ -1,70 +1,47 @@
 /**
- * Money — the trip ledger. One record per trip drives everything: statuses
- * come from facts, operator invoices flow through an intake, and a check
- * shows where the ledger and QuickBooks disagree.
+ * Financials — one sheet, one line per trip.
  *
- * People touch two things here: the exceptions queue and the funding choice.
+ * The page opens straight onto the trips table. Above it sits the short "To
+ * pay" list, and a folded section for operator invoices (add one by hand, or
+ * have them arrive from email). Tapping a trip opens its side panel, where
+ * the money, the tax line and the two pay states live. A folded "Settings"
+ * sits at the foot.
+ *
+ * QuickBooks is off: nothing on this page reads from it or writes to it.
  */
 
-import { useCallback, useMemo, useRef, type ChangeEvent } from 'react'
+import { useCallback, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/ledger.css'
-import { vendorsNeedingW9 } from '@/domain/ledger'
 import {
   importOldSheetToLive,
   importSheetFileToLive,
   oldSheetTripCount,
   refreshLedger,
+  type LedgerState,
 } from '@/lib/ledgerStore'
 import { readSheetFile } from '@/lib/sheetFile'
-import { CashTab } from '@/pages/ledger/CashTab'
-import { CheckTab } from '@/pages/ledger/CheckTab'
-import { ExceptionsTab } from '@/pages/ledger/ExceptionsTab'
+import { InvoiceInbox, invoicesWaiting } from '@/pages/ledger/InvoiceInbox'
+import { SheetRules } from '@/pages/ledger/SheetRules'
+import { SheetTable } from '@/pages/ledger/SheetTable'
+import { ToPay } from '@/pages/ledger/ToPay'
 import { TripDetail } from '@/pages/ledger/TripDetail'
-import { TripsTab } from '@/pages/ledger/TripsTab'
-import { useLedger, useTripRows } from '@/pages/ledger/ledgerUi'
+import { useLedger, useSheetRows } from '@/pages/ledger/ledgerUi'
 
-type TabId = 'trips' | 'exceptions' | 'cash' | 'check'
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'trips', label: 'Trips' },
-  { id: 'exceptions', label: 'Exceptions' },
-  { id: 'cash', label: 'Cash' },
-  { id: 'check', label: 'Check' },
-]
+/** "Import": the two ways to bring a sheet in, tucked away. */
+function ImportMenu({ state }: { state: LedgerState }) {
+  const sheetInput = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDetailsElement>(null)
+  const live = state.mode === 'live'
+  const oldCount = oldSheetTripCount()
+  // The old sheet goes in once, into an empty list. After that only new trips are added.
+  const canBringOld = live && state.bundles.length === 0 && oldCount > 0
 
-function isTab(value: string | null): value is TabId {
-  return TABS.some((t) => t.id === value)
-}
-
-export default function LedgerPage() {
-  const state = useLedger()
-  const rows = useTripRows(state)
-  const [params, setParams] = useSearchParams()
-  const tabParam = params.get('tab')
-  const tab: TabId = isTab(tabParam) ? tabParam : 'trips'
-  const openId = params.get('trip')
-  const open = openId ? (rows.find((r) => r.id === openId) ?? null) : null
-
-  const go = useCallback(
-    (next: { tab?: TabId; trip?: string | null }) => {
-      setParams(
-        (prev) => {
-          const p = new URLSearchParams(prev)
-          if (next.tab) p.set('tab', next.tab)
-          if (next.trip === null) p.delete('trip')
-          else if (next.trip) p.set('trip', next.trip)
-          return p
-        },
-        { replace: next.trip === undefined },
-      )
-    },
-    [setParams],
-  )
-  const openTrip = useCallback((id: string) => go({ trip: id }), [go])
-  const closeTrip = useCallback(() => go({ trip: null }), [go])
+  const close = () => {
+    if (box.current) box.current.open = false
+  }
 
   // A fresh copy of the sheet, chosen by the signed-in person. It is read in the browser.
-  const sheetInput = useRef<HTMLInputElement>(null)
   const onSheetFile = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -78,54 +55,96 @@ export default function LedgerPage() {
     await importSheetFileToLive(text)
   }, [])
 
-  const waiting = state.inbox.filter((i) => i.status === 'new').length
-  // Operators with no W-9 on file. They sit in the exceptions queue too.
-  const w9 = useMemo(
-    () => (state.w9_ready ? vendorsNeedingW9(state.bundles, state.vendor_tax) : []),
-    [state.w9_ready, state.bundles, state.vendor_tax],
+  return (
+    <details className="lgr-menu" ref={box}>
+      <summary className="lgr-btn">Import</summary>
+      <div className="lgr-menu-pop lgr-glass">
+        {!live ? (
+          <p className="lgr-meta" style={{ margin: 0 }}>
+            {state.mode === 'demo'
+              ? 'These are sample trips. A sheet can be brought in once the app is connected to its database.'
+              : 'Sign in with a code to bring a sheet in.'}
+          </p>
+        ) : null}
+        {canBringOld ? (
+          <button
+            type="button"
+            className="lgr-btn lgr-btn--gold"
+            disabled={state.busy}
+            onClick={() => {
+              close()
+              void importOldSheetToLive()
+            }}
+          >
+            Bring in the old sheet ({oldCount} trips)
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="lgr-btn"
+          disabled={!live || state.busy}
+          onClick={() => {
+            close()
+            sheetInput.current?.click()
+          }}
+        >
+          Bring in a fresh sheet
+        </button>
+        <p className="lgr-meta" style={{ margin: 0 }}>
+          Choose the file from the old app’s Financials export. Only trips that are not here yet are added; a trip
+          already here is never changed.
+        </p>
+        <input
+          ref={sheetInput}
+          type="file"
+          accept=".csv,.zip,text/csv,application/zip"
+          style={{ display: 'none' }}
+          onChange={(e) => void onSheetFile(e)}
+        />
+      </div>
+    </details>
   )
-  const exceptions = waiting + w9.length
-  const counts: Record<TabId, number | null> = {
-    trips: null,
-    exceptions,
-    cash: null,
-    check: state.findings.length || null,
-  }
+}
+
+export default function LedgerPage() {
+  const state = useLedger()
+  const { rows, weightsReady } = useSheetRows(state)
+  const [params, setParams] = useSearchParams()
+  const openId = params.get('trip')
+  const open = openId ? (rows.find((r) => r.id === openId) ?? null) : null
+  const [inboxOpen, setInboxOpen] = useState(false)
+
+  const setTrip = useCallback(
+    (id: string | null) => {
+      setParams((prev) => {
+        const p = new URLSearchParams(prev)
+        // Links from before the tabs went away still land on the sheet.
+        p.delete('tab')
+        if (id) p.set('trip', id)
+        else p.delete('trip')
+        return p
+      })
+    },
+    [setParams],
+  )
+  const openTrip = useCallback((id: string) => setTrip(id), [setTrip])
+  const closeTrip = useCallback(() => setTrip(null), [setTrip])
+
+  const waiting = invoicesWaiting(state)
+  const loading = state.mode === 'loading' && state.bundles.length === 0
 
   return (
-    <div className="lgr">
+    <div className="lgr lgr--wide">
       <header className="lgr-head">
         <div style={{ minWidth: 0 }}>
-          <div className="lgr-kicker">Money</div>
-          <h1 className="lgr-h1">Trip ledger</h1>
-          <p className="lgr-sub">
-            One record per trip. Statuses come from documents and QuickBooks, never from a typed box.
-          </p>
+          <h1 className="lgr-h1">Financials</h1>
+          <p className="lgr-sub">One line per trip. Tap a trip to see its money and mark it invoiced or paid.</p>
         </div>
-        <div style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-          {state.mode === 'live' ? (
-            <>
-              <button
-                type="button"
-                className="lgr-link lgr-link--tap"
-                disabled={state.busy}
-                title="Choose the file from Lovable's Financials export. Only trips not here yet are added."
-                onClick={() => sheetInput.current?.click()}
-              >
-                Bring in a fresh sheet
-              </button>
-              <input
-                ref={sheetInput}
-                type="file"
-                accept=".csv,.zip,text/csv,application/zip"
-                style={{ display: 'none' }}
-                onChange={(e) => void onSheetFile(e)}
-              />
-            </>
-          ) : null}
-          <Link className="lgr-link lgr-link--tap" to="/financials/sheet">
-            Old sheet
-          </Link>
+        <div className="lgr-head-side">
+          <span className="lgr-quiet" title="Nothing on this page reads from QuickBooks or writes to it.">
+            QuickBooks: off
+          </span>
+          <ImportMenu state={state} />
         </div>
       </header>
 
@@ -140,22 +159,9 @@ export default function LedgerPage() {
             ) : null}
           </span>
           {state.mode === 'signed_out' ? (
-            <Link
-              className="lgr-btn lgr-btn--gold"
-              to={`/staff/sign-in?next=${encodeURIComponent('/financials')}`}
-            >
+            <Link className="lgr-btn lgr-btn--gold" to={`/staff/sign-in?next=${encodeURIComponent('/financials')}`}>
               Sign in with a code
             </Link>
-          ) : null}
-          {state.mode === 'live' && state.bundles.length === 0 && oldSheetTripCount() > 0 ? (
-            <button
-              type="button"
-              className="lgr-btn lgr-btn--gold"
-              disabled={state.busy}
-              onClick={() => void importOldSheetToLive()}
-            >
-              Bring in the old sheet ({oldSheetTripCount()} trips)
-            </button>
           ) : null}
         </div>
       ) : null}
@@ -165,34 +171,31 @@ export default function LedgerPage() {
         </div>
       ) : null}
 
-      <nav className="lgr-tabs" aria-label="Ledger screens">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={tab === t.id ? 'is-on' : ''}
-            aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => go({ tab: t.id })}
-          >
-            {t.label}
-            {counts[t.id] != null ? (
-              <span className={`n ${t.id === 'exceptions' && exceptions > 0 ? 'is-hot' : ''}`}>{counts[t.id]}</span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+      {loading ? null : <ToPay state={state} rows={rows} onOpenTrip={openTrip} />}
 
-      {state.mode === 'loading' && state.bundles.length === 0 ? (
-        <div className="lgr-glass lgr-empty">Loading the ledger…</div>
-      ) : tab === 'trips' ? (
-        <TripsTab state={state} rows={rows} onOpen={openTrip} />
-      ) : tab === 'exceptions' ? (
-        <ExceptionsTab state={state} rows={rows} w9={w9} onOpenTrip={openTrip} onGoToCheck={() => go({ tab: 'check' })} />
-      ) : tab === 'cash' ? (
-        <CashTab state={state} onOpenTrip={openTrip} />
-      ) : (
-        <CheckTab state={state} onOpenTrip={openTrip} />
-      )}
+      <details
+        className="lgr-glass lgr-card lgr-details"
+        open={inboxOpen}
+        onToggle={(e) => setInboxOpen(e.currentTarget.open)}
+      >
+        <summary>
+          <span>
+            Invoices from operators
+            <small>Add one by hand, or have them arrive from email.</small>
+          </span>
+          {waiting > 0 ? <span className="lgr-chip lgr-chip--gold">{waiting} waiting</span> : null}
+        </summary>
+        {/* Built only when opened: the mailbox check does not run for a folded section. */}
+        {inboxOpen ? (
+          <div className="lgr-fold">
+            <InvoiceInbox state={state} rows={rows} onOpenTrip={openTrip} />
+          </div>
+        ) : null}
+      </details>
+
+      <SheetTable rows={rows} weightsReady={weightsReady} loading={loading} onOpen={openTrip} />
+
+      {loading ? null : <SheetRules state={state} />}
 
       {open ? <TripDetail state={state} row={open} onClose={closeTrip} /> : null}
     </div>

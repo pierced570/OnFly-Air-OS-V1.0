@@ -15,7 +15,7 @@ import {
   type FinancialRecord,
   type FinancialVendorLine,
 } from '../financials'
-import { addDays, payTermDays } from './cash'
+import { addDays, payTermDays } from './payTerms'
 import { parseCents, toCents, type Bps, type Cents } from './money'
 import { findPoCollisions, normalizePo } from './poKey'
 import type {

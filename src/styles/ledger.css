@@ -1,5 +1,5 @@
 /* ==========================================================
-   Trip ledger ("Money") — staff-side glass.
+   Financials — the trips sheet, staff-side glass.
    Built on the ofa-glass tokens; dark, gold, calm. Never navy.
    Phone first: one column at 390 px, tap targets 44 px or more.
    ========================================================== */
@@ -42,8 +42,9 @@ html[data-appearance="light"] .lgr{
 
 /* ---- Header ---- */
 .lgr-head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
-.lgr-kicker{font:600 11px/1.3 var(--ofa-font);letter-spacing:.2em;text-transform:uppercase;color:var(--lgr-gold-text)}
-.lgr-h1{margin:4px 0 0;font:600 26px/1.15 var(--ofa-font);letter-spacing:-.02em;color:var(--lgr-ink)}
+.lgr-head-side{display:flex;align-items:center;gap:12px;margin-left:auto}
+.lgr-quiet{font:500 12px/1.3 var(--ofa-font);color:var(--lgr-dim);white-space:nowrap}
+.lgr-h1{margin:0;font:600 26px/1.15 var(--ofa-font);letter-spacing:-.02em;color:var(--lgr-ink)}
 .lgr-sub{margin:6px 0 0;font:400 13.5px/1.45 var(--ofa-font);color:var(--lgr-mute);max-width:60ch}
 .lgr-link{background:none;border:0;padding:0;color:var(--lgr-gold-text);font:500 13px/1.3 var(--ofa-font);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .lgr-link--tap{display:inline-flex;align-items:center;min-height:44px}
@@ -53,22 +54,6 @@ html[data-appearance="light"] .lgr{
 .lgr-notice b{font-weight:600}
 .lgr-notice{flex-wrap:wrap;align-items:center}
 .lgr-notice>span{flex:1 1 220px}
-
-/* ---- Tabs ---- */
-.lgr-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border-radius:14px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft)}
-.lgr-tabs button{position:relative;min-height:46px;padding:4px 4px;border-radius:11px;border:0;background:transparent;color:var(--lgr-mute);font:500 13px/1.15 var(--ofa-font);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0}
-.lgr-tabs button.is-on{color:var(--lgr-ink);background:linear-gradient(90deg,rgba(227,179,65,.3),rgba(255,255,255,.1))}
-.lgr-tabs .n{font:600 10.5px/1 var(--ofa-mono);padding:2px 6px;border-radius:999px;background:var(--lgr-fill-2);color:var(--lgr-mute)}
-.lgr-tabs .n.is-hot{background:rgba(227,179,65,.22);color:var(--lgr-gold-text)}
-@media (min-width:760px){.lgr-tabs{display:inline-grid;grid-template-columns:repeat(4,minmax(140px,1fr));align-self:flex-start}.lgr-tabs button{flex-direction:row;gap:8px;font-size:14px}}
-
-/* ---- Tiles ---- */
-.lgr-tiles{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
-@media (min-width:900px){.lgr-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.lgr-tile{padding:12px 13px;border-radius:14px;min-width:0}
-.lgr-tile .v{margin-top:6px;font:600 19px/1.1 var(--ofa-mono);letter-spacing:-.01em;color:var(--lgr-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.lgr-tile .s{margin-top:5px;font:400 12px/1.35 var(--ofa-font);color:var(--lgr-mute)}
-@media (min-width:760px){.lgr-tile .v{font-size:22px}}
 
 /* ---- Controls ---- */
 .lgr-input{height:46px;width:100%;min-width:0;padding:0 12px;border-radius:11px;background:var(--lgr-input);border:1px solid var(--lgr-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);color:var(--lgr-ink);font:400 16px/1 var(--ofa-font);outline:0;color-scheme:var(--lgr-scheme)}
@@ -88,9 +73,6 @@ html[data-appearance="light"] .lgr{
 .lgr-row-btns{display:flex;flex-wrap:wrap;gap:8px}
 .lgr-row-btns > *{flex:1 1 140px}
 @media (min-width:760px){.lgr-row-btns > *{flex:0 0 auto}}
-.lgr-filters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
-.lgr-filters::-webkit-scrollbar{display:none}
-@media (min-width:760px){.lgr-filters{margin:0;padding:0;flex-wrap:wrap;overflow:visible}}
 .lgr-chipbtn{flex-shrink:0;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--lgr-line);background:var(--lgr-fill);color:var(--lgr-mute);font:500 13px/1 var(--ofa-font);cursor:pointer;white-space:nowrap}
 .lgr-chipbtn.is-on{color:var(--lgr-ink);border-color:var(--lgr-line-strong);background:var(--lgr-fill-2)}
 .lgr-chipbtn .n{font-family:var(--ofa-mono);opacity:.65}
@@ -103,34 +85,14 @@ html[data-appearance="light"] .lgr{
 .lgr-chip--green{color:var(--lgr-green-text);border-color:rgba(95,163,111,.45);background:var(--lgr-green-fill)}
 .lgr-chip--red{color:var(--lgr-red-text);border-color:rgba(194,70,52,.5);background:var(--lgr-red-fill)}
 
-/* ---- Trip list ---- */
+/* ---- Shared trip words ---- */
 .lgr-list{display:flex;flex-direction:column;gap:10px}
-.lgr-trip{display:grid;gap:10px;padding:14px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0}
-.lgr-trip:hover{border-color:var(--lgr-line-strong)}
 .lgr-trip-top{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;min-width:0}
 .lgr-po{font:700 15px/1.2 var(--ofa-mono);letter-spacing:.03em;color:var(--lgr-gold-text);overflow-wrap:anywhere}
 .lgr-client{margin-top:4px;font:600 16px/1.25 var(--ofa-font);letter-spacing:-.01em;color:var(--lgr-ink);overflow-wrap:anywhere}
 .lgr-meta{margin-top:3px;font:400 12.5px/1.4 var(--ofa-font);color:var(--lgr-mute);overflow-wrap:anywhere}
-.lgr-margin{flex-shrink:0;text-align:right}
-.lgr-margin .v{font:700 17px/1.1 var(--ofa-mono);font-variant-numeric:tabular-nums}
-.lgr-margin .k{margin-top:4px;font:400 11.5px/1.2 var(--ofa-font);color:var(--lgr-mute)}
-.lgr-nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;font:400 13px/1.3 var(--ofa-font)}
-.lgr-nums .k{display:block;font:600 10px/1.2 var(--ofa-font);letter-spacing:.1em;text-transform:uppercase;color:var(--lgr-mute);margin-bottom:3px}
-.lgr-nums .v{font:600 14px/1.2 var(--ofa-mono);font-variant-numeric:tabular-nums;color:var(--lgr-ink)}
-@media (min-width:900px){
-  .lgr-trip{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.25fr);align-items:center;column-gap:20px}
-  .lgr-trip > .lgr-chips{grid-column:1 / -1}
-}
 
-/* ---- Status stepper: eight steps in one line ---- */
-.lgr-steps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;min-width:0}
-.lgr-step{height:6px;border-radius:3px;background:var(--lgr-fill-2);border:1px solid var(--lgr-line-soft)}
-.lgr-step.is-done{background:#C9A227;border-color:#C9A227}
-.lgr-step.is-sheet{background:repeating-linear-gradient(135deg,rgba(201,162,39,.75) 0 3px,rgba(201,162,39,.2) 3px 6px);border-color:rgba(201,162,39,.6)}
-.lgr-step.is-skip{background:transparent;border-style:dashed}
-.lgr-step.is-next{border-color:var(--lgr-line-strong);background:var(--lgr-fill-2);box-shadow:0 0 0 2px rgba(227,179,65,.18)}
-.lgr-steps-cap{margin-top:6px;font:500 12.5px/1.3 var(--ofa-font);color:var(--lgr-ink)}
-.lgr-steps-cap span{color:var(--lgr-mute);font-weight:400}
+/* ---- Where it stands: the steps written out ---- */
 .lgr-steplist{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none}
 .lgr-steplist li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--lgr-line-soft)}
 .lgr-steplist li:last-child{border-bottom:0}
@@ -153,48 +115,23 @@ html[data-appearance="light"] .lgr{
 .lgr-line .r{flex-shrink:0;text-align:right;font:600 14px/1.3 var(--ofa-mono);font-variant-numeric:tabular-nums;color:var(--lgr-ink)}
 .lgr-line.is-total{border-top:1px solid var(--lgr-line);border-bottom:0;margin-top:2px;padding-top:11px}
 .lgr-line.is-total .l{font-weight:600}
+.lgr-line.is-total .l small{font-weight:400}
+.lgr-line .r .lgr-words{font:500 13px/1.3 var(--ofa-font)}
 .lgr-line.is-total .r{font-size:16px}
-/* A whole row that opens its trip when tapped. */
-.lgr-rowbtn{width:100%;min-height:44px;background:none;border-left:0;border-right:0;border-top:0;border-radius:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.lgr-trip-top.lgr-rowbtn{border:0;padding:0}
-.lgr-rowbtn:hover .lgr-gold{text-decoration:underline;text-underline-offset:3px}
 .lgr-empty{padding:22px 14px;text-align:center;font:400 13.5px/1.5 var(--ofa-font);color:var(--lgr-mute)}
-.lgr-two{display:grid;gap:14px}
-@media (min-width:900px){.lgr-two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
 .lgr-form{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .lgr-form .full{grid-column:1 / -1}
 @media (min-width:760px){.lgr-form--3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Fills the row on a phone, sits beside the others from a tablet up. */
+.lgr-field--wide{grid-column:1 / -1}
+@media (min-width:760px){.lgr-field--wide{grid-column:auto}}
+.lgr-rules-note{margin:10px 0 12px}
 
-/* ---- The two numbers that disagree ---- */
+/* ---- Two numbers side by side ---- */
 .lgr-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .lgr-pair > div{padding:9px 11px;border-radius:11px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft);min-width:0}
 .lgr-pair .k{font:600 10px/1.25 var(--ofa-font);letter-spacing:.09em;text-transform:uppercase;color:var(--lgr-mute);overflow-wrap:anywhere}
 .lgr-pair .v{margin-top:5px;font:600 15px/1.2 var(--ofa-mono);font-variant-numeric:tabular-nums;color:var(--lgr-ink);overflow-wrap:anywhere}
-.lgr-finding{padding:12px 0;border-bottom:1px solid var(--lgr-line-soft);display:flex;flex-direction:column;gap:8px;min-width:0}
-.lgr-finding:last-child{border-bottom:0;padding-bottom:0}
-.lgr-finding .t{font:600 14px/1.3 var(--ofa-font);color:var(--lgr-ink);overflow-wrap:anywhere}
-.lgr-finding .d{font:400 13px/1.45 var(--ofa-font);color:var(--lgr-mute);overflow-wrap:anywhere}
-
-/* ---- 1099 totals: a table on a desk, two lines per operator on a phone ---- */
-.lgr-tax{display:flex;flex-direction:column;min-width:0}
-.lgr-tax-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;grid-template-areas:"name name paid paid" "pay w9 form ex";gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--lgr-line-soft);font:400 13.5px/1.35 var(--ofa-font);color:var(--lgr-ink);min-width:0}
-.lgr-tax-row:last-child{border-bottom:0}
-.lgr-tax-row > *{min-width:0}
-.lgr-tax-row .name{grid-area:name;font-weight:600;overflow-wrap:anywhere}
-.lgr-tax-row .name small{display:block;margin-top:2px;font-weight:400;font-size:12px;color:var(--lgr-mute)}
-.lgr-tax-row .paid{grid-area:paid;text-align:right;font:600 14px/1.3 var(--ofa-mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.lgr-tax-row .pay{grid-area:pay}.lgr-tax-row .w9{grid-area:w9}.lgr-tax-row .form{grid-area:form}.lgr-tax-row .ex{grid-area:ex}
-.lgr-tax-row .k{display:block;margin-bottom:3px;font:600 10px/1.2 var(--ofa-font);letter-spacing:.1em;text-transform:uppercase;color:var(--lgr-mute)}
-.lgr-tax-row.lgr-tax-head{display:none}
-.lgr-check{display:inline-flex;align-items:center;gap:8px;min-width:44px;min-height:44px;font:500 13px/1 var(--ofa-font);color:var(--lgr-mute);cursor:pointer}
-.lgr-check input{flex-shrink:0;width:22px;height:22px;margin:0;accent-color:#C9A227;color-scheme:var(--lgr-scheme);cursor:pointer}
-.lgr-check input:disabled{cursor:not-allowed}
-@media (min-width:760px){
-  .lgr-tax-row{grid-template-columns:minmax(0,1fr) 130px 84px 96px 96px 64px;grid-template-areas:"name paid pay w9 form ex";gap:14px;padding:6px 0}
-  .lgr-tax-row .k,.lgr-check span{display:none}
-  .lgr-tax-row.lgr-tax-head{display:grid;padding:0 0 8px;font:600 10px/1.2 var(--ofa-font);letter-spacing:.1em;text-transform:uppercase;color:var(--lgr-mute)}
-  .lgr-tax-head .name,.lgr-tax-head .paid{font:inherit}
-}
 
 /* ---- Upload box ---- */
 .lgr-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px;padding:16px;border-radius:16px;border:1.5px dashed var(--lgr-line-strong);background:var(--lgr-fill);text-align:center;cursor:pointer;font:400 13px/1.45 var(--ofa-font);color:var(--lgr-mute)}
@@ -204,17 +141,12 @@ html[data-appearance="light"] .lgr{
 
 /* ---- Trip sheet (full screen on a phone, side panel on a desk) ---- */
 .lgr-scrim{position:fixed;inset:0;z-index:60;background:var(--lgr-scrim);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;justify-content:flex-end}
-.lgr-sheet{width:100%;max-width:640px;height:100%;overflow-y:auto;overscroll-behavior:contain;background:var(--lgr-sheet);border-left:1px solid var(--lgr-line);box-shadow:-30px 0 80px rgba(0,0,0,.4);padding:14px 14px 40px;display:flex;flex-direction:column;gap:14px;color:var(--lgr-ink);font-family:var(--ofa-font)}
-@media (min-width:760px){.lgr-sheet{padding:22px 22px 40px}}
-.lgr-sheet-head{position:sticky;top:-14px;z-index:2;margin:-14px -14px 0;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--lgr-sheet);border-bottom:1px solid var(--lgr-line-soft)}
-@media (min-width:760px){.lgr-sheet-head{top:-22px;margin:-22px -22px 0;padding:14px 22px}}
+.lgr-sheet{width:100%;max-width:640px;height:100%;overflow-y:auto;overscroll-behavior:contain;background:var(--lgr-sheet);border-left:1px solid var(--lgr-line);box-shadow:-30px 0 80px rgba(0,0,0,.4);padding:0 14px 40px;display:flex;flex-direction:column;gap:14px;color:var(--lgr-ink);font-family:var(--ofa-font)}
+@media (min-width:760px){.lgr-sheet{padding:0 22px 40px}}
+/* The head stays put while the panel scrolls under it. */
+.lgr-sheet-head{position:sticky;top:0;z-index:2;margin:0 -14px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--lgr-sheet);border-bottom:1px solid var(--lgr-line-soft)}
+@media (min-width:760px){.lgr-sheet-head{margin:0 -22px;padding:14px 22px}}
 .lgr-x{flex-shrink:0;width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--lgr-fill);border:1px solid var(--lgr-line);color:var(--lgr-ink);font:500 20px/1 var(--ofa-font);cursor:pointer}
-.lgr-post{padding:11px 12px;border-radius:12px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft);display:flex;flex-direction:column;gap:6px;min-width:0}
-.lgr-post .t{display:flex;gap:10px;justify-content:space-between;align-items:baseline;font:600 13.5px/1.3 var(--ofa-font);color:var(--lgr-ink)}
-.lgr-post .t b{font:600 14px/1.2 var(--ofa-mono);flex-shrink:0}
-.lgr-post .d{font:400 12.5px/1.45 var(--ofa-font);color:var(--lgr-mute);overflow-wrap:anywhere}
-.lgr-post .ln{display:flex;justify-content:space-between;gap:10px;font:400 12.5px/1.4 var(--ofa-font);color:var(--lgr-mute)}
-.lgr-post .ln span:last-child{font-family:var(--ofa-mono);flex-shrink:0}
 .lgr-details > summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;font:600 14px/1.3 var(--ofa-font);color:var(--lgr-ink)}
 .lgr-details > summary::-webkit-details-marker{display:none}
 .lgr-details > summary::after{content:"+";font:500 18px/1 var(--ofa-font);color:var(--lgr-mute)}
@@ -224,3 +156,120 @@ html[data-appearance="light"] .lgr{
 /* The mailbox script, shown once: small, scrolls inside its own box. */
 .lgr-code{display:block;width:100%;min-width:0;max-height:240px;padding:10px 12px;border-radius:11px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft);color:var(--lgr-ink);font:400 11.5px/1.5 var(--ofa-mono);white-space:pre;overflow:auto;resize:vertical}
 @media (prefers-reduced-motion:no-preference){.lgr-rise{animation:ofaRise .24s ease-out both}}
+
+/* ---- The sheet: wide page, tools, table on a desk, cards on a phone ---- */
+.lgr--wide{max-width:1560px}
+.lgr-menu{position:relative}
+.lgr-menu > summary{list-style:none}
+.lgr-menu > summary::-webkit-details-marker{display:none}
+.lgr-menu[open] > summary{border-color:rgba(227,179,65,.65);color:var(--lgr-gold-text)}
+.lgr-menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(330px,calc(100vw - 28px));padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--lgr-sheet);backdrop-filter:none;-webkit-backdrop-filter:none}
+.lgr-details > summary > span:first-child{flex:1 1 auto;min-width:0}
+.lgr-details > summary small{display:block;margin-top:3px;font:400 12.5px/1.4 var(--ofa-font);color:var(--lgr-mute)}
+.lgr-fold{display:flex;flex-direction:column;gap:14px;min-width:0}
+.lgr-sheetwrap{display:flex;flex-direction:column;gap:10px;min-width:0}
+.lgr-tools{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.lgr-tools-search{grid-column:1 / -1}
+.lgr-tools--chips{display:flex;flex-wrap:wrap;align-items:center}
+.lgr-tools-csv{margin-left:auto}
+.lgr-totals{margin:0;font:400 12.5px/1.5 var(--ofa-font);color:var(--lgr-mute);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lgr-tablebox{display:none}
+.lgr-cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.lgr-tripcard{display:flex;flex-direction:column;gap:8px;width:100%;padding:14px;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.lgr-tripcard:hover{border-color:var(--lgr-line-strong)}
+.lgr-tripcard .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font:400 12.5px/1.3 var(--ofa-font)}
+.lgr-tripcard .lgr-client,.lgr-tripcard .lgr-meta{margin-top:0}
+.lgr-tripcard .nums,.lgr-tripcard .states{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.lgr-tripcard .states{padding-top:10px;border-top:1px solid var(--lgr-line-soft)}
+.lgr-tripcard .nums > span,.lgr-tripcard .states > span{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.lgr-tripcard .k{font:600 10px/1.2 var(--ofa-font);letter-spacing:.1em;text-transform:uppercase;color:var(--lgr-mute)}
+.lgr-tripcard .v{font:600 14px/1.25 var(--ofa-mono);font-variant-numeric:tabular-nums;color:var(--lgr-ink)}
+.lgr-tripcard .v--tax{font:500 13px/1.3 var(--ofa-font)}
+.lgr-tripcard .v--tax .lgr-mono{font:600 14px/1.25 var(--ofa-mono)}
+.lgr-tripcard .lgr-taxcell{align-items:flex-start;text-align:left}
+.lgr-cell-line{display:block}
+.lgr-cell-line + .lgr-cell-line{margin-top:3px}
+.lgr-taxcell{display:inline-flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.lgr-taxcell small{font:400 10.5px/1.25 var(--ofa-font);white-space:nowrap}
+.lgr-taxflag{color:var(--lgr-gold-text);font-weight:500}
+.lgr-statecell{display:inline-flex;flex-direction:column;align-items:flex-start;gap:3px}
+.lgr-statecell small{font:400 11px/1.2 var(--ofa-font)}
+.lgr-chip--state{white-space:nowrap}
+.lgr-cell-line small{display:block;margin-top:1px;font-size:11px;color:var(--lgr-mute)}
+.lgr-chip--tiny{margin-left:5px;padding:2px 7px;font-size:10.5px;vertical-align:1px}
+@media (min-width:760px){
+  .lgr-tools{grid-template-columns:minmax(0,1fr) 220px 200px}
+  .lgr-tools-search{grid-column:auto}
+}
+@media (min-width:900px){.lgr-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* A table from a laptop up. Below that the same trips are cards, so nothing scrolls sideways. */
+@media (min-width:1280px){
+  .lgr-tools{grid-template-columns:minmax(0,1fr) 240px}
+  .lgr-tools-sort{display:none}
+  .lgr-cards{display:none}
+  .lgr-totals{text-align:right}
+  .lgr-tablebox{display:block;overflow-x:auto;border-radius:16px}
+  .lgr-table{width:100%;border-collapse:collapse;font:400 12px/1.35 var(--ofa-font);color:var(--lgr-ink)}
+  .lgr-table .lgr-mono{font-size:11.5px;letter-spacing:0}
+  .lgr-table .lgr-chip{padding:3px 7px;font-size:11px}
+  .lgr-table th{padding:0;text-align:left;vertical-align:bottom;border-bottom:1px solid var(--lgr-line)}
+  .lgr-table th button{display:flex;align-items:flex-end;gap:4px;width:100%;min-height:44px;padding:8px 4px;background:none;border:0;color:var(--lgr-mute);font:600 10.5px/1.25 var(--ofa-font);letter-spacing:.06em;text-transform:uppercase;text-align:left;cursor:pointer}
+  .lgr-table th button:hover{color:var(--lgr-ink)}
+  .lgr-table th button.is-on{color:var(--lgr-gold-text)}
+  .lgr-table th.is-num button{justify-content:flex-end;text-align:right}
+  .lgr-table th .arrow{flex-shrink:0;width:8px;font-size:8px;line-height:13px}
+  .lgr-table td{padding:10px 4px;border-bottom:1px solid var(--lgr-line-soft);vertical-align:top;overflow-wrap:anywhere}
+  .lgr-table tbody tr{cursor:pointer}
+  .lgr-table tbody tr:hover{background:var(--lgr-fill)}
+  .lgr-table tbody tr:last-child td{border-bottom:0}
+  .lgr-table td.is-num{text-align:right}
+  .lgr-table td.c-num,.lgr-table td.c-date,.lgr-table td.c-po{white-space:nowrap;overflow-wrap:normal}
+  .lgr-table td.c-route{min-width:84px;overflow-wrap:normal}
+  .lgr-table td.c-tax{min-width:84px}
+  .lgr-table td.c-client,.lgr-table td.c-op{min-width:88px;overflow-wrap:break-word}
+  .lgr-table td.c-ac{min-width:76px;overflow-wrap:break-word}
+  .lgr-table th:first-child button,.lgr-table td:first-child{padding-left:12px}
+  .lgr-table th:last-child button,.lgr-table td:last-child{padding-right:12px}
+  .lgr-pobtn{background:none;border:0;padding:0;color:var(--lgr-gold-text);font:700 11.5px/1.35 var(--ofa-mono);cursor:pointer;text-align:left}
+  .lgr-pobtn:hover{text-decoration:underline;text-underline-offset:3px}
+}
+@media (min-width:1280px) and (max-width:1439px){.lgr--wide{padding-left:16px;padding-right:16px}}
+/* Room to breathe on a wide desk. */
+@media (min-width:1440px){
+  .lgr-table{font-size:12.5px}
+  .lgr-table .lgr-mono,.lgr-pobtn{font-size:12px}
+  .lgr-table th button{padding:8px 7px}
+  .lgr-table td{padding:10px 7px}
+  .lgr-table th:first-child button,.lgr-table td:first-child{padding-left:14px}
+  .lgr-table th:last-child button,.lgr-table td:last-child{padding-right:14px}
+}
+
+/* ---- To pay ---- */
+.lgr-topay{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lgr-topay-item{display:flex;flex-direction:column;gap:10px;padding:10px 0;border-bottom:1px solid var(--lgr-line-soft);min-width:0}
+.lgr-topay-item:first-child{padding-top:0}
+.lgr-topay-item:last-child{border-bottom:0;padding-bottom:0}
+.lgr-topay-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who who" "amt btn";gap:8px 12px;align-items:center;min-width:0}
+.lgr-topay-who{grid-area:who;display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:44px;min-width:0;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lgr-topay-who .n{font:600 14.5px/1.25 var(--ofa-font);color:var(--lgr-ink);overflow-wrap:anywhere}
+.lgr-topay-who .t{font:400 12.5px/1.4 var(--ofa-font);color:var(--lgr-mute);overflow-wrap:anywhere}
+.lgr-topay-who:hover .n{text-decoration:underline;text-underline-offset:3px}
+.lgr-topay-amt{grid-area:amt;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.lgr-topay-amt .lgr-mono{font:600 15px/1.2 var(--ofa-mono);color:var(--lgr-ink)}
+.lgr-topay-row > .lgr-btn{grid-area:btn}
+@media (min-width:760px){.lgr-topay-row{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"who amt btn";gap:16px}}
+
+/* ---- Marking by hand (To pay and the side panel) ---- */
+.lgr-markform{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;background:var(--lgr-fill);border:1px solid var(--lgr-line-soft);min-width:0}
+.lgr-pay{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--lgr-line-soft);min-width:0}
+.lgr-pay-top{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;min-width:0}
+.lgr-pay-who{font:600 14px/1.3 var(--ofa-font);color:var(--lgr-ink);overflow-wrap:anywhere}
+.lgr-pay-top .lgr-chip{flex-shrink:0}
+/* The tax line and the way to type over it read as one row. */
+.lgr-taxblock{border-bottom:1px solid var(--lgr-line-soft)}
+.lgr-taxblock > .lgr-line{border-bottom:0}
+.lgr-taxedit{display:flex;flex-wrap:wrap;align-items:flex-end;gap:4px 16px;padding-bottom:6px}
+.lgr-taxedit .lgr-field{flex:1 1 140px}
+.lgr-taxedit .lgr-link:disabled{opacity:.45;cursor:not-allowed}
+.lgr-taxword{font-weight:600;color:var(--lgr-ink)}
+

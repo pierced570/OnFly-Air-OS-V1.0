@@ -1,36 +1,51 @@
 /**
- * One trip, opened from the Trips list: where it stands and why, the money,
- * each operator and their invoice, who paid the operator, every payment, the
- * documents, and the QuickBooks entries the app would make — shown as a dry
- * run. Nothing on this sheet posts to QuickBooks.
+ * One trip, opened from the Financials sheet: the money (with the tax line),
+ * who has been invoiced and paid, where the trip stands and why, and each
+ * operator with their invoice.
+ *
+ * The pay states are set here by hand. They are app-only records: nothing on
+ * this panel is sent to QuickBooks or to a bank.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  POSTING_MODE_LABELS,
+  PAY_BASIS_LABELS,
+  TRIP_TAX_PLACEMENT_NOTE,
   effectiveEvents,
   formatBps,
   formatCents,
   funderLabel,
-  planTripPostings,
   type FundingSource,
   type MoneyEvent,
   type MoneyEventKind,
   type OperatorAssignment,
-  type PlannedPosting,
-  type TripRow,
+  type OperatorPay,
+  type PayBasis,
+  type SheetTrip,
+  type TripMark,
 } from '@/domain/ledger'
-import { chooseFunding, dryRunPostings, inboxFileUrl, type ActionResult, type LedgerState } from '@/lib/ledgerStore'
 import {
+  chooseFunding,
+  clearTripMark,
+  inboxFileUrl,
+  markClientInvoiced,
+  markClientPaid,
+  markOperatorPaid,
+  setTypedTax,
+  type LedgerState,
+} from '@/lib/ledgerStore'
+import {
+  ClientStateChip,
   Line,
-  MissingChips,
+  MarkForm,
   Money,
+  OperatorStateChip,
   ResultNote,
   StatusList,
-  W9Hold,
+  centsFromInput,
+  centsToInput,
   formatDay,
-  fundingHeld,
   useAction,
 } from '@/pages/ledger/ledgerUi'
 
@@ -46,9 +61,21 @@ const EVENT_LABELS: Record<MoneyEventKind, string> = {
 }
 
 function eventSource(e: MoneyEvent): string {
-  if (e.source === 'quickbooks') return `In QuickBooks${e.qb_txn_type ? ` (${e.qb_txn_type})` : ''}`
-  if (e.source === 'sheet_import') return 'Typed on the old sheet — not confirmed'
-  return 'Entered by hand'
+  if (e.source === 'manual') return 'Marked by hand'
+  if (e.source === 'sheet_import') return 'From the old sheet'
+  return 'On the books'
+}
+
+/** "marked by hand · Jun 20, 2030 · by Desk · wire ref 12" */
+function basisLine(basis: PayBasis | null, on: string | null, mark: TripMark | null): string {
+  return [
+    basis ? PAY_BASIS_LABELS[basis] : null,
+    on ? formatDay(on) : null,
+    mark?.marked_by ? `by ${mark.marked_by}` : null,
+    mark?.note,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function FileLink({ id, bucket, path }: { id: string; bucket: string | null; path: string | null }) {
@@ -77,8 +104,19 @@ function FileLink({ id, bucket, path }: { id: string; bucket: string | null; pat
       </a>
     )
   }
-  if (!path) return <span className="lgr-mute">No file stored</span>
-  return <span className="lgr-mute">{tried ? 'File is stored; sign in to open it' : 'Finding the file…'}</span>
+  const quiet = { marginTop: 0 }
+  if (!path) {
+    return (
+      <div className="lgr-meta" style={quiet}>
+        No invoice file stored
+      </div>
+    )
+  }
+  return (
+    <div className="lgr-meta" style={quiet}>
+      {tried ? 'File is stored; sign in to open it' : 'Finding the file…'}
+    </div>
+  )
 }
 
 function FundingChoice({
@@ -87,12 +125,10 @@ function FundingChoice({
   assignment,
 }: {
   state: LedgerState
-  row: TripRow
+  row: SheetTrip
   assignment: OperatorAssignment
 }) {
   const action = useAction()
-  const [w9Saved, setW9Saved] = useState<ActionResult | null>(null)
-  const hold = fundingHeld(state, row.bundle, assignment.id)
   const own =
     row.bundle.fundings.find((f) => f.assignment_id === assignment.id) ??
     row.bundle.fundings.find((f) => f.assignment_id == null) ??
@@ -106,93 +142,367 @@ function FundingChoice({
   ]
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <div className="lgr-eyebrow">Who pays this operator</div>
-      {hold ? (
-        <>
-          {chosen !== 'undecided' ? (
-            <div className="lgr-meta" style={{ marginTop: 0 }}>
-              Chosen: <b>{chosen === 'own_cash' ? 'our cash' : chosen === 'funder' ? funder : 'card'}</b>.
-            </div>
-          ) : null}
-          <W9Hold state={state} hold={hold} onSaved={setW9Saved} />
-        </>
-      ) : (
-        <div className="lgr-row-btns">
-          {options.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              className={`lgr-btn ${chosen === o.id ? 'is-on' : ''}`}
-              disabled={!state.can_edit || action.busy}
-              aria-pressed={chosen === o.id}
-              onClick={() =>
-                void action.run(() =>
-                  chooseFunding({
-                    ledger_trip_id: row.id,
-                    assignment_id: assignment.id,
-                    source: o.id,
-                    funder_name: o.id === 'funder' ? funder : null,
-                  }),
-                )
-              }
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {chosen === 'undecided' && !hold ? (
-        <div className="lgr-meta">Not chosen yet. The Cash screen suggests one.</div>
-      ) : null}
-      <ResultNote result={action.result ?? w9Saved} />
+      <div className="lgr-eyebrow">Whose money pays this operator</div>
+      <div className="lgr-row-btns">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            className={`lgr-btn ${chosen === o.id ? 'is-on' : ''}`}
+            disabled={!state.can_edit || action.busy}
+            aria-pressed={chosen === o.id}
+            onClick={() =>
+              void action.run(() =>
+                chooseFunding({
+                  ledger_trip_id: row.id,
+                  assignment_id: assignment.id,
+                  source: o.id,
+                  funder_name: o.id === 'funder' ? funder : null,
+                }),
+              )
+            }
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <ResultNote result={action.result} />
     </div>
   )
 }
 
-function PostingCard({ p }: { p: PlannedPosting }) {
-  const tone =
-    p.mode === 'blocked' ? 'lgr-chip--red' : p.mode === 'would_post' ? 'lgr-chip--gold' : p.mode === 'in_quickbooks' ? 'lgr-chip--green' : ''
+// ---------------------------------------------------------------------------
+// Tax
+
+function TaxLine({ state, row }: { state: LedgerState; row: SheetTrip }) {
+  const { tax } = row
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const action = useAction()
+  const canType = state.can_edit && state.marks_ready
+
+  function start() {
+    setText(centsToInput(tax.cents ?? tax.computed_cents))
+    action.clear()
+    setOpen(true)
+  }
+
+  async function save() {
+    const cents = centsFromInput(text)
+    if (cents == null || cents < 0) {
+      await action.run(async () => ({ ok: false, message: 'Type the tax as an amount, like 412.50.' }))
+      return
+    }
+    const out = await action.run(() => setTypedTax(row.id, cents))
+    if (out.ok) setOpen(false)
+  }
+
+  const hasAmount = tax.cents != null && (tax.typed || tax.kind === 'taxed')
+  const value = hasAmount ? (
+    <Money cents={tax.cents} />
+  ) : tax.kind === 'under_weight' ? (
+    <span className="lgr-words">{tax.label}</span>
+  ) : tax.kind === 'no_price' ? (
+    '—'
+  ) : (
+    <span className="lgr-words lgr-gold">Not known</span>
+  )
+
   return (
-    <div className="lgr-post">
-      <div className="t">
-        <span>{p.summary}</span>
-        <b>{formatCents(p.amount_cents)}</b>
-      </div>
-      <div className="lgr-chips">
-        <span className={`lgr-chip ${tone}`}>{POSTING_MODE_LABELS[p.mode]}</span>
-        {p.doc_number ? <span className="lgr-chip lgr-mono">No. {p.doc_number}</span> : null}
-        {p.txn_date ? <span className="lgr-chip">{formatDay(p.txn_date)}</span> : null}
-      </div>
-      {p.lines.map((l, i) => (
-        <div className="ln" key={`${l.account}-${i}`}>
-          <span>
-            {l.account || 'Account not set'} — {l.description}
-          </span>
-          <span>{formatCents(l.amount_cents)}</span>
+    <>
+      <div className="lgr-taxblock">
+      <Line
+        label={
+          <>
+            Tax{' '}
+            {tax.typed ? <span className="lgr-chip lgr-chip--gold lgr-chip--tiny">typed</span> : null}
+            {tax.flagged ? <span className="lgr-chip lgr-chip--gold lgr-chip--tiny">needs a look</span> : null}
+          </>
+        }
+        hint={
+          tax.kind === 'under_weight' ? undefined : (
+            <>
+              {tax.flagged ? <b className="lgr-taxword">{tax.label}. </b> : null}
+              {tax.detail}
+              {/* Where the tax sits only matters once there is an amount. */}
+              {hasAmount ? ` ${TRIP_TAX_PLACEMENT_NOTE}` : null}
+            </>
+          )
+        }
+        value={value}
+      />
+      {tax.kind !== 'no_price' ? (
+        <div className="lgr-taxedit">
+          {open ? (
+            <>
+              <label className="lgr-field">
+                <span>Tax amount</span>
+                <input
+                  className="lgr-input lgr-input--money"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={text}
+                  autoFocus
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void save()
+                  }}
+                />
+              </label>
+              <button type="button" className="lgr-btn lgr-btn--solid" disabled={action.busy} onClick={() => void save()}>
+                {action.busy ? 'Saving…' : 'Save'}
+              </button>
+              <button type="button" className="lgr-btn lgr-btn--quiet" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="lgr-link lgr-link--tap" disabled={!canType} onClick={start}>
+                {tax.typed ? 'Change the typed amount' : 'Type the tax amount'}
+              </button>
+              {tax.typed ? (
+                <button
+                  type="button"
+                  className="lgr-link lgr-link--tap"
+                  disabled={!canType || action.busy}
+                  onClick={() => void action.run(() => setTypedTax(row.id, null))}
+                >
+                  Go back to the worked-out amount
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
-      ))}
-      {p.blocked_by.map((g) => (
-        <div className="d lgr-bad" key={g.code}>
-          {g.message}
+      ) : null}
+      </div>
+      {action.result && !action.result.ok ? <ResultNote result={action.result} /> : null}
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Invoiced and paid
+
+type MarkTarget =
+  | { what: 'client_invoiced' }
+  | { what: 'client_paid' }
+  | { what: 'operator_paid'; assignment_id: string }
+
+const MARK_TITLES: Record<MarkTarget['what'], string> = {
+  client_invoiced: 'When was the client invoiced?',
+  client_paid: 'When did the client pay?',
+  operator_paid: 'When was the operator paid?',
+}
+
+const MARK_NOTE_HINTS: Record<MarkTarget['what'], string> = {
+  client_invoiced: 'Invoice number…',
+  client_paid: 'Check number, wire…',
+  operator_paid: 'Check number, wire…',
+}
+
+function sameTarget(a: MarkTarget | null, b: MarkTarget): boolean {
+  if (!a || a.what !== b.what) return false
+  return a.what !== 'operator_paid' || (b.what === 'operator_paid' && a.assignment_id === b.assignment_id)
+}
+
+function PayStates({ state, row }: { state: LedgerState; row: SheetTrip }) {
+  const { client, operators } = row
+  const [target, setTarget] = useState<MarkTarget | null>(null)
+  const action = useAction()
+  const canMark = state.can_edit && state.marks_ready
+  const noPrice = client.price_cents <= 0
+
+  function ask(next: MarkTarget) {
+    action.clear()
+    setTarget((cur) => (sameTarget(cur, next) ? null : next))
+  }
+
+  async function save(on: string, note: string) {
+    if (!target) return
+    const out = await action.run(() =>
+      target.what === 'client_invoiced'
+        ? markClientInvoiced({ ledger_trip_id: row.id, on, note })
+        : target.what === 'client_paid'
+          ? markClientPaid({ ledger_trip_id: row.id, on, note })
+          : markOperatorPaid({ ledger_trip_id: row.id, assignment_id: target.assignment_id, on, note }),
+    )
+    if (out.ok) setTarget(null)
+  }
+
+  function undo(mark: TripMark) {
+    setTarget(null)
+    void action.run(() => clearTripMark(mark.id))
+  }
+
+  const form = (t: MarkTarget) =>
+    sameTarget(target, t) ? (
+      <MarkForm
+        title={MARK_TITLES[t.what]}
+        notePlaceholder={MARK_NOTE_HINTS[t.what]}
+        busy={action.busy}
+        onSave={(on, note) => void save(on, note)}
+        onCancel={() => setTarget(null)}
+      />
+    ) : null
+
+  return (
+    <section className="lgr-glass lgr-card">
+      <h3>
+        Invoiced and paid
+        <small>Set by hand here. Kept in this app only: nothing is sent to QuickBooks or a bank.</small>
+      </h3>
+
+      {!state.marks_ready && state.mode === 'live' ? (
+        <div className="lgr-notice" role="note">
+          <span>Marking by hand is not switched on yet. It starts once the database update is applied (0060).</span>
         </div>
+      ) : null}
+
+      <div className="lgr-pay">
+        <div className="lgr-pay-top">
+          <div style={{ minWidth: 0 }}>
+            <div className="lgr-pay-who">Client</div>
+            <div className="lgr-meta" style={{ marginTop: 2 }}>
+              {noPrice
+                ? 'No client price on this trip yet'
+                : client.state === 'paid'
+                  ? basisLine(client.basis, client.paid_on, client.paid_mark)
+                  : client.state === 'invoiced'
+                    ? [
+                        basisLine(client.basis, client.invoiced_on, client.invoiced_mark),
+                        `${formatCents(client.open_cents)} still to come`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : `${formatCents(client.price_cents)} to invoice`}
+            </div>
+          </div>
+          <ClientStateChip state={client.state} />
+        </div>
+        {!noPrice ? (
+          <div className="lgr-row-btns">
+            {client.state === 'not_invoiced' ? (
+              <button
+                type="button"
+                className={`lgr-btn ${sameTarget(target, { what: 'client_invoiced' }) ? 'is-on' : ''}`}
+                disabled={!canMark}
+                onClick={() => ask({ what: 'client_invoiced' })}
+              >
+                Mark invoiced
+              </button>
+            ) : null}
+            {client.state !== 'paid' ? (
+              <button
+                type="button"
+                className={`lgr-btn ${sameTarget(target, { what: 'client_paid' }) ? 'is-on' : ''}`}
+                disabled={!canMark}
+                onClick={() => ask({ what: 'client_paid' })}
+              >
+                Mark client paid
+              </button>
+            ) : null}
+            {client.paid_mark ? (
+              <button type="button" className="lgr-btn lgr-btn--quiet" disabled={!canMark || action.busy} onClick={() => undo(client.paid_mark!)}>
+                Undo paid
+              </button>
+            ) : client.invoiced_mark && client.state === 'invoiced' ? (
+              <button type="button" className="lgr-btn lgr-btn--quiet" disabled={!canMark || action.busy} onClick={() => undo(client.invoiced_mark!)}>
+                Undo invoiced
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {form({ what: 'client_invoiced' })}
+        {form({ what: 'client_paid' })}
+      </div>
+
+      {operators.length === 0 ? <div className="lgr-meta">No operator on this trip yet.</div> : null}
+      {operators.map((o) => (
+        <OperatorPayRow
+          key={o.assignment_id}
+          o={o}
+          canMark={canMark}
+          busy={action.busy}
+          on={sameTarget(target, { what: 'operator_paid', assignment_id: o.assignment_id })}
+          onAsk={() => ask({ what: 'operator_paid', assignment_id: o.assignment_id })}
+          onUndo={undo}
+        >
+          {form({ what: 'operator_paid', assignment_id: o.assignment_id })}
+        </OperatorPayRow>
       ))}
+
+      <ResultNote result={action.result} />
+    </section>
+  )
+}
+
+function OperatorPayRow({
+  o,
+  canMark,
+  busy,
+  on,
+  onAsk,
+  onUndo,
+  children,
+}: {
+  o: OperatorPay
+  canMark: boolean
+  busy: boolean
+  on: boolean
+  onAsk: () => void
+  onUndo: (mark: TripMark) => void
+  children?: ReactNode
+}) {
+  const paid = o.state === 'paid'
+  return (
+    <div className="lgr-pay">
+      <div className="lgr-pay-top">
+        <div style={{ minWidth: 0 }}>
+          <div className="lgr-pay-who">{o.operator_name || 'Operator'}</div>
+          <div className="lgr-meta" style={{ marginTop: 2 }}>
+            {paid
+              ? basisLine(o.basis, o.paid_on, o.mark)
+              : o.cost_cents <= 0
+                ? 'No amount on this operator yet'
+                : [
+                    `${formatCents(o.open_cents)} to pay`,
+                    o.invoice_in ? 'their invoice is in' : 'their invoice has not arrived (this is the quote)',
+                  ].join(' · ')}
+          </div>
+        </div>
+        <OperatorStateChip state={o.state} />
+      </div>
+      {!paid || o.mark ? (
+        <div className="lgr-row-btns">
+          {!paid ? (
+            <button type="button" className={`lgr-btn ${on ? 'is-on' : ''}`} disabled={!canMark} onClick={onAsk}>
+              Mark operator paid
+            </button>
+          ) : (
+            <button type="button" className="lgr-btn lgr-btn--quiet" disabled={!canMark || busy} onClick={() => onUndo(o.mark!)}>
+              Undo paid
+            </button>
+          )}
+        </div>
+      ) : null}
+      {children}
     </div>
   )
 }
 
-export function TripDetail({ state, row, onClose }: { state: LedgerState; row: TripRow; onClose: () => void }) {
+// ---------------------------------------------------------------------------
+
+export function TripDetail({ state, row, onClose }: { state: LedgerState; row: SheetTrip; onClose: () => void }) {
   const { bundle, money } = row
   const { trip, assignments, invoice } = bundle
-  const dry = useAction()
 
-  const postings = useMemo(() => planTripPostings(bundle, state.settings), [bundle, state.settings])
-  const wouldPost = postings.filter((p) => p.mode === 'would_post').length
-  const events = useMemo(() => {
-    const live = new Set(effectiveEvents(bundle.events).map((e) => e.id))
-    return bundle.events
-      .filter((e) => live.has(e.id))
-      .sort((a, b) => (a.occurred_on ?? '').localeCompare(b.occurred_on ?? ''))
-  }, [bundle.events])
+  // Every payment on record, oldest first. The row's bundle already counts
+  // the hand marks as payments.
+  const events = useMemo(
+    () => [...effectiveEvents(bundle.events)].sort((a, b) => (a.occurred_on ?? '').localeCompare(b.occurred_on ?? '')),
+    [bundle.events],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -201,6 +511,8 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  const flags = row.missing.filter((m) => m.code === 'po_needs_fixing' || m.code === 'negative_margin')
 
   return (
     <div className="lgr-scrim" onClick={onClose}>
@@ -223,23 +535,46 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
           </button>
         </div>
 
-        <MissingChips items={row.missing} />
+        {flags.length ? (
+          <div className="lgr-chips">
+            {flags.map((m) => (
+              <span key={m.code} className="lgr-chip lgr-chip--red">
+                {m.label}
+              </span>
+            ))}
+          </div>
+        ) : null}
 
         <section className="lgr-glass lgr-card">
-          <h3>
-            Money
-            <small>Worked out from the invoice and the operator bills. Nothing here is typed.</small>
-          </h3>
+          <h3>Money</h3>
           <div className="lgr-rows">
-            <Line label="Client invoiced" value={<Money cents={money.invoiced_cents} />} />
+            <Line
+              label="Client invoice"
+              hint={
+                [
+                  invoice?.doc_number ? `No. ${invoice.doc_number}` : null,
+                  invoice?.due_date ? `due ${formatDay(invoice.due_date)}` : trip.pay_terms,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              }
+              value={<Money cents={money.invoiced_cents} />}
+            />
+            <TaxLine state={state} row={row} />
             <Line
               label="Operator cost"
-              hint={money.operator_cost_is_final ? 'From the operators’ final invoices' : 'Still a quote for at least one operator'}
+              hint={
+                assignments.length === 0
+                  ? undefined
+                  : money.operator_cost_is_final
+                    ? 'From the operator’s invoice'
+                    : 'Still the quote: the operator’s invoice has not arrived'
+              }
               value={<Money cents={-money.operator_cost_cents} />}
             />
             <Line
               label="Margin"
-              hint={money.margin_bps != null ? `${formatBps(money.margin_bps)} of the invoice` : undefined}
+              hint={money.margin_bps != null ? `${formatBps(money.margin_bps)} of the client invoice` : undefined}
               value={<Money cents={money.margin_cents} signed />}
               total
             />
@@ -249,45 +584,33 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
             {money.processing_fees_cents ? (
               <Line label="Card and processing fees" value={<Money cents={-money.processing_fees_cents} />} />
             ) : null}
-            {money.referral_cents ? <Line label="Referral" value={<Money cents={-money.referral_cents} />} /> : null}
+            {money.referral_cents ? (
+              <Line
+                label="Referral"
+                hint={bundle.referral?.name || undefined}
+                value={<Money cents={-money.referral_cents} />}
+              />
+            ) : null}
             <Line label="Net profit" value={<Money cents={money.net_profit_cents} signed />} total />
           </div>
-          <div className="lgr-pair">
-            <div>
-              <div className="k">Client still owes</div>
-              <div className="v">{formatCents(money.receivable_cents)}</div>
-            </div>
-            <div>
-              <div className="k">We still owe operators</div>
-              <div className="v">{formatCents(money.payable_cents)}</div>
-            </div>
-          </div>
-          {money.funder_owed_cents ? (
-            <div className="lgr-pair">
-              <div>
-                <div className="k">Owed to funder (advance + fee)</div>
-                <div className="v">{formatCents(money.funder_owed_cents)}</div>
-              </div>
-              <div>
-                <div className="k">Still to repay</div>
-                <div className="v">{formatCents(money.funder_balance_cents)}</div>
-              </div>
+          {row.tax.cents ? (
+            <div className="lgr-meta" style={{ marginTop: 0 }}>
+              Margin and net profit do not take the tax off.
             </div>
           ) : null}
         </section>
 
+        <PayStates state={state} row={row} />
+
         <section className="lgr-glass lgr-card">
-          <h3>
-            Where it stands
-            <small>Each step is ticked by a fact: a document, a QuickBooks entry or the trip itself.</small>
-          </h3>
+          <h3>Where it stands</h3>
           <StatusList status={row.status} />
         </section>
 
         <section className="lgr-glass lgr-card">
           <h3>
             {assignments.length > 1 ? `Operators (${assignments.length})` : 'Operator'}
-            {assignments.length > 1 ? <small>Each operator has their own bill. Costs are added together.</small> : null}
+            {assignments.length > 1 ? <small>Each operator has their own invoice. Costs are added together.</small> : null}
           </h3>
           {assignments.length === 0 ? <div className="lgr-meta">No operator on this trip yet.</div> : null}
           {assignments.map((a) => {
@@ -302,7 +625,7 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
                   />
                   <Line label="Quoted" value={<Money cents={a.quoted_cost_cents} />} />
                   <Line
-                    label="Final invoice"
+                    label="Their invoice"
                     hint={
                       a.final_cost_cents != null
                         ? [
@@ -314,11 +637,6 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
                         : 'Not received yet'
                     }
                     value={a.final_cost_cents != null ? <Money cents={a.final_cost_cents} /> : '—'}
-                  />
-                  <Line
-                    label="Bill in QuickBooks"
-                    hint={a.qb_bill_doc_number ? `No. ${a.qb_bill_doc_number}` : 'Not found by the last check'}
-                    value={a.qb_bill_amount_cents != null ? <Money cents={a.qb_bill_amount_cents} /> : '—'}
                   />
                 </div>
                 <FileLink
@@ -332,75 +650,21 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
           })}
         </section>
 
-        <section className="lgr-glass lgr-card">
-          <h3>Client invoice</h3>
-          {invoice ? (
-            <div className="lgr-rows">
-              <Line
-                label={invoice.doc_number ? `Invoice ${invoice.doc_number}` : 'Invoice'}
-                hint={
-                  [
-                    invoice.issued_on ? `sent ${formatDay(invoice.issued_on)}` : null,
-                    invoice.due_date ? `due ${formatDay(invoice.due_date)}` : trip.pay_terms,
-                    invoice.qb_invoice_id ? 'in QuickBooks' : 'not found in QuickBooks yet',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || undefined
-                }
-                value={<Money cents={invoice.amount_cents} />}
-              />
-              <Line label="Paid so far" value={<Money cents={money.client_paid_cents} />} />
-            </div>
-          ) : (
-            <div className="lgr-meta">No client invoice on this trip yet.</div>
-          )}
-        </section>
-
-        <section className="lgr-glass lgr-card">
-          <h3>
-            Payments
-            <small>A payment counts once it exists in QuickBooks and is linked to the invoice or bill.</small>
-          </h3>
-          {events.length === 0 ? (
-            <div className="lgr-meta">No payments recorded.</div>
-          ) : (
+        {events.length ? (
+          <details className="lgr-glass lgr-card lgr-details">
+            <summary>Payments on record · {events.length}</summary>
             <div className="lgr-rows">
               {events.map((e) => (
                 <Line
                   key={e.id}
                   label={EVENT_LABELS[e.kind]}
-                  hint={[formatDay(e.occurred_on), e.party, eventSource(e)].filter(Boolean).join(' · ')}
+                  hint={[formatDay(e.occurred_on), eventSource(e), e.memo].filter(Boolean).join(' · ')}
                   value={<Money cents={e.amount_cents} />}
                 />
               ))}
             </div>
-          )}
-        </section>
-
-        <section className="lgr-glass lgr-card">
-          <h3>
-            QuickBooks entries for this trip
-            <small>
-              A dry run: this is what would be entered. Payments are never entered by hand — they are matched to the
-              bank line inside QuickBooks.
-            </small>
-          </h3>
-          {postings.length === 0 ? <div className="lgr-meta">Nothing to enter for this trip.</div> : null}
-          {postings.map((p) => (
-            <PostingCard key={p.idempotency_key} p={p} />
-          ))}
-          {postings.length > 0 ? (
-            <button
-              type="button"
-              className="lgr-btn lgr-btn--gold"
-              disabled={dry.busy}
-              onClick={() => void dry.run(() => dryRunPostings(row.id, postings))}
-            >
-              {dry.busy ? 'Checking…' : `Send as a dry run (${wouldPost} to enter)`}
-            </button>
-          ) : null}
-          <ResultNote result={dry.result} />
-        </section>
+          </details>
+        ) : null}
 
         {trip.trip_id ? (
           <Link className="lgr-btn" to={`/trips/${trip.trip_id}`}>
@@ -408,6 +672,9 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: T
           </Link>
         ) : null}
         {trip.notes ? <p className="lgr-meta" style={{ margin: 0 }}>Note: {trip.notes}</p> : null}
+        <button type="button" className="lgr-btn lgr-btn--quiet" onClick={onClose}>
+          Back to the sheet
+        </button>
       </div>
     </div>
   )

@@ -41,8 +41,8 @@ export function fundingOwedCents(f: Funding, defaultBps: Bps): Cents {
 /**
  * Money events that count. QuickBooks is the record: once QuickBooks shows
  * a payment of a given kind (for the same operator, where the payment is
- * tied to one), the old sheet's typed "paid" for it is dropped rather than
- * added on top.
+ * tied to one), the old sheet's typed "paid" and any mark made by hand for
+ * it are dropped rather than added on top.
  */
 export function effectiveEvents(events: MoneyEvent[]): MoneyEvent[] {
   const scope = (e: MoneyEvent) => `${e.kind}|${e.assignment_id ?? ''}`

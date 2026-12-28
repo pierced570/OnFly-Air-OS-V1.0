@@ -14,32 +14,33 @@
  *
  * The page never fails silently: `mode`, `notice` and `error` say which of
  * these it is looking at.
+ *
+ * QuickBooks is off. Nothing in this store reads from it or writes to it: the
+ * pay states on the Financials sheet come from what a person marks by hand
+ * (`marks`), from the old sheet, and from payments already stored.
  */
 
 import type { FinancialRecord } from '@/domain/financials'
 import { planFreshSheet } from '@/domain/lovableImport/freshSheet'
 import {
   applyAcceptedInvoice,
-  applyBooksFacts,
   assignmentCostCents,
   bundleFromFinancialRecord,
   bundlesFromFinancialRecords,
+  clientPay,
   decideOperatorInvoice,
-  factsFromBooks,
   findKnownParty,
   funderNamesFromBundles,
   funderLabel,
-  fundingHold,
   inboxItemsFromTripDocuments,
   markPoCollisions,
   mergeInbox,
   normalizePo,
+  operatorPays,
   parsedFieldCount,
   resolveLedgerSettings,
-  runSyncCheck,
-  vendorKey,
+  tripMarkId,
   DEFAULT_LEDGER_SETTINGS,
-  type BooksSnapshot,
   type Cents,
   type Funding,
   type FundingSource,
@@ -51,38 +52,26 @@ import {
   type MoneyEvent,
   type OperatorAssignment,
   type ParsedOperatorInvoice,
-  type SyncCheckResult,
-  type VendorTaxRecord,
+  type TripMark,
+  type TripMarkKind,
 } from '@/domain/ledger'
 import {
+  deleteTripMark,
   loadLedgerFromDb,
   saveAssignments,
-  saveBooksEvents,
   saveBundles,
-  saveFindings,
   saveFunding,
   saveInboxItem,
-  saveInvoice,
   saveSettings,
-  saveVendorTax,
+  saveTripMark,
   writeAudit,
-  type StoredFinding,
 } from '@/lib/db/ledgerDb'
 import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
-import {
-  booksAreLive,
-  defaultCheckRange,
-  fetchBooksSnapshot,
-  sendPostPlanDryRun,
-  type BooksRange,
-  type PostPlanEcho,
-} from '@/lib/ledgerBooks'
 import { readEmailedInvoice, readInvoiceFile } from '@/lib/ledgerInvoiceReader'
 import { getSession } from '@/lib/staffStore'
 import { createSignedUrl, OPERATOR_DOCS_BUCKET, sanitizeFileName } from '@/lib/storage'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { listTrips, subscribeTrips } from '@/lib/tripStore'
-import type { PlannedPosting } from '@/domain/ledger'
 
 export type LedgerMode = 'demo' | 'signed_out' | 'loading' | 'live' | 'error'
 
@@ -103,26 +92,22 @@ export type LedgerState = {
   /** Stored inbox rows plus invoices handed in from the operator app. */
   inbox: InboxItem[]
   settings: LedgerSettings
-  /** Open findings from the last check against QuickBooks. */
-  findings: StoredFinding[]
-  last_check: (SyncCheckResult & { ran_at: string }) | null
-  /** The books as last read. `sample` means made up, for demo only. */
-  books: BooksSnapshot | null
-  /** Bank balance typed by a person when QuickBooks has not supplied one. */
-  typed_cash_cents: Cents | null
-  /** W-9 and 1099 records, one per operator. Demo: kept until the page reloads. */
-  vendor_tax: VendorTaxRecord[]
   /**
-   * The W-9 rule is on: the records above are the real picture. False while
-   * signed out, and in the live ledger until migration 0052 is applied — the
-   * funding choice then works as it did before.
+   * What people marked by hand: client invoiced, client paid, operator paid,
+   * and a tax amount typed over the worked-out one. App-only records. Demo:
+   * kept until the page reloads.
    */
-  w9_ready: boolean
+  marks: TripMark[]
+  /**
+   * Marking by hand is switched on. False while signed out, and in the live
+   * ledger until migration 0060 is applied — the sheet still shows every trip.
+   */
+  marks_ready: boolean
 }
 
-const SIGN_IN_NOTICE = 'Sign in to load the live ledger. This is the old sheet, read-only.'
-const DEMO_NOTICE =
-  'Demo mode: built from the old sheet. Changes here last until the page reloads.'
+const SIGN_IN_NOTICE = 'Sign in to load the live trips. These are sample trips, read-only.'
+const DEMO_NOTICE = 'Sample trips. Changes here last until the page reloads.'
+const MARKS_OFF = 'Marking by hand is not switched on yet (migration 0060).'
 
 let state: LedgerState = {
   mode: 'loading',
@@ -135,12 +120,8 @@ let state: LedgerState = {
   loose_events: [],
   inbox: [],
   settings: DEFAULT_LEDGER_SETTINGS,
-  findings: [],
-  last_check: null,
-  books: null,
-  typed_cash_cents: null,
-  vendor_tax: [],
-  w9_ready: false,
+  marks: [],
+  marks_ready: false,
 }
 
 const listeners = new Set<() => void>()
@@ -256,22 +237,21 @@ function showPreview(mode: 'demo' | 'signed_out' | 'error', error: string | null
         ? DEMO_NOTICE
         : mode === 'signed_out'
           ? SIGN_IN_NOTICE
-          : 'The live ledger could not be loaded. This is the old sheet, read-only.',
+          : 'The live trips could not be loaded. These are sample trips, read-only.',
     error,
     busy: false,
     bundles,
     loose_events: [],
     inbox: mergedInbox(),
     settings: previewSettings(bundles, mode === 'demo' ? state.settings : DEFAULT_LEDGER_SETTINGS),
-    findings: mode === 'demo' ? state.findings : [],
-    vendor_tax: mode === 'demo' ? state.vendor_tax : [],
-    w9_ready: mode === 'demo',
+    marks: mode === 'demo' ? state.marks : [],
+    marks_ready: mode === 'demo',
   })
   if (mode === 'demo') void autoProcessInbox()
 }
 
 async function loadLive(): Promise<void> {
-  set({ mode: 'loading', busy: true, error: null, notice: 'Loading the live ledger…' })
+  set({ mode: 'loading', busy: true, error: null, notice: 'Loading the live trips…' })
   try {
     const snap = await loadLedgerFromDb()
     storedInbox = snap.inbox
@@ -281,16 +261,15 @@ async function loadLive(): Promise<void> {
       saves: true,
       notice: snap.bundles.length
         ? null
-        : 'The live ledger has no trips yet. Bring in the old sheet below, or book a trip.',
+        : 'No trips here yet. Bring in the old sheet under Import, or book a trip.',
       error: null,
       busy: false,
       bundles: markPoCollisions(snap.bundles),
       loose_events: snap.loose_events,
       inbox: mergedInbox(),
       settings: snap.settings,
-      findings: snap.findings,
-      vendor_tax: snap.vendor_tax,
-      w9_ready: snap.vendor_tax_ready,
+      marks: snap.marks,
+      marks_ready: snap.marks_ready,
     })
     void syncBookedTrips()
     void autoProcessInbox()
@@ -334,7 +313,7 @@ export function oldSheetTripCount(): number {
 /**
  * One time: copy the old sheet into the live ledger, as the signed-in person.
  * Ids are derived from the old record ids, so running it twice changes
- * nothing. Old "paid" ticks arrive as unconfirmed until QuickBooks says so.
+ * nothing. Old "paid" ticks arrive as "paid, per the old sheet".
  */
 export async function importOldSheetToLive(): Promise<{
   ok: boolean
@@ -472,8 +451,8 @@ function readOnly(): ActionResult {
     ok: false,
     message:
       state.mode === 'signed_out'
-        ? 'Sign in to load the live ledger.'
-        : 'The ledger is read-only right now.',
+        ? 'Sign in to make changes.'
+        : 'This is read-only right now.',
   }
 }
 
@@ -766,8 +745,6 @@ export async function inboxFileUrl(item: {
 
 /**
  * Record who pays an operator bill: our own cash, the funder, or a card.
- * One of the two things a person decides in the ledger. Held while the
- * operator has no W-9 on file.
  */
 export async function chooseFunding(input: {
   ledger_trip_id: string
@@ -779,10 +756,6 @@ export async function chooseFunding(input: {
   const bundle = state.bundles.find((b) => b.trip.id === input.ledger_trip_id)
   const assignment = bundle?.assignments.find((a) => a.id === input.assignment_id)
   if (!bundle || !assignment) return { ok: false, message: 'That bill was not found.' }
-  if (state.w9_ready) {
-    const hold = fundingHold(bundle, assignment.id, state.vendor_tax)
-    if (!hold.ok) return { ok: false, message: hold.reason }
-  }
 
   const own = bundle.fundings.find((f) => f.assignment_id === assignment.id)
   const wholeTrip = bundle.fundings.find((f) => f.assignment_id == null)
@@ -816,12 +789,10 @@ export async function chooseFunding(input: {
   return { ok: true }
 }
 
-export function setTypedCash(cents: Cents | null): void {
-  set({ typed_cash_cents: cents })
-}
-
 // ---------------------------------------------------------------------------
-// W-9 and 1099
+// Hand marks: invoiced, paid, and a typed tax amount.
+//
+// App-only records. Nothing here is sent to QuickBooks or to a bank.
 
 function isRealDay(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
@@ -829,78 +800,165 @@ function isRealDay(date: string): boolean {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === date
 }
 
-/**
- * Record that an operator's W-9 is on file (or is not), and whether they are
- * exempt from a 1099. With the W-9 on file the funding choice for their
- * bills opens up. `receivedOn` is a UTC day; left out, it stays as recorded,
- * or is today for a W-9 recorded for the first time.
- */
-export async function markW9(input: {
-  operatorName: string
-  onFile: boolean
-  receivedOn?: IsoDate | null
-  exempt?: boolean
-}): Promise<ActionResult> {
+const NOTE_MAX = 500
+
+function cleanNote(note: string | null | undefined): string | null {
+  const text = String(note ?? '').replace(/\s+/g, ' ').trim()
+  return text ? text.slice(0, NOTE_MAX) : null
+}
+
+/** The day a mark is for: the one given, else today. Refuses a day that is not real or not yet here. */
+function markDay(on: IsoDate | null | undefined): { ok: true; day: IsoDate } | { ok: false; message: string } {
+  const today = todayUtc()
+  const day = on?.trim() || today
+  if (!isRealDay(day)) return { ok: false, message: 'Pick the date it happened.' }
+  if (day > today) return { ok: false, message: 'The date cannot be after today.' }
+  return { ok: true, day }
+}
+
+function marksGate(): ActionResult | null {
   if (!state.can_edit) return readOnly()
-  if (!state.w9_ready) {
-    return { ok: false, message: 'W-9 tracking is not switched on yet (migration 0052).' }
-  }
-  const name = input.operatorName.replace(/\s+/g, ' ').trim()
-  const key = vendorKey(name)
-  if (!key) return { ok: false, message: 'There is no operator name to file a W-9 under.' }
+  if (!state.marks_ready) return { ok: false, message: MARKS_OFF }
+  return null
+}
 
-  const existing = state.vendor_tax.find((r) => r.vendor_key === key) ?? null
-  let receivedOn: IsoDate | null = null
-  if (input.onFile) {
-    const today = todayUtc()
-    receivedOn = input.receivedOn ?? existing?.w9_received_on ?? today
-    if (!isRealDay(receivedOn)) return { ok: false, message: 'Pick the date the W-9 was received.' }
-    if (receivedOn > today) return { ok: false, message: 'The date received cannot be after today.' }
-  }
-  const record: VendorTaxRecord = {
-    vendor_key: key,
-    display_name: existing?.display_name || name,
-    w9_on_file: input.onFile,
-    w9_received_on: receivedOn,
-    exempt: input.exempt ?? existing?.exempt ?? false,
-    updated_by: actor(),
-    updated_at: new Date().toISOString(),
-  }
-  const who = record.display_name
-  // Say what changed. The W-9 comes first when both did.
-  const w9Changed = (existing?.w9_on_file ?? false) !== record.w9_on_file
-  const exemptChanged = (existing?.exempt ?? false) !== record.exempt
-  const message =
-    !w9Changed && exemptChanged
-      ? record.exempt
-        ? `${who} is marked exempt from a 1099.`
-        : `${who} is no longer marked exempt.`
-      : record.w9_on_file
-        ? `W-9 on file for ${who}.`
-        : w9Changed
-          ? `W-9 taken off for ${who}.`
-          : `No W-9 on file for ${who}.`
+function marksExcept(id: string): TripMark[] {
+  return state.marks.filter((m) => m.id !== id)
+}
 
-  const saved = await persist('Could not save the W-9', () => saveVendorTax(record))
+async function putMark(mark: TripMark, label: string): Promise<ActionResult> {
+  const saved = await persist(label, () => saveTripMark(mark))
   if (!saved.ok) return saved
-  if (state.saves) {
-    // The table write is logged by the database; this adds the plain line.
-    await writeAudit({
-      action: 'vendor_w9',
-      dry_run: false,
-      actor: record.updated_by,
-      table_name: 'ledger_vendor_tax',
-      row_id: key,
-      note: message,
-      after: {
-        w9_on_file: record.w9_on_file,
-        w9_received_on: record.w9_received_on,
-        exempt: record.exempt,
-      },
-    }).catch((e) => console.warn('[ledger] audit log write failed', e))
+  set({ marks: [...marksExcept(mark.id), mark] })
+  return { ok: true }
+}
+
+function newMark(
+  kind: TripMarkKind,
+  ledgerTripId: string,
+  amount: Cents,
+  day: IsoDate,
+  note: string | null | undefined,
+  assignmentId: string | null = null,
+): TripMark {
+  return {
+    id: tripMarkId(kind, ledgerTripId, assignmentId),
+    ledger_trip_id: ledgerTripId,
+    assignment_id: assignmentId,
+    kind,
+    amount_cents: amount,
+    marked_on: day,
+    note: cleanNote(note),
+    marked_by: actor(),
+    marked_at: new Date().toISOString(),
   }
-  set({ vendor_tax: [...state.vendor_tax.filter((r) => r.vendor_key !== key), record] })
-  return { ok: true, message }
+}
+
+/** Mark the client's invoice as sent. */
+export async function markClientInvoiced(input: {
+  ledger_trip_id: string
+  on?: IsoDate | null
+  note?: string | null
+}): Promise<ActionResult> {
+  const gate = marksGate()
+  if (gate) return gate
+  const bundle = state.bundles.find((b) => b.trip.id === input.ledger_trip_id)
+  if (!bundle) return { ok: false, message: 'That trip was not found.' }
+  const price = bundle.invoice?.amount_cents ?? 0
+  if (price <= 0) return { ok: false, message: 'There is no client price on this trip yet.' }
+  const day = markDay(input.on)
+  if (!day.ok) return day
+  const saved = await putMark(
+    newMark('client_invoiced', bundle.trip.id, price, day.day, input.note),
+    'Could not save the mark',
+  )
+  return saved.ok ? { ok: true, message: 'Marked as invoiced.' } : saved
+}
+
+/** Mark the client as paid: what is still open on the trip, on the day given. */
+export async function markClientPaid(input: {
+  ledger_trip_id: string
+  on?: IsoDate | null
+  note?: string | null
+}): Promise<ActionResult> {
+  const gate = marksGate()
+  if (gate) return gate
+  const bundle = state.bundles.find((b) => b.trip.id === input.ledger_trip_id)
+  if (!bundle) return { ok: false, message: 'That trip was not found.' }
+  const id = tripMarkId('client_paid', bundle.trip.id)
+  const before = clientPay(bundle, marksExcept(id))
+  if (before.price_cents <= 0) {
+    return { ok: false, message: 'There is no client price on this trip yet.' }
+  }
+  if (before.open_cents <= 0) return { ok: false, message: 'The client has already paid this trip.' }
+  const day = markDay(input.on)
+  if (!day.ok) return day
+  const saved = await putMark(
+    newMark('client_paid', bundle.trip.id, before.open_cents, day.day, input.note),
+    'Could not save the mark',
+  )
+  return saved.ok ? { ok: true, message: 'Marked as paid by the client.' } : saved
+}
+
+/** Mark one operator as paid: what is still open on their bill, on the day given. */
+export async function markOperatorPaid(input: {
+  ledger_trip_id: string
+  assignment_id: string
+  on?: IsoDate | null
+  note?: string | null
+}): Promise<ActionResult> {
+  const gate = marksGate()
+  if (gate) return gate
+  const bundle = state.bundles.find((b) => b.trip.id === input.ledger_trip_id)
+  const assignment = bundle?.assignments.find((a) => a.id === input.assignment_id)
+  if (!bundle || !assignment) return { ok: false, message: 'That operator was not found on the trip.' }
+  const id = tripMarkId('operator_paid', bundle.trip.id, assignment.id)
+  const before = operatorPays(bundle, marksExcept(id)).find((o) => o.assignment_id === assignment.id)
+  if (!before) return { ok: false, message: 'That operator was not found on the trip.' }
+  if (before.state === 'paid') {
+    return { ok: false, message: `${assignment.operator_name || 'This operator'} is already paid.` }
+  }
+  const day = markDay(input.on)
+  if (!day.ok) return day
+  const saved = await putMark(
+    newMark('operator_paid', bundle.trip.id, before.open_cents, day.day, input.note, assignment.id),
+    'Could not save the mark',
+  )
+  return saved.ok
+    ? { ok: true, message: `${assignment.operator_name || 'Operator'} marked as paid.` }
+    : saved
+}
+
+/**
+ * Type the tax for a trip over the worked-out amount, or pass null to go back
+ * to the worked-out one.
+ */
+export async function setTypedTax(ledgerTripId: string, cents: Cents | null): Promise<ActionResult> {
+  const gate = marksGate()
+  if (gate) return gate
+  const bundle = state.bundles.find((b) => b.trip.id === ledgerTripId)
+  if (!bundle) return { ok: false, message: 'That trip was not found.' }
+  const id = tripMarkId('tax_typed', bundle.trip.id)
+  if (cents == null) return clearTripMark(id)
+  if (!Number.isFinite(cents) || cents < 0) {
+    return { ok: false, message: 'Type the tax as an amount, like 412.50.' }
+  }
+  const saved = await putMark(
+    newMark('tax_typed', bundle.trip.id, Math.round(cents), todayUtc(), null),
+    'Could not save the tax',
+  )
+  return saved.ok ? { ok: true, message: 'Tax saved as typed.' } : saved
+}
+
+/** Take a hand mark back. The trip goes back to what it was before the mark. */
+export async function clearTripMark(markId: string): Promise<ActionResult> {
+  const gate = marksGate()
+  if (gate) return gate
+  if (!state.marks.some((m) => m.id === markId)) return { ok: true }
+  const saved = await persist('Could not take the mark back', () => deleteTripMark(markId))
+  if (!saved.ok) return saved
+  set({ marks: marksExcept(markId) })
+  return { ok: true, message: 'Taken back.' }
 }
 
 // ---------------------------------------------------------------------------
@@ -915,120 +973,6 @@ export async function updateLedgerSettings(
   if (!saved.ok) return saved
   set({ settings: next })
   return { ok: true, message: 'Settings saved.' }
-}
-
-// ---------------------------------------------------------------------------
-// Check against QuickBooks (report only)
-
-export function checkRangeDefault(): BooksRange {
-  return defaultCheckRange(state.settings, todayUtc())
-}
-
-/**
- * Read the books and compare. Report only: this never changes QuickBooks,
- * and the only thing it writes to the ledger is what it read (payments that
- * exist in QuickBooks, bill and invoice ids) and the list of findings.
- */
-export async function runLedgerCheck(range: BooksRange = checkRangeDefault()): Promise<ActionResult> {
-  ensureLedgerStarted()
-  set({ busy: true, error: null })
-  try {
-    const today = todayUtc()
-    const snapshot = await fetchBooksSnapshot(range, state.settings, state.bundles, today)
-    let bundles = state.bundles
-    let loose = state.loose_events
-
-    if (snapshot.source === 'quickbooks') {
-      const facts = factsFromBooks(bundles, snapshot, state.settings)
-      bundles = applyBooksFacts(bundles, facts)
-      const draws = facts.events.filter((e) => !e.ledger_trip_id)
-      const drawRefs = new Set(draws.map((e) => e.qb_txn_ref))
-      loose = [...loose.filter((e) => !e.qb_txn_ref || !drawRefs.has(e.qb_txn_ref)), ...draws]
-      if (state.saves) {
-        const touchedAssignments = new Set(facts.assignment_updates.map((u) => u.assignment_id))
-        const touchedTrips = new Set(facts.invoice_updates.map((u) => u.ledger_trip_id))
-        await saveBooksEvents(facts.events)
-        await saveAssignments(
-          bundles.flatMap((b) => b.assignments.filter((a) => touchedAssignments.has(a.id))),
-        )
-        for (const b of bundles) {
-          if (b.invoice && touchedTrips.has(b.trip.id)) await saveInvoice(b.invoice)
-        }
-      }
-    }
-
-    const result = runSyncCheck({ bundles, snapshot, settings: state.settings })
-    const ranAt = new Date().toISOString()
-    const known = new Map(state.findings.map((f) => [f.key, f]))
-    const findings: StoredFinding[] = result.findings.map((f) => ({
-      ...f,
-      first_seen_at: known.get(f.key)?.first_seen_at ?? ranAt,
-      last_seen_at: ranAt,
-    }))
-
-    if (state.saves && snapshot.source === 'quickbooks') {
-      const whole = checkRangeDefault()
-      const coversWhole = range.from <= whole.from && range.to >= whole.to
-      await saveFindings(result.findings, crypto.randomUUID(), coversWhole)
-    }
-
-    set({
-      bundles,
-      loose_events: loose,
-      books: snapshot,
-      last_check: { ...result, ran_at: ranAt },
-      findings,
-      busy: false,
-    })
-    return {
-      ok: true,
-      message: result.findings.length
-        ? `${result.findings.length} ${result.findings.length === 1 ? 'thing' : 'things'} to look at.`
-        : 'The ledger and the books agree.',
-    }
-  } catch (e) {
-    const message = `The check could not run: ${explain(e)}`
-    set({ busy: false, error: message })
-    return { ok: false, message }
-  }
-}
-
-export function booksAreSample(): boolean {
-  return !booksAreLive()
-}
-
-/**
- * Send a trip's posting plan as a dry run. Nothing is posted; the attempt is
- * written to the audit log with its dry-run flag.
- */
-export async function dryRunPostings(
-  ledgerTripId: string,
-  postings: PlannedPosting[],
-): Promise<ActionResult & { echo?: PostPlanEcho }> {
-  try {
-    const echo = await sendPostPlanDryRun(postings)
-    if (state.saves) {
-      await writeAudit({
-        action: 'qb_post_plan',
-        dry_run: true,
-        actor: actor(),
-        table_name: 'ledger_trips',
-        row_id: ledgerTripId,
-        note: echo.message,
-        after: postings
-          .filter((p) => p.mode === 'would_post')
-          .map((p) => ({
-            idempotency_key: p.idempotency_key,
-            action: p.action,
-            doc_number: p.doc_number,
-            amount_cents: p.amount_cents,
-          })),
-      }).catch((e) => console.warn('[ledger] audit log write failed', e))
-    }
-    return { ok: true, message: echo.message, echo }
-  } catch (e) {
-    return { ok: false, message: `The dry run could not be sent: ${explain(e)}` }
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1054,8 +998,8 @@ function bookedSignature(b: LedgerBundle): string {
  * Keep booked trips in the ledger. A trip booked through dispatch writes a
  * financial record (`trip-<id>`); that record becomes a ledger trip with its
  * operator assignment(s). Later changes to the booking update the quoted
- * figures only — an accepted invoice, a funding choice and payments read
- * from QuickBooks are never overwritten, and nothing is ever removed.
+ * figures only — an accepted invoice, a funding choice and payments already
+ * stored are never overwritten, and nothing is ever removed.
  */
 export function mergeBookedTrip(existing: LedgerBundle, fresh: LedgerBundle): LedgerBundle {
   const bySlot = new Map(existing.assignments.map((a) => [a.slot, a]))
@@ -1114,7 +1058,7 @@ async function syncBookedTrips(): Promise<void> {
     let bundles = state.bundles
     const changed: LedgerBundle[] = []
     for (const record of booked) {
-      // Payments are learned from QuickBooks, never from the old page's boxes.
+      // A booked trip starts with no payments: a person marks them on the sheet.
       const fresh: LedgerBundle = { ...bundleFromFinancialRecord(record), events: [] }
       const signature = bookedSignature(fresh)
       if (bookedSignatures.get(record.id) === signature) continue
@@ -1170,11 +1114,7 @@ export function __resetLedgerStoreForTests(): void {
     loose_events: [],
     inbox: [],
     settings: DEFAULT_LEDGER_SETTINGS,
-    findings: [],
-    last_check: null,
-    books: null,
-    typed_cash_cents: null,
-    vendor_tax: [],
-    w9_ready: false,
+    marks: [],
+    marks_ready: false,
   }
 }

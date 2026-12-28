@@ -1,35 +1,39 @@
 /**
- * Small shared pieces for the ledger screens: the store hook, the status
- * stepper, chips, date and money helpers, and the W-9 hold on a funding
- * choice. Words here are for dispatchers and an owner, not accountants.
+ * Small shared pieces for the Financials screens: the store hook, the sheet
+ * rows, the status list, pay-state chips, and date and money helpers. Words here
+ * are for dispatchers and an owner, not accountants.
  */
 
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  STATUS_LABELS,
-  buildTripRows,
+  CLIENT_PAY_LABELS,
+  OPERATOR_PAY_LABELS,
+  buildSheetRows,
   formatCents,
-  fundingHold,
   parseCents,
-  statusHeadline,
   type Cents,
+  type ClientPayState,
   type DerivedStatus,
-  type FundingGate,
   type IsoDate,
-  type LedgerBundle,
-  type MissingItem,
+  type OperatorPayState,
+  type SheetTrip,
   type StatusStep,
-  type TripRow,
 } from '@/domain/ledger'
 import {
   ensureLedgerStarted,
   getLedgerState,
-  markW9,
   subscribeLedger,
   todayUtc,
   type ActionResult,
   type LedgerState,
 } from '@/lib/ledgerStore'
+import {
+  payloadOfLedgerTrip,
+  watchTaxInputs,
+  weightOfAssignment,
+  weightsLoaded,
+} from '@/lib/ledgerWeights'
+import { getTaxRates } from '@/lib/taxRatesStore'
 
 /** The ledger, kept current. Starts loading the first time a screen asks. */
 export function useLedger(): LedgerState {
@@ -39,12 +43,31 @@ export function useLedger(): LedgerState {
   return useSyncExternalStore(subscribeLedger, getLedgerState, getLedgerState)
 }
 
-/** One row per trip, newest first, rebuilt only when the ledger changes. */
-export function useTripRows(state: LedgerState): TripRow[] {
-  return useMemo(() => {
-    const rows = buildTripRows(state.bundles, state.settings, todayUtc())
-    return rows.sort((a, b) => (b.flight_date ?? '').localeCompare(a.flight_date ?? ''))
-  }, [state.bundles, state.settings])
+/**
+ * One row per trip, newest first: the money, the tax line and the two pay
+ * states. Rebuilt when the trips, the hand marks, the aircraft weights or the
+ * tax table change. `weightsReady` is false until aircraft weights can be
+ * looked up, so the tax column can say "working it out" instead of a guess.
+ */
+export function useSheetRows(state: LedgerState): { rows: SheetTrip[]; weightsReady: boolean } {
+  const [inputs, setInputs] = useState(0)
+  useEffect(() => watchTaxInputs(() => setInputs((n) => n + 1)), [])
+  const rows = useMemo(
+    () =>
+      buildSheetRows({
+        bundles: state.bundles,
+        marks: state.marks,
+        settings: state.settings,
+        as_of: todayUtc(),
+        rates: getTaxRates(),
+        weightOf: weightOfAssignment,
+        payloadOf: payloadOfLedgerTrip,
+      }),
+    // `inputs` ticks when the weights or the tax table arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.bundles, state.marks, state.settings, inputs],
+  )
+  return { rows, weightsReady: weightsLoaded() }
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -83,42 +106,21 @@ function stepClass(step: StatusStep, next: boolean): string {
   return next ? 'is-next' : ''
 }
 
-/** Eight bars in a row, with one line under them saying what happens next. */
-export function StatusStepper({ status }: { status: DerivedStatus }) {
-  return (
-    <div>
-      <div className="lgr-steps" role="img" aria-label={`Status: ${STATUS_LABELS[status.stage]}`}>
-        {status.steps.map((s) => (
-          <span
-            key={s.id}
-            className={`lgr-step ${stepClass(s, s.id === status.next)}`}
-            title={`${s.label}: ${s.because}`}
-          />
-        ))}
-      </div>
-      <div className="lgr-steps-cap">
-        {STATUS_LABELS[status.stage]}
-        {!status.closed && status.next ? <span> · {statusHeadline(status).toLowerCase()}</span> : null}
-      </div>
-    </div>
-  )
-}
-
-/** The same eight steps written out, each with the fact it rests on. */
+/** The eight steps written out, each with the fact it rests on. */
 export function StatusList({ status }: { status: DerivedStatus }) {
   return (
     <ol className="lgr-steplist">
       {status.steps.map((s) => (
         <li key={s.id} className={stepClass(s, s.id === status.next)}>
           <span className="dot" aria-hidden="true">
-            {s.state === 'done' ? (s.basis === 'sheet' ? '?' : '✓') : ''}
+            {s.state === 'done' ? '✓' : ''}
           </span>
           <div>
             <div className="t">
               {s.label}
               {s.state === 'not_needed' ? <span className="lgr-mute"> — not needed</span> : null}
               {s.state === 'done' && s.basis === 'sheet' ? (
-                <span className="lgr-gold"> — not confirmed</span>
+                <span className="lgr-mute"> — per the old sheet</span>
               ) : null}
             </div>
             <div className="b">{s.because}</div>
@@ -126,22 +128,6 @@ export function StatusList({ status }: { status: DerivedStatus }) {
         </li>
       ))}
     </ol>
-  )
-}
-
-export function MissingChips({ items }: { items: MissingItem[] }) {
-  if (!items.length) return null
-  return (
-    <div className="lgr-chips">
-      {items.map((m) => (
-        <span
-          key={m.code + m.label}
-          className={`lgr-chip ${m.severity === 'high' ? 'lgr-chip--red' : m.severity === 'medium' ? 'lgr-chip--gold' : ''}`}
-        >
-          {m.label}
-        </span>
-      ))}
-    </div>
   )
 }
 
@@ -206,110 +192,75 @@ export function ResultNote({ result }: { result: ActionResult | null }) {
 }
 
 // ---------------------------------------------------------------------------
-// W-9 before the first payment
+// The two pay states, and marking them by hand
 
-/** A funding choice that is on hold, with the reason in plain words. */
-export type FundingHeld = Extract<FundingGate, { ok: false }>
-
-/** Why the funding choice for this bill is on hold, or null when it is open. */
-export function fundingHeld(
-  state: LedgerState,
-  bundle: LedgerBundle | null | undefined,
-  assignmentId: string,
-): FundingHeld | null {
-  if (!state.w9_ready || !bundle) return null
-  const gate = fundingHold(bundle, assignmentId, state.vendor_tax)
-  return gate.ok ? null : gate
+/** "Not invoiced" plain, "Invoiced" gold, "Paid" green. */
+export function ClientStateChip({ state }: { state: ClientPayState }) {
+  const tone = state === 'paid' ? 'lgr-chip--green' : state === 'invoiced' ? 'lgr-chip--gold' : ''
+  return <span className={`lgr-chip lgr-chip--state ${tone}`}>{CLIENT_PAY_LABELS[state]}</span>
 }
 
-/**
- * One tap to say an operator's W-9 is on file: it asks the date it came in
- * (today unless changed) and saves. `onSaved` hears the good news, because
- * the screen around this usually changes the moment it is saved.
- */
-export function W9Action({
-  state,
-  operatorName,
-  onSaved,
-}: {
-  state: LedgerState
-  operatorName: string
-  onSaved?: (result: ActionResult) => void
-}) {
-  const today = todayUtc()
-  const [open, setOpen] = useState(false)
-  const [date, setDate] = useState(today)
-  const action = useAction()
-
-  async function save() {
-    const out = await action.run(() => markW9({ operatorName, onFile: true, receivedOn: date }))
-    if (out.ok) {
-      setOpen(false)
-      onSaved?.(out)
-    }
-  }
-
+/** "Needs paying" gold, "Paid" green. */
+export function OperatorStateChip({ state }: { state: OperatorPayState }) {
   return (
-    <div style={{ display: 'grid', gap: 8 }}>
-      <div className="lgr-row-btns">
-        <button
-          type="button"
-          className={`lgr-btn lgr-btn--solid ${open ? 'is-on' : ''}`}
-          disabled={!state.can_edit}
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          W-9 is on file
-        </button>
-      </div>
-      {open ? (
-        <div className="lgr-form">
-          <label className="lgr-field">
-            <span>Date received</span>
-            <input
-              className="lgr-input"
-              type="date"
-              max={today}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="lgr-btn lgr-btn--solid"
-            style={{ alignSelf: 'end', minHeight: 46 }}
-            disabled={action.busy || !date}
-            onClick={() => void save()}
-          >
-            {action.busy ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-      ) : null}
-      {action.result && !action.result.ok ? <ResultNote result={action.result} /> : null}
-    </div>
+    <span className={`lgr-chip lgr-chip--state ${state === 'paid' ? 'lgr-chip--green' : 'lgr-chip--gold'}`}>
+      {OPERATOR_PAY_LABELS[state]}
+    </span>
   )
 }
 
-/** Shown in place of the funding buttons while the choice is on hold. */
-export function W9Hold({
-  state,
-  hold,
-  onSaved,
+/** The date (today unless changed) and an optional note for a mark, with Save. */
+export function MarkForm({
+  title,
+  notePlaceholder,
+  hint,
+  busy,
+  onSave,
+  onCancel,
 }: {
-  state: LedgerState
-  hold: FundingHeld
-  onSaved?: (result: ActionResult) => void
+  title: string
+  notePlaceholder: string
+  /** One quiet line under the fields, for places that have not already said it. */
+  hint?: string
+  busy: boolean
+  onSave: (on: IsoDate, note: string) => void
+  onCancel: () => void
 }) {
+  const today = todayUtc()
+  const [on, setOn] = useState(today)
+  const [note, setNote] = useState('')
   return (
-    <>
-      <div className="lgr-notice" role="note">
-        <span>
-          <b>On hold.</b> {hold.reason}
-        </span>
+    <div className="lgr-markform">
+      <div className="lgr-eyebrow">{title}</div>
+      <div className="lgr-form">
+        <label className="lgr-field">
+          <span>Date</span>
+          <input className="lgr-input" type="date" max={today} value={on} onChange={(e) => setOn(e.target.value)} />
+        </label>
+        <label className="lgr-field">
+          <span>Note (optional)</span>
+          <input
+            className="lgr-input"
+            placeholder={notePlaceholder}
+            maxLength={200}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </label>
       </div>
-      {hold.operator_name ? (
-        <W9Action key={hold.operator_name} state={state} operatorName={hold.operator_name} onSaved={onSaved} />
+      {hint ? (
+        <div className="lgr-meta" style={{ marginTop: 0 }}>
+          {hint}
+        </div>
       ) : null}
-    </>
+      <div className="lgr-row-btns">
+        <button type="button" className="lgr-btn lgr-btn--solid" disabled={busy || !on} onClick={() => onSave(on, note)}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" className="lgr-btn lgr-btn--quiet" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
   )
 }

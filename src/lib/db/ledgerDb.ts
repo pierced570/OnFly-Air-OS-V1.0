@@ -1,6 +1,6 @@
 /**
  * Trip ledger ↔ Supabase. Rows map one-to-one onto the ledger entities in
- * `@/domain/ledger` (tables from migration 0046; vendor tax records from 0052).
+ * `@/domain/ledger` (tables from migration 0046; hand marks from 0060).
  *
  * Every function here needs a signed-in staff member with the "financials"
  * section: row level security refuses everyone else. Errors are thrown, never
@@ -20,8 +20,8 @@ import {
   type OperatorAssignment,
   type ParsedOperatorInvoice,
   type Referral,
-  type SyncFinding,
-  type VendorTaxRecord,
+  type TripMark,
+  type TripMarkKind,
 } from '@/domain/ledger'
 import { db } from '@/lib/db/client'
 
@@ -42,9 +42,8 @@ export const LEDGER_TABLES = {
   events: 'ledger_money_events',
   referrals: 'ledger_referrals',
   inbox: 'ledger_invoice_inbox',
-  findings: 'ledger_sync_findings',
   audit: 'ledger_audit_log',
-  vendor_tax: 'ledger_vendor_tax',
+  marks: 'ledger_trip_marks',
 } as const
 
 // ---------------------------------------------------------------------------
@@ -206,41 +205,25 @@ export function inboxFromRow(r: Row): InboxItem {
   }
 }
 
-/** A finding as stored: the finding plus when it was first and last seen. */
-export type StoredFinding = SyncFinding & {
-  first_seen_at: string | null
-  last_seen_at: string | null
-}
+const MARK_KINDS: readonly TripMarkKind[] = [
+  'client_invoiced',
+  'client_paid',
+  'operator_paid',
+  'tax_typed',
+]
 
-export function findingFromRow(r: Row): StoredFinding {
+/** One thing a person marked by hand on a trip. */
+export function tripMarkFromRow(r: Row): TripMark {
   return {
-    kind: String(r.kind) as SyncFinding['kind'],
-    key: String(r.finding_key),
-    severity: (str(r.severity) ?? 'medium') as SyncFinding['severity'],
-    title: String(r.title ?? ''),
-    detail: String(r.detail ?? ''),
-    po_written: str(r.po_written),
-    ledger_trip_id: str(r.ledger_trip_id),
-    ledger_label: String(r.ledger_label ?? ''),
-    ledger_cents: cents(r.ledger_cents),
-    books_label: String(r.books_label ?? ''),
-    books_cents: cents(r.books_cents),
-    first_seen_at: str(r.first_seen_at),
-    last_seen_at: str(r.last_seen_at),
-  }
-}
-
-/** One vendor's W-9 and 1099 record. The row id is the vendor key. */
-export function vendorTaxFromRow(r: Row): VendorTaxRecord {
-  const onFile = r.w9_on_file === true
-  return {
-    vendor_key: String(r.id ?? ''),
-    display_name: String(r.display_name ?? ''),
-    w9_on_file: onFile,
-    w9_received_on: onFile ? str(r.w9_received_on) : null,
-    exempt: r.exempt === true,
-    updated_by: str(r.updated_by),
-    updated_at: str(r.updated_at),
+    id: String(r.id ?? ''),
+    ledger_trip_id: String(r.ledger_trip_id ?? ''),
+    assignment_id: str(r.assignment_id),
+    kind: String(r.kind) as TripMarkKind,
+    amount_cents: cents(r.amount_cents) ?? 0,
+    marked_on: String(r.marked_on ?? '').slice(0, 10),
+    note: str(r.note),
+    marked_by: str(r.marked_by),
+    marked_at: str(r.updated_at) ?? str(r.created_at),
   }
 }
 
@@ -297,15 +280,16 @@ export function inboxToRow(i: InboxItem): Row {
   }
 }
 
-export function vendorTaxToRow(v: VendorTaxRecord): Row {
+export function tripMarkToRow(m: TripMark): Row {
   return {
-    id: v.vendor_key,
-    display_name: v.display_name,
-    w9_on_file: v.w9_on_file,
-    w9_received_on: v.w9_on_file ? v.w9_received_on : null,
-    exempt: v.exempt,
-    updated_by: v.updated_by,
-    updated_at: v.updated_at,
+    id: m.id,
+    ledger_trip_id: m.ledger_trip_id,
+    assignment_id: m.assignment_id,
+    kind: m.kind,
+    amount_cents: m.amount_cents,
+    marked_on: m.marked_on,
+    note: m.note,
+    marked_by: m.marked_by,
   }
 }
 
@@ -352,12 +336,10 @@ export type LedgerDbSnapshot = {
   /** Money not tied to a trip (owner draws). */
   loose_events: MoneyEvent[]
   inbox: InboxItem[]
-  /** Findings from the last check that are still open. */
-  findings: StoredFinding[]
-  /** W-9 and 1099 records, one per vendor. */
-  vendor_tax: VendorTaxRecord[]
-  /** False when the vendor tax table is not there yet (migration 0052). */
-  vendor_tax_ready: boolean
+  /** What people marked by hand: invoiced, paid, a typed tax amount. */
+  marks: TripMark[]
+  /** False when the hand-marks table is not there yet (migration 0060). */
+  marks_ready: boolean
 }
 
 function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
@@ -408,22 +390,27 @@ export function isMissingTableError(e: unknown): boolean {
 }
 
 /**
- * Vendor tax records. The table arrives with migration 0052; until then the
- * rest of the ledger still loads and the W-9 rule stays off.
+ * Hand marks. The table arrives with migration 0060; until then the rest of
+ * the ledger still loads and marking by hand stays off.
  */
-export async function loadVendorTax(): Promise<{ ready: boolean; records: VendorTaxRecord[] }> {
+export async function loadTripMarks(): Promise<{ ready: boolean; marks: TripMark[] }> {
   try {
-    const rows = await fetchAll(LEDGER_TABLES.vendor_tax, 'id')
-    return { ready: true, records: rows.map(vendorTaxFromRow).filter((r) => r.vendor_key) }
+    const rows = await fetchAll(LEDGER_TABLES.marks, 'id')
+    return {
+      ready: true,
+      marks: rows
+        .map(tripMarkFromRow)
+        .filter((m) => m.id && m.ledger_trip_id && MARK_KINDS.includes(m.kind)),
+    }
   } catch (e) {
-    if (isMissingTableError(e)) return { ready: false, records: [] }
+    if (isMissingTableError(e)) return { ready: false, marks: [] }
     throw e
   }
 }
 
 export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
   const T = LEDGER_TABLES
-  const [settingsRows, trips, assignments, invoices, fundings, events, referrals, inbox, vendorTax] =
+  const [settingsRows, trips, assignments, invoices, fundings, events, referrals, inbox, marks] =
     await Promise.all([
       fetchAll(T.settings, 'id'),
       fetchAll(T.trips, 'id'),
@@ -433,15 +420,8 @@ export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
       fetchAll(T.events, 'id'),
       fetchAll(T.referrals, 'id'),
       fetchAll(T.inbox, 'id'),
-      loadVendorTax(),
+      loadTripMarks(),
     ])
-  const { data: findingRows, error: findingError } = await db()
-    .from(T.findings)
-    .select('*')
-    .is('cleared_at', null)
-    .order('kind', { ascending: true })
-    .limit(2000)
-  if (findingError) throw new Error(`${T.findings}: ${findingError.message}`)
 
   const { bundles, loose_events } = assembleBundles({
     trips: trips.map(tripFromRow),
@@ -458,9 +438,8 @@ export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
     bundles,
     loose_events,
     inbox: inbox.map(inboxFromRow),
-    findings: ((findingRows ?? []) as Row[]).map(findingFromRow),
-    vendor_tax: vendorTax.records,
-    vendor_tax_ready: vendorTax.ready,
+    marks: marks.marks,
+    marks_ready: marks.ready,
   }
 }
 
@@ -492,7 +471,8 @@ export async function saveBundles(bundles: LedgerBundle[]): Promise<void> {
     bundles.flatMap((b) => (b.referral ? [referralToRow(b.referral)] : [])),
   )
   // Events read from QuickBooks are keyed by their transaction reference.
-  const events = bundles.flatMap((b) => b.events)
+  // A payment marked by hand is a hand mark, never a money event row.
+  const events = bundles.flatMap((b) => b.events).filter((e) => e.source !== 'manual')
   await upsert(T.events, events.filter((e) => !e.qb_txn_ref).map(eventToRow))
   await saveBooksEvents(events.filter((e) => e.qb_txn_ref))
 }
@@ -517,8 +497,14 @@ export async function saveInboxItem(item: InboxItem): Promise<void> {
   await upsert(LEDGER_TABLES.inbox, [inboxToRow(item)])
 }
 
-export async function saveVendorTax(record: VendorTaxRecord): Promise<void> {
-  await upsert(LEDGER_TABLES.vendor_tax, [vendorTaxToRow(record)])
+export async function saveTripMark(mark: TripMark): Promise<void> {
+  await upsert(LEDGER_TABLES.marks, [tripMarkToRow(mark)])
+}
+
+/** Take a hand mark back. */
+export async function deleteTripMark(id: string): Promise<void> {
+  const { error } = await db().from(LEDGER_TABLES.marks).delete().eq('id', id)
+  if (error) throw new Error(`${LEDGER_TABLES.marks}: ${error.message}`)
 }
 
 /**
@@ -538,46 +524,6 @@ export async function saveBooksEvents(events: MoneyEvent[]): Promise<void> {
 
 export async function saveSettings(settings: LedgerSettings, by: string | null): Promise<void> {
   await upsert(LEDGER_TABLES.settings, [{ ...settingsToRow(settings), updated_by: by }])
-}
-
-/**
- * Store the findings of a check. A finding seen again keeps its row. When
- * `clearMissing` is set (the check covered the whole open period), findings
- * that were open and are no longer found are marked cleared.
- */
-export async function saveFindings(
-  findings: SyncFinding[],
-  runId: string,
-  clearMissing: boolean,
-): Promise<void> {
-  const now = new Date().toISOString()
-  await upsert(
-    LEDGER_TABLES.findings,
-    findings.map((f) => ({
-      finding_key: f.key,
-      kind: f.kind,
-      severity: f.severity,
-      title: f.title,
-      detail: f.detail,
-      po_written: f.po_written,
-      ledger_trip_id: f.ledger_trip_id,
-      ledger_label: f.ledger_label,
-      ledger_cents: f.ledger_cents,
-      books_label: f.books_label,
-      books_cents: f.books_cents,
-      last_seen_at: now,
-      cleared_at: null,
-      run_id: runId,
-    })),
-    'finding_key',
-  )
-  if (!clearMissing) return
-  const { error } = await db()
-    .from(LEDGER_TABLES.findings)
-    .update({ cleared_at: now })
-    .is('cleared_at', null)
-    .or(`run_id.is.null,run_id.neq.${runId}`)
-  if (error) throw new Error(`${LEDGER_TABLES.findings}: ${error.message}`)
 }
 
 /** Add a line to the audit log. Table writes are logged by the database itself. */

@@ -5,7 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FinancialRecord } from '@/domain/financials'
-import { tripMoney, type LedgerBundle } from '@/domain/ledger'
+import { clientPay, operatorPays, tripMarkId, tripMoney, typedTaxCents, type LedgerBundle, type TripMark } from '@/domain/ledger'
 import { makeBundle } from '@/domain/ledger/testKit'
 import {
   assembleBundles,
@@ -15,25 +15,28 @@ import {
   inboxToRow,
   isMissingTableError,
   tripFromRow,
+  tripMarkFromRow,
+  tripMarkToRow,
   tripToRow,
-  vendorTaxFromRow,
-  vendorTaxToRow,
 } from '@/lib/db/ledgerDb'
 import { listFinancials, upsertFinancial } from '@/lib/financialsStore'
-import { booksSnapshotFromJson, defaultCheckRange, sampleBooksSnapshot } from '@/lib/ledgerBooks'
 import {
+  __resetLedgerStoreForTests,
   acceptInboxItem,
   addInboxUpload,
   chooseFunding,
+  clearTripMark,
   decideInboxItem,
   dismissInboxItem,
   getLedgerState,
-  markW9,
+  markClientInvoiced,
+  markClientPaid,
+  markOperatorPaid,
   mergeBookedTrip,
   reopenInboxItem,
   importOldSheetToLive,
   oldSheetTripCount,
-  runLedgerCheck,
+  setTypedTax,
   subscribeLedger,
   todayUtc,
   updateInboxParsed,
@@ -95,6 +98,12 @@ function booked(): LedgerBundle {
   return b
 }
 
+/** The hand marks on the booked trip. */
+function marks(): TripMark[] {
+  const id = booked().trip.id
+  return getLedgerState().marks.filter((m) => m.ledger_trip_id === id)
+}
+
 describe('ledger store, demo mode', () => {
   beforeAll(async () => {
     subscribeLedger(() => {})
@@ -107,7 +116,11 @@ describe('ledger store, demo mode', () => {
     expect(s.mode).toBe('demo')
     expect(s.saves).toBe(false)
     expect(s.can_edit).toBe(true)
-    expect(s.notice).toMatch(/Demo mode/)
+    expect(s.notice).toMatch(/Sample trips/)
+    // Nothing on this screen names QuickBooks as something to connect.
+    expect(s.notice).not.toMatch(/QuickBooks/i)
+    expect(s.marks_ready).toBe(true)
+    expect(s.marks).toEqual([])
     expect(s.bundles.length).toBe(listFinancials().length)
   })
 
@@ -191,92 +204,10 @@ describe('ledger store, demo mode', () => {
     expect(r.message).toMatch(/amount/)
   })
 
-  it('holds the funding choice while the operator has no W-9 on file', async () => {
+  it('records the funding choice, with no paperwork in the way, and uses the fee rate in settings', async () => {
     const b = booked()
     const a = b.assignments[0]!
-    expect(getLedgerState().w9_ready).toBe(true)
-    expect(getLedgerState().vendor_tax).toEqual([])
-    const held = await chooseFunding({ ledger_trip_id: b.trip.id, assignment_id: a.id, source: 'own_cash' })
-    expect(held).toMatchObject({ ok: false })
-    expect(held.message).toBe('No W-9 on file for Acme Air Charter. Get one before this bill is paid.')
-    expect(booked().fundings).toEqual([])
-  })
-
-  it('records a W-9 for the session, which opens the funding choice', async () => {
-    const b = booked()
-    const a = b.assignments[0]!
-    const choose = () => chooseFunding({ ledger_trip_id: b.trip.id, assignment_id: a.id, source: 'card' })
-
-    // Nothing is recorded without a name, or with a date that cannot be right.
-    expect(await markW9({ operatorName: '  ', onFile: true })).toMatchObject({ ok: false })
-    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, receivedOn: '2999-01-01' })).toMatchObject({
-      ok: false,
-      message: 'The date received cannot be after today.',
-    })
-    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, receivedOn: '2020-02-31' })).toMatchObject({
-      ok: false,
-    })
-    expect(getLedgerState().vendor_tax).toEqual([])
-
-    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, receivedOn: '2020-03-01' })).toEqual({
-      ok: true,
-      message: 'W-9 on file for Acme Air Charter.',
-    })
-    expect(getLedgerState().vendor_tax).toEqual([
-      {
-        vendor_key: 'acme air charter',
-        display_name: 'Acme Air Charter',
-        w9_on_file: true,
-        w9_received_on: '2020-03-01',
-        exempt: false,
-        updated_by: expect.any(String),
-        updated_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
-      },
-    ])
-    expect(await choose()).toMatchObject({ ok: true })
-    expect(booked().fundings[0]).toMatchObject({ source: 'card' })
-
-    // Taking the W-9 off holds the choice again. Exempt on its own opens nothing.
-    expect(await markW9({ operatorName: 'acme air charter, llc', onFile: false, exempt: true })).toMatchObject({
-      ok: true,
-      message: 'W-9 taken off for Acme Air Charter.',
-    })
-    expect(getLedgerState().vendor_tax).toEqual([
-      expect.objectContaining({ display_name: 'Acme Air Charter', w9_on_file: false, w9_received_on: null, exempt: true }),
-    ])
-    expect(await choose()).toMatchObject({ ok: false })
-
-    // Recorded again with no date: today. Exempt stays as it was until changed.
-    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true })).toMatchObject({ ok: true })
-    expect(getLedgerState().vendor_tax[0]).toMatchObject({ w9_on_file: true, w9_received_on: todayUtc(), exempt: true })
-    expect(await markW9({ operatorName: 'Acme Air Charter', onFile: true, exempt: false })).toEqual({
-      ok: true,
-      message: 'Acme Air Charter is no longer marked exempt.',
-    })
-    expect(getLedgerState().vendor_tax).toHaveLength(1)
-    expect(getLedgerState().vendor_tax[0]).toMatchObject({ w9_on_file: true, w9_received_on: todayUtc(), exempt: false })
-    expect(await choose()).toMatchObject({ ok: true })
-  })
-
-  it('marking an operator exempt says so and is not a W-9', async () => {
-    expect(await markW9({ operatorName: 'Example Air LLC', onFile: false, exempt: true })).toEqual({
-      ok: true,
-      message: 'Example Air LLC is marked exempt from a 1099.',
-    })
-    const record = () => getLedgerState().vendor_tax.find((r) => r.vendor_key === 'example air')
-    expect(record()).toMatchObject({ display_name: 'Example Air LLC', w9_on_file: false, w9_received_on: null, exempt: true })
-    expect(await markW9({ operatorName: 'Example Air LLC', onFile: false, exempt: false })).toEqual({
-      ok: true,
-      message: 'Example Air LLC is no longer marked exempt.',
-    })
-    expect(record()).toMatchObject({ w9_on_file: false, exempt: false })
-    // The other operator's W-9 is untouched.
-    expect(getLedgerState().vendor_tax).toHaveLength(2)
-  })
-
-  it('records the funding choice and uses the fee rate in settings', async () => {
-    const b = booked()
-    const a = b.assignments[0]!
+    expect(b.fundings).toEqual([])
     expect(await chooseFunding({ ledger_trip_id: b.trip.id, assignment_id: a.id, source: 'funder', funder_name: 'Harbor Capital' })).toMatchObject({ ok: true })
     let money = tripMoney(booked(), getLedgerState().settings)
     expect(booked().fundings).toHaveLength(1)
@@ -295,11 +226,114 @@ describe('ledger store, demo mode', () => {
     await wait()
     expect(booked().assignments[0]!.final_cost_cents).toBe(520_000)
     expect(booked().fundings[0]!.source).toBe('own_cash')
-    expect(
-      getLedgerState()
-        .vendor_tax.filter((r) => r.w9_on_file)
-        .map((r) => r.display_name),
-    ).toEqual(['Acme Air Charter'])
+  })
+
+  it('marks the client invoiced, then paid, by hand', async () => {
+    const trip = booked().trip.id
+    expect(clientPay(booked(), marks())).toMatchObject({ state: 'not_invoiced', price_cents: 700_000, open_cents: 700_000 })
+
+    // The date has to be a real day that has already come.
+    expect(await markClientInvoiced({ ledger_trip_id: trip, on: '2999-01-01' })).toEqual({
+      ok: false,
+      message: 'The date cannot be after today.',
+    })
+    expect(await markClientInvoiced({ ledger_trip_id: trip, on: '2020-02-31' })).toMatchObject({ ok: false })
+    expect(await markClientInvoiced({ ledger_trip_id: 'no-such-trip' })).toMatchObject({ ok: false })
+    expect(marks()).toEqual([])
+
+    expect(await markClientInvoiced({ ledger_trip_id: trip, on: '2020-03-03', note: '  INV   2001 ' })).toEqual({
+      ok: true,
+      message: 'Marked as invoiced.',
+    })
+    expect(marks()).toEqual([
+      {
+        id: tripMarkId('client_invoiced', trip),
+        ledger_trip_id: trip,
+        assignment_id: null,
+        kind: 'client_invoiced',
+        amount_cents: 700_000,
+        marked_on: '2020-03-03',
+        note: 'INV 2001',
+        marked_by: expect.any(String),
+        marked_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      },
+    ])
+    expect(clientPay(booked(), marks())).toMatchObject({ state: 'invoiced', basis: 'hand', invoiced_on: '2020-03-03' })
+
+    // No date given means today.
+    expect(await markClientPaid({ ledger_trip_id: trip })).toEqual({ ok: true, message: 'Marked as paid by the client.' })
+    expect(clientPay(booked(), marks())).toMatchObject({
+      state: 'paid',
+      basis: 'hand',
+      paid_cents: 700_000,
+      open_cents: 0,
+      paid_on: todayUtc(),
+    })
+    // Marking it again changes the day and the note; it never counts the money twice.
+    expect(await markClientPaid({ ledger_trip_id: trip, on: '2020-04-02', note: 'wire' })).toMatchObject({ ok: true })
+    expect(marks().filter((m) => m.kind === 'client_paid')).toHaveLength(1)
+    expect(clientPay(booked(), marks())).toMatchObject({ state: 'paid', paid_cents: 700_000, paid_on: '2020-04-02' })
+    // A hand mark is an app-only record: it never becomes a payment in the stored trip.
+    expect(booked().events).toEqual([])
+
+    // Taking the paid mark back leaves the trip invoiced.
+    expect(await clearTripMark(tripMarkId('client_paid', trip))).toEqual({ ok: true, message: 'Taken back.' })
+    expect(clientPay(booked(), marks())).toMatchObject({ state: 'invoiced', open_cents: 700_000 })
+    expect(await clearTripMark('mark:nothing')).toEqual({ ok: true })
+  })
+
+  it('marks an operator paid with a date and a note, and takes it back', async () => {
+    const trip = booked().trip.id
+    const a = booked().assignments[0]!
+    const pay = () => operatorPays(booked(), marks())[0]!
+    expect(pay()).toMatchObject({ state: 'needs_paying', cost_cents: 520_000, open_cents: 520_000, invoice_in: true })
+
+    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: 'no-such-operator' })).toMatchObject({ ok: false })
+    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: '2999-01-01' })).toMatchObject({ ok: false })
+
+    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: '2020-03-20', note: 'check 4410' })).toEqual({
+      ok: true,
+      message: 'Acme Air Charter marked as paid.',
+    })
+    expect(pay()).toMatchObject({ state: 'paid', basis: 'hand', paid_cents: 520_000, open_cents: 0, paid_on: '2020-03-20' })
+    expect(pay().mark).toMatchObject({
+      id: tripMarkId('operator_paid', trip, a.id),
+      assignment_id: a.id,
+      amount_cents: 520_000,
+      note: 'check 4410',
+    })
+
+    expect(await clearTripMark(pay().mark!.id)).toMatchObject({ ok: true })
+    expect(pay()).toMatchObject({ state: 'needs_paying', open_cents: 520_000, mark: null })
+    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: '2020-03-21' })).toMatchObject({ ok: true })
+  })
+
+  it('keeps a typed tax amount until it is taken off', async () => {
+    const trip = booked().trip.id
+    expect(typedTaxCents(marks())).toBeNull()
+    expect(await setTypedTax(trip, -1)).toMatchObject({ ok: false })
+    expect(await setTypedTax(trip, Number.NaN)).toMatchObject({ ok: false })
+    expect(await setTypedTax('no-such-trip', 100)).toMatchObject({ ok: false })
+    expect(typedTaxCents(marks())).toBeNull()
+
+    expect(await setTypedTax(trip, 41_250)).toEqual({ ok: true, message: 'Tax saved as typed.' })
+    expect(typedTaxCents(marks())).toBe(41_250)
+    // A typed zero is still typed: "no tax on this one", said by a person.
+    expect(await setTypedTax(trip, 0)).toMatchObject({ ok: true })
+    expect(typedTaxCents(marks())).toBe(0)
+    expect(marks().filter((m) => m.kind === 'tax_typed')).toHaveLength(1)
+
+    expect(await setTypedTax(trip, null)).toMatchObject({ ok: true })
+    expect(typedTaxCents(marks())).toBeNull()
+    expect(await setTypedTax(trip, 41_250)).toMatchObject({ ok: true })
+  })
+
+  it('hand marks survive a rebuild of the in-memory view', async () => {
+    upsertFinancial(bookedRecord({ notes: 'touched again' }))
+    await wait()
+    expect(marks().map((m) => m.kind).sort()).toEqual(['client_invoiced', 'operator_paid', 'tax_typed'])
+    expect(operatorPays(booked(), marks())[0]).toMatchObject({ state: 'paid', paid_on: '2020-03-21' })
+    expect(typedTaxCents(marks())).toBe(41_250)
   })
 
   it('the old sheet can only be brought in by a signed-in person', async () => {
@@ -312,17 +346,6 @@ describe('ledger store, demo mode', () => {
     expect(getLedgerState().bundles.length).toBe(before)
   })
 
-  it('runs the check against sample books and marks it as a sample', async () => {
-    const r = await runLedgerCheck({ from: '2020-01-01', to: '2020-12-31' })
-    expect(r.ok).toBe(true)
-    const s = getLedgerState()
-    expect(s.books?.source).toBe('sample')
-    expect(s.books?.warnings.join(' ')).toMatch(/Sample books/)
-    expect(s.last_check?.source).toBe('sample')
-    expect(s.last_check?.trips_checked).toBeGreaterThanOrEqual(1)
-    // A made-up snapshot never becomes ledger facts.
-    expect(booked().events).toEqual([])
-  })
 })
 
 describe('booked trip changes', () => {
@@ -383,36 +406,55 @@ describe('database rows', () => {
     expect(inboxFromRow(inboxToRow(item))).toEqual(item)
   })
 
-  it('round-trips a vendor tax record, filed under the vendor key', () => {
-    const record = {
-      vendor_key: 'example air',
-      display_name: 'Example Air LLC',
-      w9_on_file: true,
-      w9_received_on: '2030-01-15',
-      exempt: true,
-      updated_by: 'Test Person',
-      updated_at: '2030-01-15T12:00:00.000Z',
+  it('round-trips a hand mark', () => {
+    const mark: TripMark = {
+      id: tripMarkId('operator_paid', 'trip-1', 'asg-1'),
+      ledger_trip_id: 'trip-1',
+      assignment_id: 'asg-1',
+      kind: 'operator_paid',
+      amount_cents: 512_345,
+      marked_on: '2030-06-20',
+      note: 'check 4410',
+      marked_by: 'Test Person',
+      marked_at: '2030-06-20T12:00:00.000Z',
     }
-    expect(vendorTaxToRow(record).id).toBe('example air')
-    expect(vendorTaxFromRow(vendorTaxToRow(record))).toEqual(record)
-    // No W-9 means no received date, whatever the row holds.
-    expect(vendorTaxFromRow({ id: 'sample jet', w9_on_file: false, w9_received_on: '2030-01-15' })).toMatchObject({
-      vendor_key: 'sample jet',
-      w9_on_file: false,
-      w9_received_on: null,
-      exempt: false,
+    const row = tripMarkToRow(mark)
+    // The database stamps the time itself.
+    expect(row).not.toHaveProperty('marked_at')
+    expect(row).toMatchObject({ id: 'mark:operator_paid:trip-1:asg-1', kind: 'operator_paid', amount_cents: 512_345 })
+    expect(tripMarkFromRow({ ...row, updated_at: mark.marked_at })).toEqual(mark)
+    // Amounts arrive as text from a bigint column; a mark on the whole trip has no operator.
+    expect(
+      tripMarkFromRow({
+        id: 'mark:tax_typed:trip-1',
+        ledger_trip_id: 'trip-1',
+        assignment_id: null,
+        kind: 'tax_typed',
+        amount_cents: '41250',
+        marked_on: '2030-06-20T00:00:00Z',
+        created_at: '2030-06-20T09:00:00Z',
+      }),
+    ).toEqual({
+      id: 'mark:tax_typed:trip-1',
+      ledger_trip_id: 'trip-1',
+      assignment_id: null,
+      kind: 'tax_typed',
+      amount_cents: 41_250,
+      marked_on: '2030-06-20',
+      note: null,
+      marked_by: null,
+      marked_at: '2030-06-20T09:00:00Z',
     })
-    expect(vendorTaxFromRow({ id: 'sample jet', w9_on_file: 'yes' }).w9_on_file).toBe(false)
   })
 
   it('tells a missing table from any other failure', () => {
     expect(
       isMissingTableError(
-        new Error("ledger_vendor_tax: Could not find the table 'public.ledger_vendor_tax' in the schema cache"),
+        new Error("ledger_trip_marks: Could not find the table 'public.ledger_trip_marks' in the schema cache"),
       ),
     ).toBe(true)
-    expect(isMissingTableError(new Error('ledger_vendor_tax: relation "public.ledger_vendor_tax" does not exist'))).toBe(true)
-    expect(isMissingTableError(new Error('ledger_vendor_tax: permission denied for table ledger_vendor_tax'))).toBe(false)
+    expect(isMissingTableError(new Error('ledger_trip_marks: relation "public.ledger_trip_marks" does not exist'))).toBe(true)
+    expect(isMissingTableError(new Error('ledger_trip_marks: permission denied for table ledger_trip_marks'))).toBe(false)
   })
 
   it('puts flat rows back together as one bundle per trip', () => {
@@ -434,58 +476,16 @@ describe('database rows', () => {
   })
 })
 
-describe('books adapter', () => {
-  it('checks everything after the locked date, or this year when none is set', () => {
-    expect(defaultCheckRange({ books_locked_through: '2029-12-31' }, '2030-06-15')).toEqual({
-      from: '2030-01-01',
-      to: '2030-06-15',
-    })
-    expect(defaultCheckRange({ books_locked_through: null }, '2030-06-15')).toEqual({
-      from: '2030-01-01',
-      to: '2030-06-15',
-    })
-    expect(defaultCheckRange({ books_locked_through: '2031-12-31' }, '2030-06-15').from).toBe('2030-06-15')
-  })
-
-  it('reads a snapshot without trusting its shape', () => {
-    const snap = booksSnapshotFromJson(
-      {
-        invoices: [{ id: 3, doc_number: ' 1001 ', total_cents: '700000', balance_cents: 0, txn_date: '2030-06-10T00:00:00Z' }, { doc_number: 'no id' }],
-        bills: [{ id: 'b1', has_attachment: 'yes', total_cents: 500000 }],
-        payments: [
-          { id: 'p1', type: 'Payment', cleared: 'cleared', links: [{ type: 'Invoice', id: 3, amount_cents: 700000 }, { type: 'Other', id: 9 }] },
-          { id: 'p2', type: 'JournalEntry' },
-        ],
-        funder_liability_cents: 'n/a',
-        cash_balance_cents: 1234567,
-        warnings: ['Gross profit report failed'],
-      },
-      { from: '2030-01-01', to: '2030-06-30' },
-      '2030-06-30',
-    )
-    expect(snap.source).toBe('quickbooks')
-    expect(snap.invoices).toEqual([
-      { id: '3', doc_number: '1001', customer: null, total_cents: 700_000, balance_cents: 0, txn_date: '2030-06-10', due_date: null },
-    ])
-    expect(snap.bills[0]!.has_attachment).toBeNull()
-    expect(snap.payments).toHaveLength(1)
-    expect(snap.payments[0]!.links).toEqual([{ type: 'Invoice', id: '3', amount_cents: 700_000 }])
-    expect(snap.funder_liability_cents).toBeNull()
-    expect(snap.cash_balance_cents).toBe(1_234_567)
-    expect(snap.from).toBe('2030-01-01')
-    expect(snap.warnings).toEqual(['Gross profit report failed'])
-  })
-
-  it('sample books are marked as a sample and stay inside the period', () => {
-    const settings = getLedgerState().settings
-    const bundles = [
-      makeBundle({ trip: { po: '1001', flight_date: '2030-06-10' }, operators: [{ final_cost_cents: 500_000 }] }),
-      makeBundle({ trip: { po: '1002', flight_date: '2029-06-10' } }),
-    ]
-    const snap = sampleBooksSnapshot(bundles, settings, { from: '2030-01-01', to: '2030-12-31' }, '2030-12-31')
-    expect(snap.source).toBe('sample')
-    expect(snap.invoices.map((i) => i.doc_number)).toEqual(['1001'])
-    expect(snap.bills.map((b) => b.doc_number)).toEqual(['1001'])
-    expect(snap.cash_balance_cents).toBeNull()
+describe('before the trips have loaded', () => {
+  it('nothing can be marked by hand', async () => {
+    __resetLedgerStoreForTests()
+    expect(getLedgerState()).toMatchObject({ can_edit: false, marks_ready: false, marks: [] })
+    const refused = { ok: false, message: 'This is read-only right now.' }
+    expect(await markClientInvoiced({ ledger_trip_id: 'x' })).toEqual(refused)
+    expect(await markClientPaid({ ledger_trip_id: 'x' })).toEqual(refused)
+    expect(await markOperatorPaid({ ledger_trip_id: 'x', assignment_id: 'y' })).toEqual(refused)
+    expect(await setTypedTax('x', 100)).toEqual(refused)
+    expect(await clearTripMark('mark:tax_typed:x')).toEqual(refused)
+    expect(getLedgerState().marks).toEqual([])
   })
 })

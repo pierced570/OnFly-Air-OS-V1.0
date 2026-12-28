@@ -6,7 +6,7 @@
  * search and filter the screen needs.
  */
 
-import { fundingFor } from './cash'
+import { fundingFor } from './payTerms'
 import { assignmentCostCents, operatorPaidByAssignment, tripMoney, type TripMoney } from './math'
 import { poFlagLabel } from './poKey'
 import { deriveStatus, type DerivedStatus } from './status'
