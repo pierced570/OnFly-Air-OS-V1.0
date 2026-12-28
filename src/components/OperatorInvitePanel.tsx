@@ -1,8 +1,18 @@
 /**
- * Network hub — send short invite with /join/:token packet link.
+ * Network hub → Add operator.
+ *
+ * The main path is one short form: copy its link, send it to the operator
+ * yourself, and what they send back waits under Operator records. It asks
+ * for phone numbers, insurance and the D085. No W-9 and no banking.
+ *
+ * The older emailed packet (/join/:token), which also asks for banking, is
+ * still here, folded away, for anyone who needs it.
  */
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
+import { CopyOperatorFormLink } from '@/components/CopyOperatorFormLink'
+import { OPERATOR_FORM_PATH, OPERATOR_RECORDS_PATH } from '@/domain/operatorForm'
 import {
   isLiveEmailConfigured,
   isRealEmailEnabled,
@@ -64,18 +74,71 @@ export function OperatorInvitePanel() {
     }
   }
 
+  const step = 'flex gap-3 rounded-lg border border-border bg-surface p-3'
+  const num =
+    'grid h-8 w-8 shrink-0 place-items-center rounded-full border border-gold/60 text-sm font-semibold text-gold'
+
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full max-w-2xl space-y-5">
       <header>
-        <h2 className="text-lg font-semibold text-cream">Add to network</h2>
+        <h2 className="text-lg font-semibold text-cream">Add an operator</h2>
         <p className="mt-1 text-sm text-muted">
-          Short email with a personal link. They upload Charter Cert, D085
-          (tails auto-pull), COI, quote contact preference, and ACH / wire.
-          {!live && realFlag
-            ? ' Email delivery needs Supabase keys configured.'
-            : ''}
+          Send them one short form. No W-9 and no banking.
         </p>
       </header>
+
+      <ol className="space-y-2">
+        <li className={step}>
+          <span className={num}>1</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-cream">Copy the link and send it</div>
+            <p className="mt-0.5 text-xs text-muted">
+              Text or email it yourself. The app does not send it for you.
+            </p>
+            <CopyOperatorFormLink className="mt-3" />
+            <a href={OPERATOR_FORM_PATH} target="_blank" rel="noreferrer noopener" className="mt-2 inline-block">
+              <span className="inline-flex min-h-11 items-center text-sm text-gold underline underline-offset-2">
+                See the form
+              </span>
+            </a>
+          </div>
+        </li>
+        <li className={step}>
+          <span className={num}>2</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-cream">They fill it in on a phone</div>
+            <p className="mt-0.5 text-xs text-muted">
+              Phone numbers, insurance and D085. About two minutes, no account.
+            </p>
+          </div>
+        </li>
+        <li className={step}>
+          <span className={num}>3</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-cream">It waits in Operator records</div>
+            <p className="mt-0.5 text-xs text-muted">
+              Look it over and put it on a record. That does not approve them:
+              insurance and certificate are still checked before any booking.
+            </p>
+            <Link to={OPERATOR_RECORDS_PATH} className="mt-1 inline-block" data-testid="open-operator-records">
+              <span className="inline-flex min-h-11 items-center text-sm text-gold underline underline-offset-2">
+                Open Operator records
+              </span>
+            </Link>
+          </div>
+        </li>
+      </ol>
+
+      <details className="rounded-lg border border-border px-3" data-testid="older-packet">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted">
+          Older emailed packet (also asks for banking)
+        </summary>
+        <div className="space-y-5 pb-3">
+      <p className="text-sm text-muted">
+        Emails a personal link. They upload charter certificate, D085 and
+        insurance certificate, and are asked for ACH or wire details.
+        {!live && realFlag ? ' Email delivery needs Supabase keys configured.' : ''}
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={label}>
@@ -165,10 +228,12 @@ export function OperatorInvitePanel() {
       </section>
 
       <p className="text-xs text-muted">
-        After they submit, open <span className="text-cream">Operators</span>{' '}
-        — docs show on their card (Charter / D085 / COI). Confirm tails and
-        NEEDS-INFO flags before booking.
+        After they submit, open <span className="text-cream">Operators</span>.
+        Their documents show on their card. Confirm tails and NEEDS-INFO flags
+        before booking.
       </p>
+        </div>
+      </details>
 
       {previewOpen && (
         <div
