@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { DispatchShell } from '@/components/DispatchShell'
-import { StaffGate } from '@/components/StaffGate'
+import { StaffGate, StaffSectionGuard } from '@/components/StaffGate'
 import { legacyIntakeRedirect } from '@/domain/newJob'
 
 const NetworkHubPage = lazy(() => import('@/pages/NetworkHubPage'))
@@ -275,7 +275,9 @@ export function App() {
   if (publicRoute) return routes
   return (
     <StaffGate>
-      <DispatchShell>{routes}</DispatchShell>
+      <DispatchShell>
+        <StaffSectionGuard>{routes}</StaffSectionGuard>
+      </DispatchShell>
     </StaffGate>
   )
 }

@@ -56,7 +56,7 @@ export function getBrokerAuthority(): BrokerAuthority {
   return cached
 }
 
-/** May ground transport be shown to customers right now? */
+/** Is the switch on right now? On means ground-only jobs may be shown to customers too. */
 export function groundQuotesAllowedNow(): boolean {
   return groundQuotesAllowed(cached)
 }

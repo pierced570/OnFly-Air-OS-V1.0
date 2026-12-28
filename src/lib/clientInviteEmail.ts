@@ -1,8 +1,10 @@
 /**
  * Client setup invite — resolve /client URL + send via EmailAdapter.
+ * Every link and picture is built from the app's one address (`appUrl.ts`).
  */
 
 import { createEmailAdapter } from '@/adapters/email'
+import { absoluteAppUrl } from '@/lib/appUrl'
 import {
   BRAND_LOGO_PATH,
   BRAND_MARK_PATH,
@@ -15,29 +17,17 @@ import {
 
 export type { ClientInviteTemplate }
 
-function appOrigin(): string {
-  const appUrl =
-    (typeof import.meta !== 'undefined' &&
-      (import.meta.env?.VITE_APP_URL as string | undefined)) ||
-    (typeof window !== 'undefined' ? window.location.origin : '')
-  return (appUrl || '').replace(/\/$/, '')
-}
-
 /** Public client setup form URL (shareable). */
 export function resolveClientOnboardUrl(override?: string): string {
   if (override?.trim()) return override.trim()
   const envUrl = import.meta.env?.VITE_CLIENT_ONBOARD_URL as string | undefined
   if (envUrl?.trim()) return envUrl.trim()
-  const origin = appOrigin()
-  if (origin) return `${origin}/client`
-  return '/client'
+  return absoluteAppUrl('/client')
 }
 
 function absoluteBrandUrl(path: string, override?: string): string {
   if (override?.trim()) return override.trim()
-  const origin = appOrigin()
-  if (origin) return `${origin}${path}`
-  return path
+  return absoluteAppUrl(path)
 }
 
 /** Absolute URL for the mini brand mark. */

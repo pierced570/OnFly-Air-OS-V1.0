@@ -15,6 +15,7 @@ import { createEmailAdapter } from '@/adapters/email'
 import { BRAND_PHONE_E164 } from '@/domain/brand'
 import { BRAND_EMAIL } from '@/domain/clientInviteEmail'
 import type { TripRequestRecord } from '@/domain/tripRequest'
+import { appPublicUrl } from '@/lib/appUrl'
 import { raiseException } from '@/lib/exceptionStore'
 import { getOnShift } from '@/lib/shiftStore'
 
@@ -42,15 +43,9 @@ export function dispatchAlertEmail(): string {
   return BRAND_EMAIL
 }
 
+/** The app's one address (see `appUrl.ts`), for links in desk alerts. */
 function appBase(): string {
-  const raw = import.meta.env.VITE_APP_URL
-  if (typeof raw === 'string' && raw.trim()) {
-    return raw.replace(/\/$/, '')
-  }
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin
-  }
-  return ''
+  return appPublicUrl()
 }
 
 export function portalRequestReviewPath(requestId: string): string {

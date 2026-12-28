@@ -1,5 +1,6 @@
 /**
- * Merge staff directory rows — DB phones/grants win over empty seed.
+ * Merge staff directory rows: the cloud roster wins, except for an edit made
+ * on this device that has not reached the cloud yet.
  * Pure TS for tests.
  */
 
@@ -53,62 +54,51 @@ function sectionsEqual(a: StaffSectionId[], b: StaffSectionId[]): boolean {
   return sa === sb
 }
 
+export type StaffMergeOptions = {
+  /** People edited on this device whose change has not reached the cloud yet. */
+  unsyncedIds?: Iterable<string>
+  /** People removed on this device whose removal has not reached the cloud yet. */
+  removedIds?: Iterable<string>
+}
+
 /**
- * Prefer DB roster when present. Rescue local phones/grants when:
- * - local.updated_at is newer than DB (failed cloud write / offline edit), or
- * - DB phone is empty and this browser already has a phone (first sync).
+ * The cloud roster is the truth: what the owner saved is what every device
+ * gets. A copy sitting in this browser only wins for a person the owner
+ * edited here whose change has not reached the cloud yet (`unsyncedIds`), and
+ * only when the cloud row has not been changed since. A person the cloud does
+ * not have is kept only when they were added here and not pushed yet, so a
+ * removed person never comes back from an old copy.
  */
 export function mergeStaffFromDbAndLocal(
   fromDb: StaffMember[],
   local: StaffMember[],
+  opts: StaffMergeOptions = {},
 ): StaffMember[] {
-  if (!fromDb.length) return local.map((s) => enforceOwnerRules(s))
+  const unsynced = new Set(opts.unsyncedIds ?? [])
+  const removed = new Set(opts.removedIds ?? [])
+  removed.delete(OWNER_STAFF_ID)
+
+  if (!fromDb.length) {
+    return local.filter((s) => !removed.has(s.id)).map((s) => enforceOwnerRules(s))
+  }
 
   const byId = new Map<string, StaffMember>()
   for (const row of fromDb) {
+    if (removed.has(row.id)) continue
     byId.set(row.id, enforceOwnerRules(row))
   }
 
   for (const loc of local) {
+    if (removed.has(loc.id) || !unsynced.has(loc.id)) continue
     const existing = byId.get(loc.id)
-    if (!existing) {
-      // Local-only person with a phone or a recent edit — keep until flushed.
-      if (loc.phone.trim() || ts(loc.updated_at) > 0) {
-        byId.set(loc.id, enforceOwnerRules(loc))
-      }
-      continue
-    }
-
-    const localNewer = ts(loc.updated_at) > ts(existing.updated_at)
-    const phoneRescue = !existing.phone.trim() && Boolean(loc.phone.trim())
-
-    if (localNewer) {
-      byId.set(
-        loc.id,
-        enforceOwnerRules({
-          ...loc,
-          phone: loc.phone.trim() || existing.phone,
-        }),
-      )
-      continue
-    }
-
-    if (phoneRescue) {
-      byId.set(
-        loc.id,
-        enforceOwnerRules({
-          ...existing,
-          phone: loc.phone,
-          // Prefer local grants on phone rescue — DB seed ACL isn't owner-confirmed.
-          sections: loc.sections.length ? loc.sections : existing.sections,
-          updated_at: loc.updated_at ?? existing.updated_at,
-        }),
-      )
+    // Added here and not pushed yet, or edited here and the cloud has not moved on.
+    if (!existing || ts(loc.updated_at) >= ts(existing.updated_at)) {
+      byId.set(loc.id, enforceOwnerRules(loc))
     }
   }
 
   // Owner always present
-  if (![...byId.keys()].includes(OWNER_STAFF_ID)) {
+  if (!byId.has(OWNER_STAFF_ID)) {
     const owner = local.find((s) => s.id === OWNER_STAFF_ID)
     if (owner) byId.set(OWNER_STAFF_ID, enforceOwnerRules(owner))
   }
@@ -120,26 +110,21 @@ export function mergeStaffFromDbAndLocal(
   })
 }
 
-/** True when any local phone would improve empty DB phones. */
-export function localHasPhoneRescue(
-  fromDb: StaffMember[],
-  local: StaffMember[],
-): boolean {
-  if (!fromDb.length) {
-    return local.some((s) => s.phone.trim().length > 0)
-  }
-  for (const loc of local) {
-    if (!loc.phone.trim()) continue
-    const db = fromDb.find((s) => s.id === loc.id)
-    if (!db || !db.phone.trim()) return true
-  }
-  return false
+/**
+ * Tidy a saved row: drop section ids the app no longer has. It never adds a
+ * section, so a box the owner unticked stays unticked.
+ */
+export function dropRetiredSections(member: StaffMember): StaffMember {
+  const cleaned = member.sections.filter((id) => SECTION_SET.has(id))
+  return cleaned.length === member.sections.length
+    ? member
+    : { ...member, sections: cleaned }
 }
 
 /**
- * Rows in `merged` that differ from DB and should be upserted
- * (phone rescue / local-newer grants). Avoids overwriting richer DB
- * with a plain seed dump.
+ * Rows in `merged` that differ from the cloud and should be saved there
+ * (an edit made on this device that had not reached it). Rows that match are
+ * left alone, so a plain seed list never overwrites the cloud.
  */
 export function staffRowsNeedingFlush(
   fromDb: StaffMember[],

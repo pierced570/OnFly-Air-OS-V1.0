@@ -1,13 +1,18 @@
 /**
- * Canonical public origin for SMS/email links operators and clients open.
+ * The app's one address. Every link the app generates (emails, texts, copied
+ * links) is built here, and nowhere else: `appUrlOneSource.test.ts` fails if
+ * another file starts working out its own address.
+ *
  * Always prefer VITE_APP_URL (production) — never send a Vercel preview /
  * Deployment-Protection URL, which lands outsiders on a Vercel sign-in page.
+ *
+ * Moving the app to a new address is two steps: set VITE_APP_URL to the new
+ * address where the site is hosted, and change DEFAULT_APP_PUBLIC_URL below
+ * (used only when that setting is missing). Do both only once the new
+ * address is live, or links in emails will not open.
  */
 
-/**
- * Production SPA on the live custom domain (Vercel).
- * `app.onflyair.com` is not DNS-published — do not use it for client/operator links.
- */
+/** Used when VITE_APP_URL is not set. The live site today. */
 export const DEFAULT_APP_PUBLIC_URL = 'https://ofaops.onflyair.com'
 
 export function isGatedDeployOrigin(origin: string): boolean {

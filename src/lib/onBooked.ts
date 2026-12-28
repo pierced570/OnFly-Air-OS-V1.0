@@ -103,7 +103,7 @@ export async function runOnBookedAutomations(
         at: new Date().toISOString(),
         actor: 'system',
         kind: 'eta_sheet_skipped',
-        payload: { reason: 'ground job — freight broker authority not confirmed' },
+        payload: { reason: 'ground-only job — freight broker authority not confirmed' },
       })
     })
     return { etaSentTo: [], checkpoints: scheduled.length }

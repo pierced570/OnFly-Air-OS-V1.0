@@ -161,6 +161,9 @@ export function sectionForPath(pathname: string): StaffSectionId | null {
   if (pathname.startsWith('/quotes')) return 'quotes'
   if (pathname.startsWith('/network')) return 'network'
   if (pathname.startsWith('/radar')) return 'network'
+  // Aircraft guide sits under Network in the menu; airport pages open from Who to call.
+  if (pathname === '/aircraft' || pathname.startsWith('/aircraft/')) return 'network'
+  if (pathname.startsWith('/airports/')) return 'network'
   if (pathname.startsWith('/briefing')) return 'board'
   if (pathname.startsWith('/chat')) return 'chat'
   if (pathname.startsWith('/desk')) return 'board'
@@ -174,6 +177,67 @@ export function sectionForPath(pathname: string): StaffSectionId | null {
     return 'board'
   }
   return null
+}
+
+/** "Financials", "Network": the name a person sees for a section. */
+export function sectionLabel(section: StaffSectionId): string {
+  const row = STAFF_SECTIONS.find((s) => s.id === section)
+  return (row?.label ?? section).replace(/\s*\(.*\)\s*$/, '')
+}
+
+/** Menu order: the first of these a person may open is where "back" takes them. */
+const HOME_PATHS: { section: StaffSectionId; path: string }[] = [
+  { section: 'board', path: '/dispatch' },
+  { section: 'financials', path: '/financials' },
+  { section: 'all_time', path: '/all-time' },
+  { section: 'referrals', path: '/referrals' },
+  { section: 'clients', path: '/clients' },
+  { section: 'leads', path: '/leads' },
+  { section: 'network', path: '/network' },
+  { section: 'admin', path: '/admin' },
+  { section: 'vault_keys', path: '/admin/keys' },
+]
+
+/**
+ * Where to send someone who landed on a page they may not open: the first
+ * menu page they do have. Null when they have none, so the screen can say so
+ * instead of bouncing them around.
+ */
+export function firstOpenPath(
+  member: StaffMember | null | undefined,
+): { section: StaffSectionId; path: string; label: string } | null {
+  for (const row of HOME_PATHS) {
+    if (hasSection(member, row.section)) {
+      return { ...row, label: sectionLabel(row.section) }
+    }
+  }
+  return null
+}
+
+/**
+ * What the route guard does with a page: let the person in, or block it and
+ * say which section it needs and where they can go instead.
+ */
+export function accessForPath(
+  member: StaffMember | null | undefined,
+  pathname: string,
+):
+  | { allowed: true }
+  | {
+      allowed: false
+      section: StaffSectionId
+      label: string
+      back: { path: string; label: string } | null
+    } {
+  const section = sectionForPath(pathname)
+  if (!section || hasSection(member, section)) return { allowed: true }
+  const home = firstOpenPath(member)
+  return {
+    allowed: false,
+    section,
+    label: sectionLabel(section),
+    back: home ? { path: home.path, label: home.label } : null,
+  }
 }
 
 export const DISPATCH_DEFAULT_SECTIONS: StaffSectionId[] = [

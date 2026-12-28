@@ -199,7 +199,7 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
     trip.offers.find((o) => o.state === 'selected')?.tail ||
     'TBD'
   const vendorRecommended = client?.profile.needs_vendor_number === true
-  // Customer emails for a ground job wait for freight broker authority.
+  // Customer emails for a ground-only job wait for freight broker authority.
   const sendsHeld = customerSendsHeld(serviceTypeOfTrip(trip), groundOk)
   // A heavy piece needs a loading plan at both ends before the job goes out.
   const loadGate = tripLoadingGate(trip)
