@@ -15,6 +15,12 @@ import {
 } from 'react'
 import { Link } from 'react-router-dom'
 import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
+import {
+  AIR_REQUEST,
+  customerSeesGround,
+  offerGroundCourierAddOn,
+} from '@/domain/brokerAuthority'
+import { serviceTypeOfTrip } from '@/domain/newJob'
 import { MapBackdrop } from '@/components/MapBackdrop'
 import { PortalInstallBanner } from '@/components/PortalInstallBanner'
 import { PortalPodCard } from '@/components/PortalPodCard'
@@ -341,7 +347,10 @@ export function PortalPhoneApp(props: {
   const [moving, setMoving] = useState<'cargo' | 'pax'>('cargo')
   const [loadText, setLoadText] = useState('')
   const [poText, setPoText] = useState('')
-  const groundOk = useGroundQuotesAllowed()
+  const brokerOn = useGroundQuotesAllowed()
+  // A request here is for a flight, so the van add-on is ground paired with an
+  // air shipment: offered with the broker switch on or off.
+  const groundOk = offerGroundCourierAddOn(brokerOn, AIR_REQUEST)
   const [pickup, setPickup] = useState(false)
   const [deliver, setDeliver] = useState(false)
   const [courierAddr, setCourierAddr] = useState('')
@@ -456,6 +465,7 @@ export function PortalPhoneApp(props: {
         pickup_street: view?.pickupStreet ?? trip?.portal_pickup_address,
         dropoff_street: view?.dropoffStreet ?? trip?.portal_dropoff_address,
         service_pattern: trip?.service_pattern ?? null,
+        service_type: trip ? serviceTypeOfTrip(trip) : null,
         hard_quote_sent: Boolean(trip?.hard_quote?.sent_at || trip?.hard_quote),
         hard_quote_accepted:
           trip?.hard_quote?.client_decision === 'accepted' ||
@@ -539,6 +549,11 @@ export function PortalPhoneApp(props: {
     () => trips.find((t) => t.id === sel) ?? null,
     [trips, sel],
   )
+  // Courier and door-to-door lines show on an air shipment. On a ground-only
+  // job they stay off until freight broker authority is confirmed.
+  const selectedGroundOk = customerSeesGround(brokerOn, {
+    serviceType: selected?.groundOnly ? 'ground' : 'air_cargo',
+  })
 
   const docs = useMemo(() => collectPortalDesktopDocs(trips), [trips])
   const filteredDocs = useMemo(() => {
@@ -719,7 +734,6 @@ export function PortalPhoneApp(props: {
       draft.urgent_phone = acctOps || acctDesk || ''
       draft.cargo_only = moving === 'cargo'
       draft.timing = need === 'asap' ? 'asap' : 'scheduled'
-      // The ground courier add-on is offered only once freight broker authority is confirmed.
       const pickupOn = groundOk && pickup
       const deliverOn = groundOk && deliver
       const courier = pickupOn || deliverOn ? courierAddr : ''
@@ -1314,13 +1328,13 @@ export function PortalPhoneApp(props: {
                   <span>Load</span>
                   <b>{selected.load}</b>
                 </div>
-                {groundOk || !/door/i.test(selected.service) ? (
+                {selectedGroundOk || !/door/i.test(selected.service) ? (
                 <div className="m-fact">
                   <span>Service</span>
                   <b>{selected.service}</b>
                 </div>
                 ) : null}
-                {groundOk ? (
+                {selectedGroundOk ? (
                 <div className="m-fact">
                   <span>Courier</span>
                   <b>{selected.courier}</b>

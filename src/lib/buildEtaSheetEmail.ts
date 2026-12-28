@@ -17,7 +17,12 @@ import {
 import { QD_LOADING_TAXI_MIN } from '@/domain/quickDispatchChain'
 import { formatClientLocal } from '@/domain/timeFmt'
 import { lookupAirport } from '@/domain/airports'
-import { customerItineraryShowsLeg, customerPatternLabel } from '@/domain/brokerAuthority'
+import {
+  customerItineraryShowsLeg,
+  customerPatternLabel,
+  groundContextOfTrip,
+  type GroundTripContext,
+} from '@/domain/brokerAuthority'
 import { groundQuotesAllowedNow } from '@/lib/brokerAuthorityStore'
 import { invoiceEmailLogoUrl } from '@/lib/invoiceEmailLogo'
 import type { EtaSheetContext } from '@/lib/etaSheet'
@@ -79,7 +84,10 @@ function stopFromTrip(
   }
 }
 
-function milestoneFromLeg(leg: ChainLeg): EtaSheetEmailMilestone | null {
+function milestoneFromLeg(
+  leg: ChainLeg,
+  ground: GroundTripContext,
+): EtaSheetEmailMilestone | null {
   const to = shortIcao(leg.to.icao || leg.to.label)
   const tz = leg.to.tz || leg.from.tz || 'UTC'
   const projectedIso =
@@ -99,8 +107,9 @@ function milestoneFromLeg(leg: ChainLeg): EtaSheetEmailMilestone | null {
   if (leg.type === 'ground_stop' || leg.duration_key === 'acft_turn') {
     return null
   }
-  // A courier pickup is ground transport: held back until authority is confirmed.
-  if (!customerItineraryShowsLeg(leg.type, groundQuotesAllowedNow())) return null
+  // A courier pickup on an air shipment shows. On a ground-only job it is
+  // held back until freight broker authority is confirmed.
+  if (!customerItineraryShowsLeg(leg.type, groundQuotesAllowedNow(), ground)) return null
 
   let label = leg.event || leg.label || 'Milestone'
   let detail: string | null = null
@@ -199,7 +208,7 @@ function milestonesFromTrip(
           continue
         }
       }
-      const m = milestoneFromLeg(leg)
+      const m = milestoneFromLeg(leg, groundContextOfTrip(trip))
       if (m) out.push(m)
       if (leg.type === 'ground_stop' || leg.duration_key === 'acft_turn') {
         lastLandedIcao = shortIcao(leg.from.icao || leg.from.label)
@@ -309,6 +318,7 @@ export function buildEtaSheetEmailTemplate(opts: {
     patternLabel: customerPatternLabel(
       patternLabelForService(trip.service_pattern ?? sheet.pattern),
       groundQuotesAllowedNow(),
+      groundContextOfTrip(trip),
     ),
     aircraftType: sheet.aircraft_type || 'Aircraft TBD',
     aircraftBlurb: aircraftBlurb(sheet.aircraft_type || ''),

@@ -64,6 +64,8 @@ export type PortalDesktopTrip = {
   load: string
   service: 'Airport to airport' | 'Door to door'
   courier: string
+  /** A ground-only job (a van with no flight). Its ground lines need broker authority. */
+  groundOnly?: boolean
   dispatcher: { name: string; phone: string } | null
   progress: number
   telemetry: string | null

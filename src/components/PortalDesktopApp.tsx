@@ -12,7 +12,12 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { customerTripFacts } from '@/domain/brokerAuthority'
+import {
+  AIR_REQUEST,
+  customerTripFacts,
+  offerGroundCourierAddOn,
+} from '@/domain/brokerAuthority'
+import { serviceTypeOfTrip } from '@/domain/newJob'
 import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { MapBackdrop } from '@/components/MapBackdrop'
 import { PortalPodCard } from '@/components/PortalPodCard'
@@ -302,7 +307,9 @@ export function PortalDesktopApp(props: {
   const [moving, setMoving] = useState<'cargo' | 'pax'>('cargo')
   const [loadText, setLoadText] = useState('')
   const [poText, setPoText] = useState('')
-  const groundOk = useGroundQuotesAllowed()
+  // A request here is for a flight, so the van add-on is ground paired with an
+  // air shipment: offered with the broker switch on or off.
+  const groundOk = offerGroundCourierAddOn(useGroundQuotesAllowed(), AIR_REQUEST)
   const [pickup, setPickup] = useState(false)
   const [deliver, setDeliver] = useState(false)
   const [courierAddr, setCourierAddr] = useState('')
@@ -382,6 +389,7 @@ export function PortalDesktopApp(props: {
         pickup_street: view?.pickupStreet ?? trip?.portal_pickup_address,
         dropoff_street: view?.dropoffStreet ?? trip?.portal_dropoff_address,
         service_pattern: trip?.service_pattern ?? null,
+        service_type: trip ? serviceTypeOfTrip(trip) : null,
         hard_quote_sent: Boolean(trip?.hard_quote?.sent_at || trip?.hard_quote),
         hard_quote_accepted:
           trip?.hard_quote?.client_decision === 'accepted' ||
@@ -636,7 +644,6 @@ export function PortalDesktopApp(props: {
       draft.urgent_phone = acctOps || acctDesk || ''
       draft.cargo_only = moving === 'cargo'
       draft.timing = need === 'asap' ? 'asap' : 'scheduled'
-      // The ground courier add-on is offered only once freight broker authority is confirmed.
       const pickupOn = groundOk && pickup
       const deliverOn = groundOk && deliver
       const courier = pickupOn || deliverOn ? courierAddr : ''
@@ -1520,7 +1527,9 @@ function RequestPanel(props: {
   onNotes: (v: string) => void
   onSend: () => void
 }) {
-  const groundOk = useGroundQuotesAllowed()
+  // A request here is for a flight, so the van add-on is ground paired with an
+  // air shipment: offered with the broker switch on or off.
+  const groundOk = offerGroundCourierAddOn(useGroundQuotesAllowed(), AIR_REQUEST)
   const hint = (txt: string, ap: typeof props.fromAp) =>
     !txt
       ? ''
@@ -2330,7 +2339,8 @@ function DetailCard(props: {
   const st = portalDesktopStatusMeta(t.status)
   const cta = portalDesktopCta(t.status)
   const groundOk = useGroundQuotesAllowed()
-  // Courier and door-to-door lines stay off until freight broker authority is confirmed.
+  // Courier and door-to-door lines show on an air shipment. On a ground-only
+  // job they stay off until freight broker authority is confirmed.
   const facts = customerTripFacts([
     {
       k: t.status === 'live' ? 'Wheels up' : 'Timing',
@@ -2349,7 +2359,7 @@ function DetailCard(props: {
       v: `${t.dispatcher?.name ?? 'Desk'} · ${t.dispatcher?.phone ?? BRAND_PHONE}`,
       color: '#F7F2E3',
     },
-  ], groundOk)
+  ], groundOk, { serviceType: t.groundOnly ? 'ground' : 'air_cargo' })
   const linePct = Math.round((Math.min(t.currentStep, 4) / 4) * 100)
 
   return (

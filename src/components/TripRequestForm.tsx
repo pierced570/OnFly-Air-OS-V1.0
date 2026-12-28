@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from 'react'
 import { AirportSelect } from '@/components/AirportSelect'
-import { customerServiceModes } from '@/domain/brokerAuthority'
+import { AIR_REQUEST, customerServiceModes } from '@/domain/brokerAuthority'
 import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import { DimUnitToggle } from '@/components/DimUnitToggle'
 import { DimsTripleInput } from '@/components/DimsTripleInput'
@@ -266,9 +266,10 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
     [draft],
   )
 
-  // Door options are ground transport: shown to customers only once authority is confirmed.
   const groundOk = useGroundQuotesAllowed()
-  const serviceModes = customerServiceModes(variant !== 'portal' || groundOk)
+  // A request here is for a flight, so door service is a van paired with an
+  // air shipment: offered to customers with the broker switch on or off.
+  const serviceModes = customerServiceModes(variant !== 'portal' || groundOk, AIR_REQUEST)
   const serviceModeAllowed = serviceModes.includes(draft.service_mode)
   useEffect(() => {
     // A draft that arrived asking for door service drops back to airport-to-airport.
@@ -373,7 +374,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
   ) {
     e.preventDefault()
     let next = foldPerLegPayloadIntoDraft({ ...draft })
-    // A customer cannot ask for ground legs until freight broker authority is confirmed.
+    // Only a service choice this form offers may be sent.
     if (!serviceModes.includes(next.service_mode)) {
       next = { ...next, service_mode: 'a2a' }
     }

@@ -33,6 +33,8 @@ export type PortalDesktopBuildInput = {
   pickup_street?: string | null
   dropoff_street?: string | null
   service_pattern?: string | null
+  /** 'ground' marks a ground-only job; anything else is a flight. */
+  service_type?: string | null
   hard_quote_sent?: boolean
   hard_quote_accepted?: boolean
   accept_token?: string | null
@@ -181,6 +183,7 @@ export function buildPortalDesktopTrip(
     load: input.payload_summary?.trim() || '—',
     service,
     courier,
+    groundOnly: input.service_type === 'ground',
     dispatcher: {
       name: input.dispatcherName?.trim() || 'Desk',
       phone: BRAND_PHONE,
