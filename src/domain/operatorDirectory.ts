@@ -688,3 +688,42 @@ export function resolveOperatorByName(
   if (everyone.size > MAX_LOOSE_MATCHES) return null
   return hits.size === 1 ? (index.byKey.get([...hits][0]!) ?? null) : null
 }
+
+export type NameCandidates = {
+  /** Operators whose certificate name, "we call them" name or alias is this name. */
+  exact: string[]
+  /** Operators whose name shares this name's distinctive words. Never a sure match. */
+  loose: string[]
+}
+
+/**
+ * Every operator a name could belong to, for a caller that shows the answer
+ * to a person instead of acting on it. Same rules as `resolveOperatorByName`:
+ * company suffixes are dropped, words half the industry uses are not
+ * distinctive, and a name that fits more than a handful of operators
+ * identifies nobody. The loose match works both ways round: "Test" finds
+ * "Test Air Charter", and "Test Air of Ohio" finds "Test Air", but only when
+ * both names start with the same distinctive word, so a name does not land on
+ * an operator just because one of its later words is that operator's name.
+ */
+export function operatorNameCandidates(index: FinderIndex, rawName: string): NameCandidates {
+  const norm = normalizeOperatorAlias(rawName)
+  if (!norm) return { exact: [], loose: [] }
+  const exact = [...(index.byAlias.get(norm) ?? [])]
+  const words = norm.split(' ')
+  const tokens = words.filter((t) => !GENERIC_WORDS.has(t))
+  if (!tokens.length) return { exact, loose: [] }
+  const loose = new Set<string>()
+  for (const [alias, keys] of index.byAlias) {
+    if (alias === norm) continue
+    const theirWords = alias.split(' ')
+    const theirTokens = theirWords.filter((t) => !GENERIC_WORDS.has(t))
+    const oursInTheirs = tokens.every((t) => theirWords.includes(t))
+    const theirsInOurs =
+      theirTokens.length > 0 && theirTokens[0] === tokens[0] && theirTokens.every((t) => words.includes(t))
+    if (!oursInTheirs && !theirsInOurs) continue
+    for (const k of keys) if (!exact.includes(k)) loose.add(k)
+  }
+  // A word half the industry uses ("Executive", "Premier") identifies nobody.
+  return { exact, loose: loose.size > MAX_LOOSE_MATCHES ? [] : [...loose] }
+}

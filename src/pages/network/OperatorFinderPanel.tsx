@@ -50,7 +50,17 @@ import {
   getPriceHistory,
   operatorFinderVersion,
   subscribeOperatorFinder,
+  updateOperatorOwner,
 } from '@/lib/operatorFinderStore'
+import { operatorMarksStatus } from '@/lib/operatorMarksStore'
+import {
+  getOurOperatorLinks,
+  ourOperatorsLine,
+  ourRecordMissingLine,
+  ourOperatorsVersion,
+  subscribeOurOperators,
+} from '@/lib/ourOperatorsStore'
+import { aliasesWithOurName, OUR_LIST_CHIP, ourOperatorsNear, searchOurOperators } from '@/domain/ourOperators'
 import {
   finderIntelVersion,
   getLiveHints,
@@ -63,6 +73,7 @@ import {
 } from '@/lib/finderIntelStore'
 import { AddTipBox, AirportLink, ReadyNowAdd, ReadyRow, TipRow, TrackingNote, useNowIso } from '@/pages/network/finder/FinderIntel'
 import { ClassSwatch, OperatorCard } from '@/pages/network/finder/OperatorCard'
+import { OurHitRow, OurOperatorRecord, OurOperatorsNear, type OurCardInfo } from '@/pages/network/finder/OurOperators'
 import { baseState, formatDay, formatMoney, shortCode } from '@/pages/network/finder/finderUi'
 
 const FinderMap = lazy(() => import('@/pages/network/finder/FinderMap'))
@@ -121,6 +132,12 @@ export function OperatorFinderPanel() {
   const intelVersion = useSyncExternalStore(subscribeFinderIntel, finderIntelVersion, finderIntelVersion)
   const index = getFinderIndex()
   const now = useNowIso()
+  const marksLine = operatorMarksStatus().line
+  // OnFly's own operator list: read only for a signed-in dispatcher, empty otherwise.
+  useSyncExternalStore(subscribeOurOperators, ourOperatorsVersion, ourOperatorsVersion)
+  // The same object until our list or the directory changes, so it can key the work below.
+  const ourLinks = getOurOperatorLinks(index)
+  const ourLine = ourOperatorsLine()
 
   const from = (params.get('from') ?? '').toUpperCase()
   const to = (params.get('to') ?? '').toUpperCase()
@@ -138,6 +155,8 @@ export function OperatorFinderPanel() {
   const clsKey = params.get('cls') ?? ''
   const q = params.get('q') ?? ''
   const st = params.get('st') ?? ''
+  /** The operator on our list whose record is open in Look up. */
+  const ourId = params.get('op') ?? ''
 
   const [shown, setShown] = useState(PAGE)
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -273,17 +292,62 @@ export function OperatorFinderPanel() {
     return [...s].sort()
   }, [index])
 
+  // Our own operators that fit what was typed.
+  const ourHits = useMemo(
+    () => (view === 'lookup' && q.trim().length >= 2 ? searchOurOperators(ourLinks, q) : []),
+    [view, q, ourLinks],
+  )
+  // The ones with no sure match on the FAA list come up as results of their own.
+  const ourRows = useMemo(() => {
+    if (view !== 'lookup') return []
+    const inState = (code: string) => !st || places(code)?.state === st
+    if (q.trim().length >= 2) {
+      return ourHits.flatMap((h) => (h.match.kind !== 'matched' && inState(h.match.our.baseIcao) ? [h.match] : []))
+    }
+    return st ? ourLinks.apart.filter((m) => inState(m.our.baseIcao)) : []
+  }, [view, q, st, ourHits, ourLinks, places])
+  // Near the pickup, by distance from their base. Beside the ranked list, never in it.
+  const ourNear = useMemo(() => ourOperatorsNear(ourLinks, pickup, within, places), [ourLinks, pickup, within, places])
+  const ourCard = (key: string): OurCardInfo | null => {
+    const matched = ourLinks.matchedByKey.get(key)
+    const maybe = ourLinks.maybeByKey.get(key)
+    return matched || maybe ? { matched: matched ?? [], maybe: maybe ?? [] } : null
+  }
+  /** A person says an operator on our list is this FAA-list operator: the name becomes one of its aliases. */
+  function confirmSame(id: string, operatorKey: string) {
+    const match = ourLinks.byId.get(id)
+    const op = index.byKey.get(operatorKey)
+    if (!match || !op) return
+    updateOperatorOwner(operatorKey, { aliases: aliasesWithOurName(op, match.our) })
+  }
+
   const hits: SearchHit[] = useMemo(() => {
     if (view !== 'lookup') return []
     const inState = (op: FinderOperator) => !st || baseState(op.base) === st
-    if (q.trim().length >= 2) return searchDirectory(index, q, 200).filter((h) => inState(h.operator)).slice(0, 60)
+    if (q.trim().length >= 2) {
+      const found = searchDirectory(index, q, 200)
+      // A name our own list uses for an FAA-list operator finds that operator's card too.
+      const have = new Set(found.map((h) => h.operator.key))
+      let added = false
+      for (const h of ourHits) {
+        if (h.match.kind !== 'matched' || have.has(h.match.operatorKey)) continue
+        const operator = index.byKey.get(h.match.operatorKey)
+        if (!operator) continue
+        have.add(operator.key)
+        found.push({ kind: 'operator', score: h.score, operator, matched: `${OUR_LIST_CHIP} as ${h.match.our.name}` })
+        added = true
+      }
+      // Only when one was added: otherwise the order is exactly what it was.
+      if (added) found.sort((a, b) => b.score - a.score)
+      return found.filter((h) => inState(h.operator)).slice(0, 60)
+    }
     if (!st) return []
     return index.operators
       .filter((op) => op.active && inState(op))
       .sort((a, b) => Number(isKnownToOnFly(b)) - Number(isKnownToOnFly(a)) || a.displayName.localeCompare(b.displayName))
       .slice(0, 150)
       .map((operator): SearchHit => ({ kind: 'operator', score: 0, operator, matched: operator.base }))
-  }, [view, q, st, index])
+  }, [view, q, st, index, ourHits])
 
   // The best match opens by itself, so "N784TW" or "Sonrise" lands on the operator.
   const firstKey = hits.length && (hits.length === 1 || hits[0]!.score >= 90) ? hits[0]!.operator.key : null
@@ -579,7 +643,16 @@ export function OperatorFinderPanel() {
               {tool === 'ready' && <ReadyNowAdd defaultAirport={shortCode(pickup.code)} />}
               <div className="opf-list">
                 {result.ranked.slice(0, shown).map((r, i) => (
-                  <OperatorCard key={r.operator.key} operator={r.operator} ranked={r} rank={i + 1} trip={cardTrip} now={now} />
+                  <OperatorCard
+                    key={r.operator.key}
+                    operator={r.operator}
+                    ranked={r}
+                    rank={i + 1}
+                    trip={cardTrip}
+                    now={now}
+                    our={ourCard(r.operator.key)}
+                    onConfirmOur={confirmSame}
+                  />
                 ))}
               </div>
               {result.ranked.length > shown && (
@@ -593,6 +666,7 @@ export function OperatorFinderPanel() {
                   <p className="opf-sub" style={{ marginTop: 6 }}>Widen the distance, clear the class filter, or turn on Show hidden.</p>
                 </div>
               )}
+              <OurOperatorsNear near={ourNear} index={index} pickupCode={shortCode(pickup.code)} within={within} />
               {offListTips.length > 0 && (
                 <section className="opf-glass opf-box" aria-label="Other tips near the pickup">
                   <div className="opf-kicker">
@@ -648,9 +722,24 @@ export function OperatorFinderPanel() {
               ))}
             </select>
           </div>
+          {ourId && (
+            <OurOperatorRecord
+              match={ourLinks.byId.get(ourId) ?? null}
+              missingLine={ourRecordMissingLine()}
+              index={index}
+              places={places}
+              onConfirm={confirmSame}
+              onOpenCard={(op) => {
+                setNoteTail(null)
+                setOpenKey(op.key)
+                patch({ op: null, q: op.name, st: null })
+              }}
+              onClose={() => patch({ op: null })}
+            />
+          )}
           {q.trim().length < 2 && !st ? (
             <p className="opf-sub">Every tail on every certificate is here, including the DC-9s and 727s. Pick a state to browse.</p>
-          ) : hits.length === 0 && !airportHit && bigLiftHits.length === 0 ? (
+          ) : hits.length === 0 && !airportHit && bigLiftHits.length === 0 && ourRows.length === 0 ? (
             <p className="opf-sub">Nothing matches “{q}”{st ? ` in ${st}` : ''}.</p>
           ) : (
             <div className="opf-list">
@@ -680,6 +769,9 @@ export function OperatorFinderPanel() {
                   ) : null}
                   <Link to={b.href}>Open</Link>
                 </div>
+              ))}
+              {ourRows.map((match) => (
+                <OurHitRow key={match.our.id} match={match} index={index} places={places} onConfirm={confirmSame} />
               ))}
               {hits.map((hit, i) => {
                 const key = hit.operator.key
@@ -718,6 +810,8 @@ export function OperatorFinderPanel() {
                         matched={hit.kind === 'operator' ? hit.matched : undefined}
                         tips={rankedByKey.has(key) ? undefined : lookupTips(key)}
                         now={now}
+                        our={ourCard(key)}
+                        onConfirmOur={confirmSame}
                         defaultOpen
                       />
                     )}
@@ -745,6 +839,16 @@ export function OperatorFinderPanel() {
         </Suspense>
       )}
 
+      {marksLine && (
+        <p className="opf-sub" role="note" data-testid="finder-share-line">
+          Operator statuses, phones and notes. {marksLine}
+        </p>
+      )}
+      {ourLine && (
+        <p className="opf-sub" role="note" data-testid="finder-our-list-line">
+          {ourLine}
+        </p>
+      )}
       <p className="opf-sub">
         A name here is a lead until its insurance and certificate are approved. Prices are OnFly's own history and are never shown to another operator. Nothing on this screen calls, texts or emails anyone.
       </p>

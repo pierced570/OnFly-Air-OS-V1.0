@@ -2,11 +2,12 @@
  * Operator finder store — the directory pack, OnFly's own fields, and the call
  * log behind the "Who to call" screen.
  *
- * Reference data ships in the bundle (`operator_directory.json`). Everything a
- * dispatcher changes — status, notes, phone, a relabel, each call result — is
- * kept in this browser's storage, layered over the seed, so a directory refresh
- * never touches it. Internal only: nothing here is sent to an operator or shown
- * to a client.
+ * Reference data ships in the bundle (`operator_directory.json`). What OnFly
+ * knows about an operator — status, notes, phone, a relabel — is layered over
+ * it: the starting list, then the team's shared marks, then what this device
+ * changed and has not sent yet (`operatorMarksStore`). Those are keyed apart
+ * from the directory, so a directory refresh never touches them. Internal
+ * only: nothing here is sent to an operator or shown to a client.
  */
 
 import packJson from '@/fixtures/operator_directory.json'
@@ -35,9 +36,18 @@ import {
   type MapDot,
   type PriceSummary,
 } from '@/domain/operatorFinder'
+import { changedOwnerFields, layerOwnerFields, trimOwnerSeed } from '@/domain/operatorMarks'
 import { callsFromNotes, operatorCallNote, operatorCallNoteId } from '@/domain/teamNoteEntries'
 import { listBasePriorityLists, subscribeBasePriority } from '@/lib/basePriorityStore'
 import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
+import {
+  __resetOperatorMarksForTests,
+  onOperatorMarksChange,
+  operatorMarkLayers,
+  saveOperatorEdit,
+  setOperatorEditTrim,
+  subscribeOperatorMarks,
+} from '@/lib/operatorMarksStore'
 import { getSession } from '@/lib/staffStore'
 import {
   __dropTeamNotesForTests,
@@ -48,33 +58,10 @@ import {
   startTeamNotesSync,
 } from '@/lib/teamNotesStore'
 
-const OWNER_KEY = 'onfly.operatorOwner.v1'
-/** Keep the log bounded — plenty for ranking, small enough for browser storage. */
-
 const listeners = new Set<() => void>()
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    if (typeof localStorage === 'undefined') return fallback
-    const raw = localStorage.getItem(key)
-    if (!raw) return fallback
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
-}
-
-function writeJson(key: string, value: unknown): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* storage full or blocked — the in-memory copy still works this session */
-  }
-}
 
 let pack = packJson as unknown as DirectoryPack
 let seed = seedJson as OwnerSeed
-let edits: OwnerSeed = readJson<OwnerSeed>(OWNER_KEY, {})
 /** The call log lives on the team notes list, so every dispatcher sees the same calls. */
 let calls: CallLogEntry[] = callsFromNotes<CallLogEntry>(allTeamNotes(), 'operator')
 
@@ -98,6 +85,16 @@ onTeamNotesChange(({ kinds, subjects }) => {
   emit()
 })
 
+// A mark changed here or by another dispatcher: the cards are built again.
+onOperatorMarksChange(() => {
+  indexCache = null
+  version++
+})
+
+// The first time this device joins the team list, its old saved forms are cut
+// down to what they changed from the starting list (see `trimOwnerSeed`).
+setOperatorEditTrim((raw) => trimOwnerSeed(raw, buildFinderIndex(pack, seed, {}).byKey))
+
 export function subscribeOperatorFinder(fn: () => void): () => void {
   listeners.add(fn)
   startTeamNotesSync()
@@ -108,10 +105,13 @@ export function subscribeOperatorFinder(fn: () => void): () => void {
   }
   const offLists = subscribeBasePriority(external)
   const offLedger = subscribeFinancials(external)
+  // Marks, and the line that says whether they are shared.
+  const offMarks = subscribeOperatorMarks(external)
   return () => {
     listeners.delete(fn)
     offLists()
     offLedger()
+    offMarks()
   }
 }
 
@@ -121,7 +121,11 @@ export function operatorFinderVersion(): number {
 }
 
 export function getFinderIndex(): FinderIndex {
-  if (!indexCache) indexCache = buildFinderIndex(pack, seed, edits)
+  if (!indexCache) {
+    // Starting list, then the team's marks, then this device's unsent changes.
+    const marks = operatorMarkLayers()
+    indexCache = buildFinderIndex(pack, layerOwnerFields(seed, marks.shared), marks.edits)
+  }
   return indexCache
 }
 
@@ -134,21 +138,21 @@ export const airportLookup: AirportLookup = (code) => {
 // Owner fields
 // ---------------------------------------------------------------------------
 
-/** Save OnFly's own fields for one operator. `undefined` leaves a field alone. */
+/**
+ * Save OnFly's own fields for one operator. `undefined` leaves a field alone,
+ * and so does a value that is already what the card shows: only what really
+ * changed is kept and sent, so saving a form cannot undo what another
+ * dispatcher did to a field this person never touched.
+ */
 export function updateOperatorOwner(key: string, patch: OwnerFields): void {
-  const next: OwnerFields = { ...(edits[key] ?? {}) }
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === undefined) continue
-    ;(next as Record<string, unknown>)[k] = v
-  }
-  edits = { ...edits, [key]: next }
-  writeJson(OWNER_KEY, edits)
-  indexCache = null
-  emit()
+  const shown = getFinderIndex().byKey.get(key) ?? null
+  // The marks store tells every screen; nothing more to announce here.
+  saveOperatorEdit(key, changedOwnerFields(patch, shown))
 }
 
+/** What this device changed and has not sent to the team yet. */
 export function operatorOwnerEdits(): OwnerSeed {
-  return edits
+  return operatorMarkLayers().edits
 }
 
 // ---------------------------------------------------------------------------
@@ -306,7 +310,7 @@ export function __resetOperatorFinderForTests(opts?: {
 }): void {
   pack = opts?.pack ?? (packJson as unknown as DirectoryPack)
   seed = opts?.seed ?? (seedJson as OwnerSeed)
-  edits = {}
+  __resetOperatorMarksForTests()
   calls = []
   indexCache = null
   callSummaryCache = null
@@ -314,10 +318,5 @@ export function __resetOperatorFinderForTests(opts?: {
   callListCache.clear()
   dotsCache.clear()
   __dropTeamNotesForTests((n) => n.kind === 'call_result' && n.subjectKind === 'operator')
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(OWNER_KEY)
-  } catch {
-    /* ignore */
-  }
   emit()
 }
