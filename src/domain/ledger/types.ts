@@ -133,8 +133,11 @@ export type MoneyEventKind =
  *                 QuickBooks and is linked to the invoice or bill.
  * `sheet_import` — the old sheet's typed "paid?" box. Shown, but marked as
  *                 not yet confirmed by QuickBooks.
+ * `manual`      — a person marked it paid in the app (see `payMarks.ts`).
+ *                 App-only: it is never sent to QuickBooks or a bank, and it
+ *                 is stored as a hand mark, never as a money event row.
  */
-export type MoneyEventSource = 'quickbooks' | 'sheet_import'
+export type MoneyEventSource = 'quickbooks' | 'sheet_import' | 'manual'
 
 export type MoneyEvent = {
   id: string

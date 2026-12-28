@@ -4,19 +4,20 @@
  *   Quoted › Booked › Flown › Operator invoiced › Operator paid ›
  *   Client paid › Funder repaid › Closed
  *
- * No step is ever typed or stored. Each one is worked out from facts: an
- * invoice exists, an operator's bill arrived, QuickBooks shows a payment
- * linked to the bill. Change the facts and the status follows.
+ * No step is stored. Each one is worked out from facts: an invoice exists,
+ * an operator's bill arrived, a payment is on record. A payment is on record
+ * when QuickBooks shows it, when a person marked it paid by hand, or when the
+ * old sheet said so. Change the facts and the status follows.
  */
 
 import {
   assignmentCostCents,
-  kindConfirmed,
+  eventsOfKind,
   operatorPaidByAssignment,
   totalOfKind,
   tripMoney,
 } from './math'
-import type { IsoDate, LedgerBundle, LedgerSettings } from './types'
+import type { IsoDate, LedgerBundle, LedgerSettings, MoneyEvent, MoneyEventKind } from './types'
 
 export const STATUS_STEPS = [
   'quoted',
@@ -59,9 +60,32 @@ export type StepState = 'done' | 'todo' | 'not_needed'
 /**
  * What a finished step rests on.
  * `books` — QuickBooks, a stored document, or the Trip spine.
+ * `hand`  — a person marked it in the app.
  * `sheet` — only the old sheet's typed box says so; not yet confirmed.
  */
-export type StepBasis = 'books' | 'sheet'
+export type StepBasis = 'books' | 'hand' | 'sheet'
+
+/**
+ * What the payments of one kind rest on: QuickBooks when every one of them
+ * was read from it, a person's mark when any was made by hand, otherwise the
+ * old sheet. Null when there are none.
+ */
+export function paymentBasis(events: MoneyEvent[], kind: MoneyEventKind): StepBasis | null {
+  const list = eventsOfKind(events, kind)
+  if (!list.length) return null
+  if (list.every((e) => e.source === 'quickbooks')) return 'books'
+  return list.some((e) => e.source === 'manual') ? 'hand' : 'sheet'
+}
+
+/** "Marked paid by hand on 2030-06-20" — the day of the latest hand mark. */
+function handMarked(events: MoneyEvent[], kind: MoneyEventKind, what: string): string {
+  const days = eventsOfKind(events, kind)
+    .filter((e) => e.source === 'manual' && e.occurred_on)
+    .map((e) => e.occurred_on!)
+    .sort()
+  const last = days[days.length - 1]
+  return last ? `Marked ${what} by hand on ${last}` : `Marked ${what} by hand`
+}
 
 export type StatusStep = {
   id: StatusStepId
@@ -172,14 +196,16 @@ export function deriveStatus(
         : `${unpaid.length} operators are not paid in full`,
     )
   } else {
-    const confirmed = kindConfirmed(events, 'operator_payment')
+    const basis = paymentBasis(events, 'operator_payment') ?? 'sheet'
     operatorPaid = step(
       'operator_paid',
       'done',
-      confirmed
+      basis === 'books'
         ? 'QuickBooks shows the bill payments'
-        : 'Old sheet says paid; not yet matched in QuickBooks',
-      confirmed ? 'books' : 'sheet',
+        : basis === 'hand'
+          ? handMarked(events, 'operator_payment', 'paid')
+          : 'Old sheet says paid',
+      basis,
     )
   }
 
@@ -196,14 +222,16 @@ export function deriveStatus(
         : 'Client has not paid',
     )
   } else {
-    const confirmed = kindConfirmed(events, 'client_payment')
+    const basis = paymentBasis(events, 'client_payment') ?? 'sheet'
     clientPaid = step(
       'client_paid',
       'done',
-      confirmed
+      basis === 'books'
         ? 'QuickBooks shows the payment on the invoice'
-        : 'Old sheet says paid; not yet matched in QuickBooks',
-      confirmed ? 'books' : 'sheet',
+        : basis === 'hand'
+          ? handMarked(events, 'client_payment', 'paid')
+          : 'Old sheet says paid',
+      basis,
     )
   }
 
@@ -221,14 +249,12 @@ export function deriveStatus(
         : 'Funder has not been repaid',
     )
   } else {
-    const confirmed = kindConfirmed(events, 'funder_repayment')
+    const basis = paymentBasis(events, 'funder_repayment') ?? 'sheet'
     funderRepaid = step(
       'funder_repaid',
       'done',
-      confirmed
-        ? 'QuickBooks shows the repayment'
-        : 'Old sheet says repaid; not yet matched in QuickBooks',
-      confirmed ? 'books' : 'sheet',
+      basis === 'books' ? 'QuickBooks shows the repayment' : 'Old sheet says repaid',
+      basis,
     )
   }
 
@@ -252,7 +278,11 @@ export function deriveStatus(
         'closed',
         'done',
         'Everything is collected, paid and repaid',
-        before.some((s) => s.basis === 'sheet') ? 'sheet' : 'books',
+        before.some((s) => s.basis === 'sheet')
+          ? 'sheet'
+          : before.some((s) => s.basis === 'hand')
+            ? 'hand'
+            : 'books',
       )
     : step(
         'closed',
