@@ -179,7 +179,7 @@ export function VendorInvitePanel() {
               <h3 className="text-sm font-semibold text-cream">Email preview</h3>
               <button
                 type="button"
-                className="tap shrink-0 rounded-md border border-border px-3 py-1.5 text-sm text-cream hover:border-gold/40"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-md border border-border px-3 text-sm text-cream hover:border-gold/40"
                 onClick={() => setPreviewOpen(false)}
               >
                 Close
