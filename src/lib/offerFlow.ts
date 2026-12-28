@@ -633,11 +633,7 @@ async function applyOfferQuote(
       const to = dispatchAlertEmail()
       if (to.includes('@')) {
         const tripCode = (fresh.code ?? '').trim() || `T-${fresh.ref}`
-        const app =
-          (import.meta.env.VITE_APP_URL as string | undefined)?.replace(
-            /\/$/,
-            '',
-          ) || ''
+        const app = appPublicUrl()
         const { submittedQuoteDeepLink } = await import(
           '@/domain/dispatchCenter'
         )

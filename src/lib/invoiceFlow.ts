@@ -26,6 +26,7 @@ import {
   type InvoiceEmailTemplate,
 } from '@/domain/invoiceEmail'
 import { patternLabelForService, shortLaneLabel } from '@/domain/etaSheetEmail'
+import { absoluteAppUrl } from '@/lib/appUrl'
 import { listClients, listInvoiceEmails } from '@/lib/clientStore'
 import { upsertFinancial } from '@/lib/financialsStore'
 import { invoiceEmailLogoUrl } from '@/lib/invoiceEmailLogo'
@@ -280,7 +281,7 @@ function financialInvoiceEmailTemplate(opts: {
         actual: null,
       },
     ],
-    portalUrl: 'https://ofaops.onflyair.com/portal',
+    portalUrl: absoluteAppUrl('/portal'),
     clientName: opts.clientName,
     amountUsd: opts.amountUsd,
     payUrl: opts.payUrl ?? null,

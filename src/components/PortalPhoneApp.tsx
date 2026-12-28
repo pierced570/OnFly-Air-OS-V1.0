@@ -72,6 +72,7 @@ import portalMapData from '@/data/portalMapData.json'
 import { emptyTripRequestDraft } from '@/domain/tripRequest'
 import type { ClientProfile } from '@/lib/clientStore'
 import { updateClient } from '@/lib/clientStore'
+import { absoluteAppUrl } from '@/lib/appUrl'
 import { portalTrackingUrlForTrip } from '@/lib/etaSheetSender'
 import { requestHardQuote, submitTripRequest } from '@/lib/requestStore'
 import { getTrip } from '@/lib/tripStore'
@@ -832,7 +833,7 @@ export function PortalPhoneApp(props: {
       if (!href) return
       const absolute = href.startsWith('http')
         ? href
-        : `${window.location.origin}${href}`
+        : absoluteAppUrl(href)
       void navigator.clipboard?.writeText(absolute)
     } catch {
       /* ignore */
