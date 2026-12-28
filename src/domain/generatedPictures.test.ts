@@ -98,8 +98,10 @@ describe('freighterPictureFor', () => {
     expect(freighterPictureFor(null)).toBeNull()
   })
 
-  it('finds a picture for every carrier on the Big lift list', () => {
+  it('finds a picture for every freighter on the Big lift list', () => {
     const without = BIG_LIFT_CARRIERS.filter((c) => !freighterPictureFor(c.aircraft)).map((c) => c.aircraft)
-    expect(without).toEqual([])
+    // Two carriers came over from the old heavy cargo call list with smaller
+    // aircraft. No freighter picture looks like them, so they show none.
+    expect(without).toEqual(['Beech 99, Metroliner, Beech 1900, Saab 340, Brasilia', 'Bonanza, Baron 58 (small aircraft)'])
   })
 })

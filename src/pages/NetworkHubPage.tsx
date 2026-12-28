@@ -1,11 +1,12 @@
 /**
- * Network hub — vertical tabs: who to call, call lists, radar, FBOs, ground.
+ * Network hub — vertical tabs: who to call (with the map), big lift, call lists, FBOs, ground.
  */
 
 import { Suspense, lazy, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   NETWORK_HUB_TABS,
+  finderViewForOldTab,
   parseNetworkHubTab,
   type NetworkHubTabId,
 } from '@/domain/networkHub'
@@ -13,7 +14,6 @@ import { OperatorInvitePanel } from '@/components/OperatorInvitePanel'
 import { GroundCouriersPanel } from '@/pages/network/GroundCouriersPanel'
 import { OperatorsSimplePanel } from '@/pages/network/OperatorsSimplePanel'
 
-const RadarPage = lazy(() => import('@/pages/RadarPage'))
 const FbosPage = lazy(() => import('@/pages/FbosPage'))
 const BigLiftPanel = lazy(() => import('@/pages/network/BigLiftPanel'))
 // Lazy: the operator directory is ~600 KB — only load it when the tab opens.
@@ -31,8 +31,6 @@ function TabBody({ tab }: { tab: NetworkHubTabId }) {
       return <OperatorFinderPanel />
     case 'operators':
       return <OperatorsSimplePanel />
-    case 'radar':
-      return <RadarPage embedded />
     case 'fbos':
       return <FbosPage embedded />
     case 'couriers':
@@ -52,7 +50,8 @@ export default function NetworkHubPage() {
     if (raw === tab) return
     const next = new URLSearchParams(params)
     next.set('tab', tab)
-    if (raw?.trim().toLowerCase() === 'part135') next.set('view', 'lookup')
+    const view = finderViewForOldTab(raw)
+    if (view) next.set('view', view)
     setParams(next, { replace: true })
   }, [params, setParams, tab])
 
@@ -68,7 +67,7 @@ export default function NetworkHubPage() {
             Network
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Who to call, call lists, radar, FBOs, ground
+            Who to call, big lift, call lists, FBOs, ground
           </p>
         </div>
         <nav

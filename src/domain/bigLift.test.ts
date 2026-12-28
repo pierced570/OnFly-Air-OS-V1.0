@@ -9,6 +9,7 @@ import {
   emailGaps,
   filterBigLift,
   greetingName,
+  heavyCargoNotInBigLift,
   inchesLine,
   loadLine,
   orderByFit,
@@ -23,6 +24,8 @@ import {
   type BigLiftPiece,
   type BigLiftPieceDraft,
 } from '@/domain/bigLift'
+import { isHeavyCargoGroup, type BasePriorityEntry, type BasePriorityList } from '@/domain/basePriority'
+import callLists from '@/fixtures/basePriority.json'
 
 const carrier = (key: string) => {
   const c = BIG_LIFT_CARRIERS.find((x) => x.key === key)
@@ -370,5 +373,65 @@ describe('the email draft', () => {
     const href = bigLiftMailto(bigLiftEmailDraft(carrier('lynden-air-cargo'), load, sender))
     expect(href.startsWith('mailto:nickn@lynden.com,charters@lynden.com?subject=Charter%20request')).toBe(true)
     expect(decodeURIComponent(href.split('&body=')[1]!)).toContain('Hi Nick,')
+  })
+})
+
+describe('the old heavy cargo call list', () => {
+  const entry = (company_name: string, more: Partial<BasePriorityEntry> = {}): BasePriorityEntry => ({
+    id: company_name,
+    rank: 1,
+    company_name,
+    operator_id: null,
+    match_status: 'unmatched',
+    general_email: '',
+    contact_phone: '',
+    company_phone: '',
+    phone_24hr: '',
+    call_lines: [],
+    notes: '',
+    caps: { pax: false, cargo: true, hazmat: false, medevac: false, hrs24: false },
+    call_out_time: '',
+    usefulness: null,
+    approval_tier: '',
+    operator_base_icao: '',
+    fleet_types_csv: '',
+    aircraft_locations_csv: '',
+    ...more,
+  })
+  const heavy = (entries: BasePriorityEntry[]) => [{ client_name: 'Heavy Cargo Carriers', entries }]
+
+  it('everyone on the list that ships with the app is in Big lift', () => {
+    const lists = (callLists as unknown as { lists: BasePriorityList[] }).lists
+    expect(lists.some((l) => isHeavyCargoGroup(l.client_name) && l.entries.length > 0)).toBe(true)
+    expect(heavyCargoNotInBigLift(lists, BIG_LIFT_CARRIERS)).toEqual([])
+  })
+
+  it('someone added to the list later still shows, with their numbers', () => {
+    const lists = [
+      { client_name: 'Testline', entries: [entry('Not Heavy Air')] },
+      ...heavy([
+        entry('IFL Group, Inc.'),
+        entry('Made Up Freighters LLC', {
+          general_email: 'ops@example.com',
+          fleet_types_csv: 'Convair 580 | ATR 72',
+          call_lines: [{ label: 'Night', phone: '330-555-0100' }],
+          contact_phone: '(330) 555-0100',
+          notes: 'Ask for the night desk',
+        }),
+        entry('Made Up Freighters'),
+      ]),
+    ]
+    const extra = heavyCargoNotInBigLift(lists, BIG_LIFT_CARRIERS)
+    expect(extra).toHaveLength(1)
+    expect(extra[0]).toMatchObject({
+      key: 'made-up-freighters-llc',
+      operator: 'Made Up Freighters LLC',
+      aircraft: 'Convair 580, ATR 72',
+      emails: ['ops@example.com'],
+      lastResult: 'Ask for the night desk',
+      phoneConfirmed: false,
+    })
+    expect(extra[0]!.phones).toHaveLength(1)
+    expect(extra[0]!.phones[0]).toMatchObject({ label: 'Night', href: 'tel:+13305550100' })
   })
 })

@@ -213,7 +213,9 @@
           "href": "tel:+12486669713"
         }
       ],
-      "emails": [],
+      "emails": [
+        "info@iflgroup.com"
+      ],
       "seenFlying30d": "4 Convairs, 3 CRJs, 4 Falcon 20s. Neither 727 was seen.",
       "limitText": "727: 54,000 lb, door 82 x 134 in",
       "limits": {
@@ -230,7 +232,7 @@
       },
       "lastResult": "Not asked",
       "lastContact": "",
-      "contactSource": "Their site",
+      "contactSource": "Their site. Email from your heavy cargo call list",
       "phoneConfirmed": false
     },
     {
@@ -568,6 +570,85 @@
       "lastResult": "Not asked",
       "lastContact": "",
       "contactSource": "Their site",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "royal-air-freight",
+      "operator": "Royal Air Freight",
+      "aircraft": "Falcon 20, Falcon 50, Learjet, Bandeirante",
+      "whoToCall": "Dispatch",
+      "phones": [
+        {
+          "text": "800-445-9724",
+          "number": "800-445-9724",
+          "label": "",
+          "href": "tel:+18004459724"
+        }
+      ],
+      "emails": [
+        "dispatch@royalair.com"
+      ],
+      "seenFlying30d": "7 Falcon 20s, 2 Falcon 50s, 12 Learjets, 2 King Air 200s and 3 larger turboprops",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "",
+      "lastContact": "",
+      "contactSource": "Your heavy cargo call list",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "ameriflight",
+      "operator": "Ameriflight",
+      "aircraft": "Beech 99, Metroliner, Beech 1900, Saab 340, Brasilia",
+      "whoToCall": "Main number",
+      "phones": [
+        {
+          "text": "972-426-3075",
+          "number": "972-426-3075",
+          "label": "",
+          "href": "tel:+19724263075"
+        },
+        {
+          "text": "512-417-3045 (backup)",
+          "number": "512-417-3045",
+          "label": "backup",
+          "href": "tel:+15124173045"
+        }
+      ],
+      "emails": [
+        "amfcharter@ameriflight.com"
+      ],
+      "seenFlying30d": "39 Beech 99s, 12 Metroliners, 20 Beech 1900s and 12 larger turboprops",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "",
+      "lastContact": "",
+      "contactSource": "Your heavy cargo call list",
+      "phoneConfirmed": false
+    },
+    {
+      "key": "gta-air",
+      "operator": "GTA Air",
+      "aircraft": "Bonanza, Baron 58 (small aircraft)",
+      "whoToCall": "Main line",
+      "phones": [
+        {
+          "text": "800-217-0950",
+          "number": "800-217-0950",
+          "label": "",
+          "href": "tel:+18002170950"
+        }
+      ],
+      "emails": [
+        "quote@gtaair.com",
+        "dispatch@gtaair.com"
+      ],
+      "seenFlying30d": "7 Barons and 4 single-engine pistons",
+      "limitText": "",
+      "limits": null,
+      "lastResult": "",
+      "lastContact": "",
+      "contactSource": "Your heavy cargo call list",
       "phoneConfirmed": false
     }
   ]
