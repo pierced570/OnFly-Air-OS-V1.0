@@ -9,6 +9,10 @@
 export type OperatorOnFile = {
   /** Insurance cover in whole US cents. */
   insurance_amount_cents?: number | null
+  /** Who insures them. Database update 0059. */
+  insurance_carrier?: string | null
+  /** The day their insurance runs out, YYYY-MM-DD. Database update 0059. */
+  insurance_expires_on?: string | null
   insurance_notes?: string | null
   verified_address?: string | null
   billing_address?: string | null
@@ -23,18 +27,22 @@ export type OperatorOnFile = {
 export type OperatorOnFileKey = keyof OperatorOnFile
 
 /** How a field is typed and shown. */
-export type OperatorOnFileKind = 'money' | 'count' | 'line' | 'lines' | 'email' | 'web'
+export type OperatorOnFileKind = 'money' | 'count' | 'line' | 'lines' | 'email' | 'web' | 'date'
 
 export type OperatorOnFileField = {
   key: OperatorOnFileKey
   label: string
   kind: OperatorOnFileKind
   placeholder: string
+  /** The database update that added the column, when it came after 0056. */
+  since?: '0059'
 }
 
-/** The fields in the order staff read them. Also the columns of database update 0056. */
+/** The fields in the order staff read them. */
 export const OPERATOR_ON_FILE_FIELDS: readonly OperatorOnFileField[] = [
   { key: 'insurance_amount_cents', label: 'Insured up to', kind: 'money', placeholder: '1,000,000' },
+  { key: 'insurance_expires_on', label: 'Insurance expires', kind: 'date', placeholder: '', since: '0059' },
+  { key: 'insurance_carrier', label: 'Insurance carrier', kind: 'line', placeholder: 'Who insures them', since: '0059' },
   { key: 'fleet_size', label: 'Fleet size', kind: 'count', placeholder: 'How many aircraft they fly' },
   { key: 'insurance_notes', label: 'Insurance notes', kind: 'lines', placeholder: 'Insurer, limits, expiry, who is named' },
   { key: 'best_use', label: 'Best use', kind: 'lines', placeholder: 'What we call them for' },
@@ -45,8 +53,19 @@ export const OPERATOR_ON_FILE_FIELDS: readonly OperatorOnFileField[] = [
   { key: 'faa_office', label: 'FAA office', kind: 'line', placeholder: 'District office that holds their certificate' },
 ]
 
-/** The column names, for asking the database for them. */
-export const OPERATOR_ON_FILE_COLUMNS: readonly OperatorOnFileKey[] = OPERATOR_ON_FILE_FIELDS.map((f) => f.key)
+/** The columns of database update 0056, for asking the database for them. */
+export const OPERATOR_ON_FILE_COLUMNS: readonly OperatorOnFileKey[] = OPERATOR_ON_FILE_FIELDS.filter(
+  (f) => !f.since,
+).map((f) => f.key)
+
+/**
+ * The columns of database update 0059 (insurance carrier and expiry). Asked
+ * for apart from the 0056 ones, so a database that has not had 0059 yet
+ * still loads everything else.
+ */
+export const OPERATOR_FORM_COLUMNS: readonly OperatorOnFileKey[] = OPERATOR_ON_FILE_FIELDS.filter(
+  (f) => f.since === '0059',
+).map((f) => f.key)
 
 /** A typed value read off the form: a value, null for "cleared", or undefined for "cannot read that". */
 export type TypedValue<T> = T | null | undefined
@@ -116,6 +135,8 @@ export function onFileText(op: OperatorOnFile, field: OperatorOnFileField): stri
   const value = op[field.key]
   if (value == null) return ''
   if (field.kind === 'money') return dollarsTextFromCents(Number(value))
+  // A day comes back from the database as a date or a full timestamp: keep the day.
+  if (field.kind === 'date') return String(value).slice(0, 10)
   return String(value)
 }
 
@@ -126,13 +147,25 @@ export function onFileText(op: OperatorOnFile, field: OperatorOnFileField): stri
 export function onFileValueFromText(field: OperatorOnFileField, raw: string): TypedValue<string | number> {
   if (field.kind === 'money') return centsFromDollarsText(raw)
   if (field.kind === 'count') return fleetSizeFromText(raw)
+  if (field.kind === 'date') return dayFromText(raw)
   return raw.trim() || null
+}
+
+/** A day as a date box gives it (YYYY-MM-DD). Blank clears it; anything that is not a real day is undefined. */
+export function dayFromText(raw: string): TypedValue<string> {
+  const text = raw.trim()
+  if (!text) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  if (!m) return undefined
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === text ? text : undefined
 }
 
 /** What to tell staff when a field cannot be read. */
 export function onFileProblem(field: OperatorOnFileField): string {
   if (field.kind === 'money') return 'Type a dollar amount, like 1,000,000.'
   if (field.kind === 'count') return 'Type a whole number, like 12.'
+  if (field.kind === 'date') return 'Pick a day from the calendar.'
   return 'That cannot be saved as typed.'
 }
 

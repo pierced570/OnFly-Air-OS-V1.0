@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  OPERATOR_FORM_COLUMNS,
   OPERATOR_ON_FILE_COLUMNS,
   OPERATOR_ON_FILE_FIELDS,
   centsFromDollarsText,
+  dayFromText,
   dollarsTextFromCents,
   fleetSizeFromText,
   formatInsuranceCents,
@@ -21,6 +23,34 @@ const field = (key: string) => OPERATOR_ON_FILE_FIELDS.find((f) => f.key === key
 describe('operator details on file', () => {
   it('covers exactly the operator columns the data move fills', () => {
     expect([...OPERATOR_ON_FILE_COLUMNS].sort()).toEqual([...LEFTOVER_COLUMNS.operators].sort())
+  })
+
+  it('keeps the insurance carrier and expiry apart, as the columns of a later update', () => {
+    expect([...OPERATOR_FORM_COLUMNS].sort()).toEqual(['insurance_carrier', 'insurance_expires_on'])
+    for (const c of OPERATOR_FORM_COLUMNS) expect(OPERATOR_ON_FILE_COLUMNS).not.toContain(c)
+    // Staff still see them with the rest, next to the insured amount.
+    expect(OPERATOR_ON_FILE_FIELDS.slice(0, 3).map((f) => f.key)).toEqual([
+      'insurance_amount_cents',
+      'insurance_expires_on',
+      'insurance_carrier',
+    ])
+  })
+
+  it('reads a day from a date box', () => {
+    expect(dayFromText('2027-03-14')).toBe('2027-03-14')
+    expect(dayFromText('  2027-03-14 ')).toBe('2027-03-14')
+    expect(dayFromText('')).toBeNull()
+    for (const bad of ['2027-02-30', '03/14/2027', 'next spring', '2027-3-14']) {
+      expect(dayFromText(bad)).toBeUndefined()
+    }
+    expect(onFileValueFromText(field('insurance_expires_on'), '2027-03-14')).toBe('2027-03-14')
+    expect(onFileValueFromText(field('insurance_expires_on'), 'soon')).toBeUndefined()
+    expect(onFileProblem(field('insurance_expires_on'))).toContain('calendar')
+    // A date that comes back from the database as a full timestamp shows as its day.
+    expect(onFileText({ insurance_expires_on: '2027-03-14T00:00:00+00:00' }, field('insurance_expires_on'))).toBe(
+      '2027-03-14',
+    )
+    expect(onFileText({ insurance_carrier: 'Example Mutual' }, field('insurance_carrier'))).toBe('Example Mutual')
   })
 
   it('reads dollars as whole cents', () => {

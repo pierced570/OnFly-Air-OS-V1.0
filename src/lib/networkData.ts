@@ -2,7 +2,7 @@ import type { AircraftRow, NetworkFixture, OperatorRow } from '@/lib/types'
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import { syncWatchedFromFleet } from '@/lib/watchedTailsStore'
 import { typeSpecMap } from '@/domain/networkSheet'
-import { OPERATOR_ON_FILE_COLUMNS } from '@/domain/operatorOnFile'
+import { OPERATOR_FORM_COLUMNS, OPERATOR_ON_FILE_COLUMNS } from '@/domain/operatorOnFile'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
 
 export type { OperatorRow, AircraftRow }
@@ -17,6 +17,12 @@ export type LoadedNetwork = NetworkFixture & {
    * when the list is the bundled one.
    */
   on_file_live?: { operators: boolean; aircraft: boolean }
+  /**
+   * Whether the live database has the operator columns of database update
+   * 0059: insurance carrier and insurance expiry. Unset when the list is the
+   * bundled one.
+   */
+  form_fields_live?: boolean
 }
 
 let cached: LoadedNetwork | null = null
@@ -270,11 +276,12 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
       { data: rates, error: rErr },
       { data: opOnFile, error: oxErr },
       { data: acClass, error: axErr },
+      { data: opForm, error: ofErr },
     ] = await Promise.all([
       supabase
         .from('operators')
         .select(
-          'id,name,base_icao,needs_info,ops_email,notes,quote_link_channel',
+          'id,name,base_icao,needs_info,ops_email,notes,quote_link_channel,certificate_no',
         ),
       supabase
         .from('aircraft')
@@ -293,6 +300,8 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
       // a database that does not have them yet still loads the rest as before.
       supabase.from('operators').select(`id,${OPERATOR_ON_FILE_COLUMNS.join(',')}`),
       supabase.from('aircraft').select('id,aircraft_class'),
+      // The same for database update 0059: insurance carrier and expiry.
+      supabase.from('operators').select(`id,${OPERATOR_FORM_COLUMNS.join(',')}`),
     ])
     // Only use live DB when it actually has fleet rows — empty project
     // must fall through to the bundled fixture or intake/quote recommend nothing.
@@ -325,6 +334,16 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
           onFileByOp.set(String(row.id), onFileFromRow(row))
         }
       }
+      if (!ofErr && opForm) {
+        for (const row of opForm as unknown as Array<Record<string, unknown>>) {
+          const id = String(row.id)
+          onFileByOp.set(id, {
+            ...onFileByOp.get(id),
+            insurance_carrier: textOrNull(row.insurance_carrier),
+            insurance_expires_on: textOrNull(row.insurance_expires_on)?.slice(0, 10) ?? null,
+          })
+        }
+      }
       const classByAircraft = new Map<string, string | null>()
       if (!axErr && acClass) {
         for (const row of acClass as unknown as Array<Record<string, unknown>>) {
@@ -346,6 +365,7 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
           contact_email: ct?.email ?? null,
           ops_email: (o.ops_email as string | null) ?? null,
           notes: (o.notes as string | null) ?? null,
+          certificate_no: (o.certificate_no as string | null) ?? null,
           quote_link_channel:
             ch === 'sms' || ch === 'email' || ch === 'both' ? ch : 'both',
           ...onFileByOp.get(o.id as string),
@@ -421,6 +441,7 @@ export async function loadNetwork(): Promise<LoadedNetwork> {
         },
         source: 'live',
         on_file_live: { operators: !oxErr, aircraft: !axErr },
+        form_fields_live: !ofErr,
       }
       syncWatchedFromFleet(acs)
       bump()
