@@ -22,7 +22,6 @@ const nav: {
   { to: '/dispatch', label: 'Dispatch center', section: 'board', end: true },
   { to: '/financials', label: 'Financials', section: 'financials' },
   { to: '/all-time', label: 'All Time Info', section: 'all_time' },
-  { to: '/referrals', label: 'Referrals', section: 'referrals' },
   { to: '/clients', label: 'Clients', section: 'clients' },
   { to: '/leads', label: 'Leads', section: 'leads' },
   // FBOs + Radar + recommend-by-ICAO + couriers live under Network hub tabs.
@@ -32,6 +31,8 @@ const nav: {
   { to: '/admin', label: 'Admin', section: 'admin' },
   { to: '/admin/staff', label: 'Staff access', section: 'staff_access' },
   { to: '/admin/keys', label: 'Logins & keys', section: 'vault_keys' },
+  // Referrals sits at the bottom of the menu.
+  { to: '/referrals', label: 'Referrals', section: 'referrals' },
 ]
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {

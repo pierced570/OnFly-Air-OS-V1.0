@@ -101,6 +101,22 @@ function mapOfferDbRow(
   }
 }
 
+/** The referrer saved on the trip (session_meta.referral), or null. */
+function readReferral(raw: unknown): TripStoreRow['referral'] {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const name = typeof r.name === 'string' ? r.name.trim() : ''
+  if (!name) return null
+  const num = (v: unknown) =>
+    v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null
+  return {
+    id: typeof r.id === 'string' && r.id.trim() ? r.id.trim() : null,
+    name,
+    share_amount: num(r.share_amount),
+    percent: num(r.percent),
+  }
+}
+
 function mapTripShellRow(
   r: Record<string, unknown>,
   offers: OfferRow[],
@@ -157,6 +173,7 @@ function mapTripShellRow(
           }
         : undefined,
     quick: (meta.quick as TripStoreRow['quick']) ?? undefined,
+    referral: readReferral(meta.referral),
     eta_chain: extras?.eta_chain ?? [],
     service_pattern:
       (r.service_pattern as ServicePattern | null | undefined) ??
@@ -562,4 +579,101 @@ export async function hydrateTrips(): Promise<number> {
 
   replaceTripsFromDb(mapped)
   return mapped.length
+}
+
+/** One trip as All Time Info reads it, with the two dates that live on the row. */
+export type LogTripFromDb = {
+  trip: TripStoreRow
+  created_at: string | null
+  discarded_at: string | null
+}
+
+const LOG_PAGE = 500
+const LOG_MAX_TRIPS = 5000
+const LOG_ID_CHUNK = 100
+
+/**
+ * Every trip for All Time Info, newest first: live, finished, lost, cancelled
+ * and deleted alike (the desk's own hydrate only loads live trips). Read only
+ * — nothing here touches the trip store or writes to the database.
+ *
+ * `eventKinds` keeps the event read small: the log only needs a few kinds.
+ * Null when the database is not connected or the trips could not be read.
+ */
+export async function loadTripsForLog(
+  eventKinds: readonly string[],
+): Promise<LogTripFromDb[] | null> {
+  if (!canPersist()) return null
+
+  const tripRows: Record<string, unknown>[] = []
+  for (let from = 0; from < LOG_MAX_TRIPS; from += LOG_PAGE) {
+    const page = await safeQuery<Record<string, unknown>[]>('trips.log', () =>
+      db()
+        .from('trips')
+        .select(TRIP_PUBLIC_SELECT)
+        .order('ref', { ascending: false })
+        .range(from, from + LOG_PAGE - 1),
+    )
+    if (!Array.isArray(page)) return null
+    tripRows.push(...page)
+    if (page.length < LOG_PAGE) break
+  }
+  if (!tripRows.length) return []
+
+  const ids = tripRows.map((r) => String(r.id))
+  const offersByTrip = new Map<string, OfferRow[]>()
+  const legsByTrip = new Map<string, TripLegRow[]>()
+  const etaByTrip = new Map<string, ChainLeg[]>()
+  const eventsByTrip = new Map<string, TripStoreRow['events']>()
+  const push = <T,>(map: Map<string, T[]>, key: string, value: T) => {
+    const list = map.get(key)
+    if (list) list.push(value)
+    else map.set(key, [value])
+  }
+
+  for (let i = 0; i < ids.length; i += LOG_ID_CHUNK) {
+    const chunk = ids.slice(i, i + LOG_ID_CHUNK)
+    const [offerRows, legRows, etaRows, eventRows] = await Promise.all([
+      safeQuery<Record<string, unknown>[]>('offers.log', () =>
+        db().from('offers').select('*').in('trip_id', chunk),
+      ),
+      safeQuery<Record<string, unknown>[]>('trip_legs.log', () =>
+        db().from('trip_legs').select('*').in('trip_id', chunk).order('seq'),
+      ),
+      safeQuery<Record<string, unknown>[]>('trip_eta_nodes.log', () =>
+        db().from('trip_eta_nodes').select('*').in('trip_id', chunk).order('seq'),
+      ),
+      safeQuery<Record<string, unknown>[]>('trip_events.log', () =>
+        db()
+          .from('trip_events')
+          .select('trip_id,at,actor,kind,payload')
+          .in('trip_id', chunk)
+          .in('kind', [...eventKinds])
+          .order('at', { ascending: true })
+          .limit(5000),
+      ),
+    ])
+    for (const r of offerRows ?? []) {
+      const tripId = String(r.trip_id)
+      push(offersByTrip, tripId, mapOfferDbRow(r, tripId))
+    }
+    for (const r of legRows ?? []) push(legsByTrip, String(r.trip_id), mapLegDbRow(r))
+    for (const r of etaRows ?? []) push(etaByTrip, String(r.trip_id), mapEtaNodeRow(r))
+    for (const r of eventRows ?? []) push(eventsByTrip, String(r.trip_id), mapEventDbRow(r))
+  }
+
+  const stamp = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
+  return tripRows.map((r) => {
+    const id = String(r.id)
+    return {
+      trip: mapTripShellRow(r, offersByTrip.get(id) ?? [], {
+        events: eventsByTrip.get(id) ?? [],
+        eta_chain: etaByTrip.get(id) ?? [],
+        legs: legsByTrip.get(id) ?? [],
+        participants: [],
+      }),
+      created_at: stamp(r.created_at),
+      discarded_at: stamp(r.discarded_at),
+    }
+  })
 }

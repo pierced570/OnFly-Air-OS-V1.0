@@ -189,6 +189,7 @@ export async function ensureTripRow(trip: TripStoreRow): Promise<boolean> {
         client_name: trip.client_name ?? null,
         client_key: trip.client_id ?? trip.quick?.client_id ?? null,
         quick: trip.quick ?? null,
+        referral: trip.referral ?? null,
         service_type: trip.service_type ?? null,
         hard_quote: trip.hard_quote ?? null,
         candidates: trip.candidates.slice(0, 8),
@@ -232,6 +233,7 @@ export async function persistTripSnapshot(trip: TripStoreRow): Promise<void> {
           client_name: trip.client_name ?? null,
           client_key: trip.client_id ?? trip.quick?.client_id ?? null,
           quick: trip.quick ?? null,
+          referral: trip.referral ?? null,
           service_type: trip.service_type ?? null,
           hard_quote: trip.hard_quote ?? null,
           candidates: trip.candidates.slice(0, 8),
@@ -643,6 +645,7 @@ export async function syncTripTransition(opts: {
           client_name: trip.client_name ?? null,
           client_key: trip.client_id ?? trip.quick?.client_id ?? null,
           quick: trip.quick ?? null,
+          referral: trip.referral ?? null,
           service_type: trip.service_type ?? null,
           hard_quote: trip.hard_quote ?? null,
           candidates: trip.candidates.slice(0, 8),
@@ -752,6 +755,30 @@ export async function persistOfferRemovedEvent(opts: {
         operator_name: opts.operatorName,
         previous_count: opts.previousCount,
       },
+    }),
+  )
+}
+
+/**
+ * Add one recorded moment (request written down, quote sent, job booked,
+ * takeoff or landing from the feed) to the trip's event log. Best-effort, and
+ * insert only: the event log is never edited or deleted.
+ */
+export async function persistTripMoment(opts: {
+  tripId: string
+  at: string
+  actor: string
+  kind: string
+  payload: Record<string, unknown>
+}): Promise<void> {
+  if (!canPersist() || !isUuid(opts.tripId)) return
+  await safeQuery(`trip_events.${opts.kind}`, () =>
+    db().from('trip_events').insert({
+      trip_id: opts.tripId,
+      at: opts.at,
+      actor: opts.actor,
+      kind: opts.kind,
+      payload: opts.payload,
     }),
   )
 }

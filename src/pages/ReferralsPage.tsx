@@ -1,682 +1,571 @@
 /**
- * Referrals — partner directory + monthly gross-margin payout tabs.
- * Entire calendar months remit together; statement math is copyable for the partner.
+ * Referrals — add someone, set the percentage that was negotiated, and see
+ * what they made each month. The money is worked out from the trips; nothing
+ * is typed in here except the referrer and their percentage.
  */
 
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { NumericDraftInput } from '@/components/NumericDraftInput'
+import { localDay } from '@/domain/allTimeInfo'
 import {
-  buildReferralMonthStatement,
-  buildReferralMonthTabs,
-  referralPayoutReady,
-  shareTermsLabel,
-  summarizeReferralPayouts,
+  buildReferralMonth,
+  centsToUsd,
+  referralMonthCsv,
+  referralMonthLabel,
+  type ReferralPerson,
+  type ReferrerMonth,
 } from '@/domain/referrals'
-import {
-  listFinancials,
-  markReferralMonthPaidOut,
-  subscribeFinancials,
-  updateFinancialField,
-} from '@/lib/financialsStore'
+import { listAllTimeRows, refreshAllTime, subscribeAllTime } from '@/lib/allTimeInfoStore'
+import { markReferralMonthPaidOut } from '@/lib/financialsStore'
 import {
   addReferral,
-  getReferral,
+  listReferralPaid,
   listReferrals,
+  setReferralMonthPaid,
   subscribeReferrals,
   updateReferral,
 } from '@/lib/referralStore'
+import { getSession } from '@/lib/staffStore'
 
-const input =
-  'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold'
-const label = 'block text-xs font-medium uppercase tracking-wider text-muted'
+const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
-function usd(n: number) {
-  return n.toLocaleString(undefined, {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })
+const INPUT =
+  'min-h-11 w-full min-w-0 rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold'
+const BUTTON =
+  'min-h-11 rounded-md border border-border px-3 py-2 text-sm text-muted hover:text-cream disabled:opacity-50'
+const GOLD_BUTTON =
+  'min-h-11 rounded-md bg-gold px-4 py-2 text-sm font-medium text-ink hover:bg-gold/90 disabled:opacity-50'
+
+function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 + by, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+function dayLabel(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return 'No date'
+  const d = new Date(`${day.slice(0, 10)}T12:00:00Z`)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+function downloadCsv(csv: string, name: string) {
+  const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+type Draft = { name: string; percent: string; cell: string; email: string; notes: string }
+
+const EMPTY_DRAFT: Draft = { name: '', percent: '', cell: '', email: '', notes: '' }
+
+function draftFrom(p: ReferralPerson): Draft {
+  return {
+    name: p.name,
+    percent: p.share_mode === 'percent_margin' ? String(p.share_value) : '',
+    cell: p.cell,
+    email: p.email,
+    notes: p.notes,
+  }
+}
+
+/** The form's complaint in plain words, or '' when it can be saved. */
+function draftProblem(d: Draft, others: readonly ReferralPerson[]): string {
+  const name = d.name.trim()
+  if (!name) return 'Add the name.'
+  if (others.some((p) => p.name.trim().toLowerCase() === name.toLowerCase())) {
+    return 'That name is already in the list.'
+  }
+  const pct = Number(d.percent)
+  if (d.percent.trim() === '' || !Number.isFinite(pct)) return 'Add the percentage, for example 8.'
+  if (pct < 0 || pct > 100) return 'The percentage has to be between 0 and 100.'
+  return ''
+}
+
+function ReferrerForm({
+  title,
+  initial,
+  others,
+  saveLabel,
+  onSave,
+  onCancel,
+}: {
+  title: string
+  initial: Draft
+  others: readonly ReferralPerson[]
+  saveLabel: string
+  onSave: (d: Draft) => void
+  onCancel?: () => void
+}) {
+  const [draft, setDraft] = useState<Draft>(initial)
+  const [tried, setTried] = useState(false)
+  const problem = draftProblem(draft, others)
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        setTried(true)
+        if (problem) return
+        onSave(draft)
+        setDraft(EMPTY_DRAFT)
+        setTried(false)
+      }}
+    >
+      <div className="text-sm font-medium text-cream">{title}</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.2fr_1.6fr]">
+        <label className="block min-w-0 text-xs text-muted">
+          Name
+          <input
+            value={draft.name}
+            onChange={(e) => set({ name: e.target.value })}
+            className={`mt-1 ${INPUT}`}
+            data-testid="referrer-name"
+            autoComplete="off"
+          />
+        </label>
+        <label className="block min-w-0 text-xs text-muted">
+          Percentage of the margin
+          <span className="relative mt-1 block">
+            <input
+              value={draft.percent}
+              onChange={(e) => set({ percent: e.target.value.replace(/[^0-9.]/g, '') })}
+              inputMode="decimal"
+              placeholder="8"
+              className={`${INPUT} pr-8`}
+              data-testid="referrer-percent"
+              autoComplete="off"
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
+              %
+            </span>
+          </span>
+        </label>
+        <label className="block min-w-0 text-xs text-muted">
+          Phone (optional)
+          <input
+            value={draft.cell}
+            onChange={(e) => set({ cell: e.target.value })}
+            inputMode="tel"
+            className={`mt-1 ${INPUT}`}
+            data-testid="referrer-phone"
+            autoComplete="off"
+          />
+        </label>
+        <label className="block min-w-0 text-xs text-muted">
+          Email (optional)
+          <input
+            value={draft.email}
+            onChange={(e) => set({ email: e.target.value })}
+            inputMode="email"
+            className={`mt-1 ${INPUT}`}
+            data-testid="referrer-email"
+            autoComplete="off"
+          />
+        </label>
+      </div>
+      <label className="block min-w-0 text-xs text-muted">
+        Note (optional)
+        <input
+          value={draft.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+          className={`mt-1 ${INPUT}`}
+          data-testid="referrer-note"
+          autoComplete="off"
+        />
+      </label>
+      {tried && problem ? (
+        <p className="text-sm text-late" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={GOLD_BUTTON} data-testid="referrer-save">
+          {saveLabel}
+        </button>
+        {onCancel ? (
+          <button type="button" className={BUTTON} onClick={onCancel}>
+            Cancel
+          </button>
+        ) : null}
+      </div>
+    </form>
+  )
+}
+
+function ReferrerCard({
+  group,
+  person,
+  others,
+  monthLabel,
+  onPaid,
+}: {
+  group: ReferrerMonth
+  person: ReferralPerson | undefined
+  others: readonly ReferralPerson[]
+  monthLabel: string
+  onPaid: (group: ReferrerMonth, paid: boolean) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const contact = person ? [person.cell, person.email].filter(Boolean).join(' · ') : ''
+
+  return (
+    <li
+      className="rounded-lg border border-border bg-surface"
+      data-testid="referrer-card"
+      data-referrer={group.name}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0">
+          <div className="break-words text-base font-semibold text-cream">
+            {group.name}
+            {!group.in_list ? null : group.active ? null : (
+              <span className="ml-2 rounded border border-border px-1.5 py-0.5 align-middle text-xs font-normal text-muted">
+                Switched off
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 break-words text-sm text-muted">{group.terms}</div>
+          {contact ? <div className="mt-0.5 break-words text-xs text-muted">{contact}</div> : null}
+          {person?.notes ? (
+            <div className="mt-0.5 break-words text-xs text-muted">{person.notes}</div>
+          ) : null}
+        </div>
+        {person && !editing ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BUTTON} onClick={() => setEditing(true)}>
+              Edit
+            </button>
+            <button
+              type="button"
+              className={BUTTON}
+              data-testid="referrer-toggle"
+              onClick={() => updateReferral(person.id, { active: !person.active })}
+            >
+              {person.active ? 'Switch off' : 'Switch back on'}
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {editing && person ? (
+        <div className="border-b border-border px-4 py-3">
+          <ReferrerForm
+            title={`Edit ${person.name}`}
+            initial={draftFrom(person)}
+            others={others}
+            saveLabel="Save changes"
+            onCancel={() => setEditing(false)}
+            onSave={(d) => {
+              updateReferral(person.id, {
+                name: d.name.trim(),
+                share_mode: 'percent_margin',
+                share_value: Number(d.percent),
+                cell: d.cell,
+                email: d.email,
+                notes: d.notes,
+              })
+              setEditing(false)
+            }}
+          />
+          <p className="mt-2 text-xs text-muted">
+            A new percentage applies to trips booked from now on. Trips already booked keep the
+            percentage they were booked with.
+          </p>
+        </div>
+      ) : null}
+
+      {group.lines.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted">No booked trips in {monthLabel}.</p>
+      ) : (
+        <ul className="divide-y divide-border/60">
+          {group.lines.map((l) => (
+            <li
+              key={l.trip_id}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2.5"
+              data-testid="referrer-trip"
+            >
+              <div className="min-w-0 flex-1 basis-56">
+                <div className="break-words text-sm text-cream">
+                  {dayLabel(l.trip_date)} ·{' '}
+                  <Link to={`/trips/${l.trip_id}`} className="text-gold hover:underline">
+                    {l.trip || 'Trip'}
+                  </Link>{' '}
+                  · {l.client || 'Client not recorded'}
+                </div>
+                <div className="break-words text-xs text-muted">
+                  {[l.from, l.to].filter(Boolean).join(' to ') || 'Route not recorded'}
+                  {l.margin_cents != null ? ` · Margin ${centsToUsd(l.margin_cents)}` : ''}
+                  {l.terms ? ` · ${l.terms}` : ''}
+                </div>
+                {l.note ? <div className="break-words text-xs text-attn">{l.note}</div> : null}
+              </div>
+              <div className="shrink-0 text-sm font-medium tabular-nums text-cream">
+                {centsToUsd(l.earned_cents)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+        <div className="min-w-0 text-sm">
+          <div className="text-cream">
+            {monthLabel}:{' '}
+            <span className="font-semibold tabular-nums text-gold" data-testid="referrer-month-total">
+              {centsToUsd(group.month_cents)}
+            </span>
+          </div>
+          <div className="text-xs text-muted">
+            Year to date:{' '}
+            <span className="tabular-nums" data-testid="referrer-ytd">
+              {centsToUsd(group.year_to_date_cents)}
+            </span>
+          </div>
+        </div>
+        {group.paid ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-onplan" data-testid="referrer-paid">
+              Marked paid{group.paid_at ? ` ${dayLabel(localDay(group.paid_at, TIME_ZONE))}` : ''}
+              {group.paid_amount_changed ? (
+                <span className="block text-xs text-attn">
+                  The month has changed since it was marked.
+                </span>
+              ) : null}
+            </span>
+            <button type="button" className={BUTTON} onClick={() => onPaid(group, false)}>
+              Undo
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={BUTTON}
+            data-testid="referrer-mark-paid"
+            disabled={group.month_cents <= 0}
+            title={group.month_cents <= 0 ? 'Nothing to pay for this month' : undefined}
+            onClick={() => onPaid(group, true)}
+          >
+            Mark paid
+          </button>
+        )}
+      </div>
+    </li>
+  )
 }
 
 export default function ReferralsPage() {
   const people = useSyncExternalStore(subscribeReferrals, listReferrals, listReferrals)
-  const financials = useSyncExternalStore(
-    subscribeFinancials,
-    listFinancials,
-    listFinancials,
-  )
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [newName, setNewName] = useState('')
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
+  const paid = useSyncExternalStore(subscribeReferrals, listReferralPaid, listReferralPaid)
+  const rows = useSyncExternalStore(subscribeAllTime, listAllTimeRows, listAllTimeRows)
 
-  const payouts = useMemo(
-    () => summarizeReferralPayouts(financials, people),
-    [financials, people],
-  )
-  const unpaidTotal = useMemo(
-    () => payouts.reduce((s, p) => s + p.unpaid_share, 0),
-    [payouts],
+  const thisMonth = useMemo(() => localDay(new Date().toISOString(), TIME_ZONE).slice(0, 7), [])
+  const [month, setMonth] = useState(thisMonth)
+  const [adding, setAdding] = useState(false)
+
+  useEffect(() => {
+    void refreshAllTime()
+  }, [])
+
+  const view = useMemo(
+    () => buildReferralMonth({ people, rows, month, paid }),
+    [people, rows, month, paid],
   )
 
-  const selected = selectedId
-    ? people.find((p) => p.id === selectedId) ?? null
-    : null
-  const selectedPayout = selected
-    ? payouts.find(
-        (p) =>
-          p.referral_id === selected.id ||
-          p.referral_name.toLowerCase() === selected.name.toLowerCase(),
-      )
-    : null
-
-  const monthTabs = useMemo(
-    () => (selected ? buildReferralMonthTabs(financials, selected.name) : []),
-    [financials, selected],
+  // A switched-off referrer with nothing this month or this year stays out of
+  // the month's cards and sits in the short list at the bottom instead.
+  const shown = view.referrers.filter(
+    (r) => r.active || !r.in_list || r.lines.length > 0 || r.year_to_date_cents > 0,
   )
+  const resting = view.referrers.filter((r) => !shown.includes(r))
 
-  const activeMonthKey =
-    selectedMonth && monthTabs.some((t) => t.month_key === selectedMonth)
-      ? selectedMonth
-      : monthTabs.find((t) => t.has_unpaid)?.month_key ??
-        monthTabs[0]?.month_key ??
-        null
-
-  const statement = useMemo(() => {
-    if (!selected || !activeMonthKey) return null
-    return buildReferralMonthStatement({
-      person: selected,
-      monthKey: activeMonthKey,
-      rows: financials,
+  function markPaid(group: ReferrerMonth, isPaid: boolean) {
+    setReferralMonthPaid({
+      referrer_id: group.referrer_id,
+      referrer_name: group.name,
+      month,
+      amount_cents: group.month_cents,
+      paid: isPaid,
+      paid_by: getSession()?.name ?? 'Dispatch',
     })
-  }, [selected, activeMonthKey, financials])
-
-  const readiness = selected ? referralPayoutReady(selected) : null
-
-  return (
-    <div className="flex min-h-full flex-col gap-6 p-4 sm:p-8 lg:flex-row">
-      <aside className="w-full shrink-0 space-y-3 lg:w-80">
-        <header>
-          <div className="text-xs uppercase tracking-[0.2em] text-gold">
-            Profit share
-          </div>
-          <h1 className="mt-1 text-xl font-semibold text-cream">Referrals</h1>
-          <p className="mt-1 text-xs text-muted">
-            Name, negotiated % of gross margin, W-9 + banking. Monthly tabs roll up
-            from Financials — pay entire months (Aug 1–31 → remitted in September).
-          </p>
-          <p className="mt-2 avionic text-sm text-gold">
-            Unpaid {usd(unpaidTotal)}
-          </p>
-        </header>
-
-        <div className="flex gap-2">
-          <input
-            className={`${input} min-w-0 flex-1`}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="New referral name"
-          />
-          <button
-            type="button"
-            className="shrink-0 rounded-md bg-gold px-4 py-2.5 text-sm font-medium text-ink"
-            onClick={() => {
-              if (!newName.trim()) return
-              const p = addReferral({
-                name: newName.trim(),
-                share_mode: 'percent_margin',
-                share_value: 10,
-              })
-              setNewName('')
-              setSelectedId(p.id)
-              setSelectedMonth(null)
-            }}
-          >
-            Add
-          </button>
-        </div>
-
-        <ul
-          className={[
-            'space-y-1 overflow-auto',
-            selected
-              ? 'hidden max-h-[50vh] lg:block lg:max-h-[calc(100vh-14rem)]'
-              : 'max-h-[60vh]',
-          ].join(' ')}
-        >
-          {people.length === 0 && (
-            <li className="rounded-md border border-border px-3 py-4 text-center text-xs text-muted">
-              No referral partners yet — add someone who sends you trips.
-            </li>
-          )}
-          {people.map((p) => {
-            const pay = payouts.find(
-              (x) =>
-                x.referral_id === p.id ||
-                x.referral_name.toLowerCase() === p.name.toLowerCase(),
-            )
-            const ready = referralPayoutReady(p).ready
-            return (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(p.id)
-                    setSelectedMonth(null)
-                    setCopied(false)
-                  }}
-                  className={[
-                    'w-full rounded-md border px-3 py-2.5 text-left text-sm',
-                    selected?.id === p.id
-                      ? 'border-gold bg-gold/10 text-cream'
-                      : 'border-border bg-surface text-muted hover:text-cream',
-                  ].join(' ')}
-                >
-                  <div className="font-medium text-cream">
-                    {p.name}
-                    {!p.active && (
-                      <span className="ml-2 text-[10px] text-muted">inactive</span>
-                    )}
-                    {!ready && (
-                      <span className="ml-2 text-[10px] text-late">needs info</span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-muted">
-                    {shareTermsLabel(p.share_mode, p.share_value)}
-                    {pay
-                      ? ` · unpaid ${usd(pay.unpaid_share)}`
-                      : ' · no trips yet'}
-                  </div>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-
-        <div
-          className={[
-            'rounded-lg border border-border bg-surface p-3',
-            selected ? 'hidden lg:block' : '',
-          ].join(' ')}
-        >
-          <div className="text-xs uppercase tracking-wider text-muted">
-            Running tabs
-          </div>
-          <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-xs">
-            {payouts.length === 0 && (
-              <li className="text-muted">No referral trips on the ledger yet.</li>
-            )}
-            {payouts.map((p) => (
-              <li
-                key={p.referral_name}
-                className="flex justify-between gap-2 border-b border-border/40 py-1.5"
-              >
-                <span className="text-cream">{p.referral_name}</span>
-                <span className="avionic text-gold">{usd(p.unpaid_share)}</span>
-              </li>
-            ))}
-          </ul>
-          <Link to="/financials" className="mt-2 inline-block text-xs text-gold">
-            Open Financials →
-          </Link>
-        </div>
-      </aside>
-
-      <main className="min-w-0 flex-1 space-y-6">
-        {!selected ? (
-          <p className="text-sm text-muted">
-            <span className="lg:hidden">Tap a partner above, or add one.</span>
-            <span className="hidden lg:inline">
-              Select or add a referral partner.
-            </span>
-          </p>
-        ) : (
-          <>
-            <button
-              type="button"
-              // lg:hidden! — see the same button on the Clients page.
-              className="tap text-sm text-gold hover:text-gold-lt lg:hidden!"
-              onClick={() => {
-                setSelectedId(null)
-                setSelectedMonth(null)
-                setCopied(false)
-              }}
-            >
-              ← Referrals
-            </button>
-            <ReferralDetail
-              id={selected.id}
-              unpaid={selectedPayout?.unpaid_share ?? 0}
-              total={selectedPayout?.total_share ?? 0}
-              trips={selectedPayout?.trip_count ?? 0}
-              readiness={readiness}
-            />
-
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-xs uppercase tracking-wider text-muted">
-                  Monthly payout tabs
-                </h3>
-                <p className="text-[11px] text-muted">
-                  Pay whole months only — flight dates Aug 1–31 = August tab
-                </p>
-              </div>
-
-              {monthTabs.length === 0 ? (
-                <p className="text-sm text-muted">
-                  No financial rows yet. Attach this name on New job or Edit on{' '}
-                  <Link className="text-gold" to="/financials">
-                    Financials
-                  </Link>
-                  .
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {monthTabs.map((t) => (
-                    <button
-                      key={t.month_key}
-                      type="button"
-                      onClick={() => {
-                        setSelectedMonth(t.month_key)
-                        setCopied(false)
-                      }}
-                      className={[
-                        'rounded-md border px-3 py-2 text-left text-xs',
-                        activeMonthKey === t.month_key
-                          ? 'border-gold bg-gold/10 text-cream'
-                          : 'border-border bg-surface text-muted hover:text-cream',
-                      ].join(' ')}
-                    >
-                      <div className="font-medium text-cream">{t.label}</div>
-                      <div className="mt-0.5 avionic">
-                        {t.has_unpaid ? (
-                          <span className="text-gold">
-                            Due {usd(t.unpaid_share)}
-                          </span>
-                        ) : (
-                          <span className="text-onplan">Paid {usd(t.share_total)}</span>
-                        )}
-                        <span className="text-muted">
-                          {' '}
-                          · {t.trip_count} trip{t.trip_count === 1 ? '' : 's'}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {statement ? (
-                <div className="space-y-3 rounded-lg border border-gold/30 bg-gold/5 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="text-xs uppercase tracking-wider text-gold">
-                        Statement · {statement.label}
-                      </div>
-                      <p className="mt-1 text-sm text-cream">
-                        {statement.share_label} · gross margin{' '}
-                        <span className="avionic">{usd(statement.gross_margin_total)}</span>
-                        {' → '}
-                        share{' '}
-                        <span className="avionic text-gold">
-                          {usd(statement.share_total)}
-                        </span>
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        Amount due{' '}
-                        <span className="avionic text-gold">
-                          {usd(statement.unpaid_share)}
-                        </span>
-                        {statement.partner_email
-                          ? ` · send to ${statement.partner_email}`
-                          : ' · add partner email to remit'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className="rounded-md border border-border px-3 py-2 text-xs text-cream hover:border-gold/40"
-                        onClick={() => {
-                          void navigator.clipboard
-                            ?.writeText(statement.body_text)
-                            .then(() => {
-                              setCopied(true)
-                              window.setTimeout(() => setCopied(false), 2000)
-                            })
-                        }}
-                      >
-                        {copied ? 'Copied' : 'Copy statement'}
-                      </button>
-                      {statement.unpaid_share > 0 ? (
-                        <button
-                          type="button"
-                          className="rounded-md bg-gold px-3 py-2 text-xs font-semibold text-ink disabled:opacity-40"
-                          disabled={!readiness?.ready}
-                          title={
-                            readiness?.ready
-                              ? `Mark all ${statement.label} trips paid`
-                              : `Missing: ${readiness?.missing.join(', ')}`
-                          }
-                          onClick={() => {
-                            if (
-                              !window.confirm(
-                                `Mark entire ${statement.label} paid out for ${selected.name}? (${usd(statement.unpaid_share)})`,
-                              )
-                            ) {
-                              return
-                            }
-                            markReferralMonthPaidOut({
-                              referralName: selected.name,
-                              monthKey: statement.month_key,
-                              paid: true,
-                            })
-                          }}
-                        >
-                          Mark {statement.label.split(' ')[0]} paid
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="rounded-md border border-border px-3 py-2 text-xs text-muted"
-                          onClick={() => {
-                            markReferralMonthPaidOut({
-                              referralName: selected.name,
-                              monthKey: statement.month_key,
-                              paid: false,
-                            })
-                          }}
-                        >
-                          Undo month paid
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <ul className="space-y-2">
-                    {statement.lines.map((r) => (
-                      <li
-                        key={r.id}
-                        className="rounded-md border border-border/60 bg-ink/40 px-3 py-2 text-sm"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="avionic text-xs text-muted">
-                              {r.date_of_flight ?? '—'} ·{' '}
-                              {r.operator_po ?? r.id.slice(0, 8)}
-                            </div>
-                            <div className="text-cream">
-                              {r.client_name ?? '—'} · {r.route_text ?? '—'}
-                            </div>
-                            <div className="mt-1 text-[11px] text-muted">
-                              Client {usd(r.client_invoiced_amount)} − Vendor{' '}
-                              {usd(r.vendor_amount)} = Margin{' '}
-                              <span className="avionic text-cream">
-                                {usd(r.margin)}
-                              </span>
-                              {selected.share_mode === 'percent_margin' ? (
-                                <>
-                                  {' '}
-                                  × {selected.share_value}% ={' '}
-                                  <span className="avionic text-gold">
-                                    {usd(r.referral_share_amount)}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  {' → share '}
-                                  <span className="avionic text-gold">
-                                    {usd(r.referral_share_amount)}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <Link
-                              to="/financials"
-                              className="mt-1 inline-block text-[11px] text-gold"
-                            >
-                              View on Financials →
-                            </Link>
-                          </div>
-                          <label className="flex items-center gap-2 text-xs text-cream">
-                            <input
-                              type="checkbox"
-                              checked={r.referral_paid_out}
-                              onChange={(e) =>
-                                updateFinancialField(
-                                  r.id,
-                                  'referral_paid_out',
-                                  e.target.checked,
-                                )
-                              }
-                            />
-                            Paid
-                          </label>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-md border border-border/50 bg-ink/60 p-3 font-mono text-[11px] text-cream/85">
-                    {statement.body_text}
-                  </pre>
-                </div>
-              ) : null}
-            </section>
-          </>
-        )}
-      </main>
-    </div>
-  )
-}
-
-function ReferralDetail({
-  id,
-  unpaid,
-  total,
-  trips,
-  readiness,
-}: {
-  id: string
-  unpaid: number
-  total: number
-  trips: number
-  readiness: ReturnType<typeof referralPayoutReady> | null
-}) {
-  const people = useSyncExternalStore(subscribeReferrals, listReferrals, listReferrals)
-  const person = people.find((p) => p.id === id) ?? getReferral(id)
-  if (!person) return null
+    // Keeps the "paid out" tick on the money sheet in step. A record only.
+    markReferralMonthPaidOut({ referralName: group.name, monthKey: month, paid: isPaid })
+  }
 
   return (
-    <div className="space-y-4">
-      <header>
-        <h2 className="text-2xl font-semibold text-cream">{person.name}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {trips} trip{trips === 1 ? '' : 's'} · total share {usd(total)} · unpaid{' '}
-          <span className="text-gold">{usd(unpaid)}</span>
-        </p>
-        {readiness && !readiness.ready ? (
-          <p className="mt-1 text-xs text-late">
-            Before monthly payout: add {readiness.missing.join(', ')}
+    <div className="flex min-h-full min-w-0 flex-col bg-ink text-cream">
+      <header className="border-b border-border bg-surface py-4">
+        <div className="mx-auto w-full min-w-0 max-w-5xl px-4 sm:px-6">
+          <h1 className="text-xl font-semibold text-cream">Referrals</h1>
+          <p className="mt-1 max-w-3xl text-sm text-muted">
+            People who send us work. Each one earns their negotiated percentage of the margin
+            (client price minus operator cost) on every booked trip they brought. Amounts are
+            rounded to the nearest cent. A trip counts in the month it flies. Pick the referrer at
+            the bottom of New job and the rest fills in here on its own.
           </p>
-        ) : (
-          <p className="mt-1 text-xs text-onplan">Payout profile ready</p>
-        )}
+        </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2">
-        <label className={label}>
-          Name
-          <input
-            className={input}
-            value={person.name}
-            onChange={(e) => updateReferral(id, { name: e.target.value })}
-          />
-        </label>
-        <label className={label}>
-          Email
-          <input
-            className={input}
-            type="email"
-            value={person.email}
-            onChange={(e) => updateReferral(id, { email: e.target.value })}
-            placeholder="partner@email.com"
-          />
-        </label>
-        <label className={label}>
-          Negotiated payout
-          <div className="mt-1 flex gap-2">
-            <select
-              className={input}
-              value={person.share_mode}
-              onChange={(e) =>
-                updateReferral(id, {
-                  share_mode: e.target.value as 'flat' | 'percent_margin',
+      <div className="mx-auto w-full min-w-0 max-w-5xl flex-1 space-y-5 px-4 py-4 sm:px-6">
+        <section className="rounded-lg border border-border bg-surface px-4 py-3">
+          {adding ? (
+            <ReferrerForm
+              title="Add a referrer"
+              initial={EMPTY_DRAFT}
+              others={people}
+              saveLabel="Add referrer"
+              onCancel={() => setAdding(false)}
+              onSave={(d) => {
+                addReferral({
+                  name: d.name.trim(),
+                  share_mode: 'percent_margin',
+                  share_value: Number(d.percent),
+                  cell: d.cell,
+                  email: d.email,
+                  notes: d.notes,
                 })
-              }
-            >
-              <option value="percent_margin">% of gross margin</option>
-              <option value="flat">Flat $ / trip</option>
-            </select>
-            <NumericDraftInput
-              className={`${input} avionic`}
-              value={person.share_value}
-              onValueChange={(n) => {
-                if (n == null) return
-                updateReferral(id, { share_value: n })
+                setAdding(false)
               }}
             />
-          </div>
-          <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-muted">
-            Admin-set terms. New trips use this; Financials keeps the $ share per trip.
-          </span>
-        </label>
-        <label className={label}>
-          Cell
-          <input
-            className={`${input} avionic`}
-            value={person.cell}
-            onChange={(e) => updateReferral(id, { cell: e.target.value })}
-          />
-        </label>
-
-        <div className="rounded-md border border-border/60 bg-ink/30 p-3 sm:col-span-2">
-          <div className="text-xs uppercase tracking-wider text-muted">W-9</div>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <label className="flex items-center gap-2 text-sm text-cream">
-              <input
-                type="checkbox"
-                checked={person.w9_on_file}
-                onChange={(e) =>
-                  updateReferral(id, { w9_on_file: e.target.checked })
-                }
-              />
-              W-9 on file
-            </label>
-            <label className={label}>
-              Filename / note
-              <input
-                className={input}
-                value={person.w9_filename}
-                onChange={(e) =>
-                  updateReferral(id, { w9_filename: e.target.value })
-                }
-                placeholder="Alex_W9_2026.pdf"
-              />
-            </label>
-          </div>
-        </div>
-
-        <div className="rounded-md border border-border/60 bg-ink/30 p-3 sm:col-span-2">
-          <div className="text-xs uppercase tracking-wider text-muted">
-            Banking (ACH)
-          </div>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <label className={label}>
-              Bank name
-              <input
-                className={input}
-                value={person.banking.bank_name}
-                onChange={(e) =>
-                  updateReferral(id, {
-                    banking: { ...person.banking, bank_name: e.target.value },
-                  })
-                }
-              />
-            </label>
-            <label className={label}>
-              Account type
-              <select
-                className={input}
-                value={person.banking.account_type}
-                onChange={(e) =>
-                  updateReferral(id, {
-                    banking: {
-                      ...person.banking,
-                      account_type: e.target.value as '' | 'checking' | 'savings',
-                    },
-                  })
-                }
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 text-sm text-muted">
+                {people.length === 0
+                  ? 'No referrers yet. Add the first one with their name and percentage.'
+                  : `${people.filter((p) => p.active).length} active ${
+                      people.filter((p) => p.active).length === 1 ? 'referrer' : 'referrers'
+                    }.`}
+              </p>
+              <button
+                type="button"
+                className={GOLD_BUTTON}
+                data-testid="referrer-add"
+                onClick={() => setAdding(true)}
               >
-                <option value="">—</option>
-                <option value="checking">Checking</option>
-                <option value="savings">Savings</option>
-              </select>
-            </label>
-            <label className={label}>
-              Routing number
-              <input
-                className={`${input} avionic`}
-                value={person.banking.routing_number}
-                onChange={(e) =>
-                  updateReferral(id, {
-                    banking: {
-                      ...person.banking,
-                      routing_number: e.target.value,
-                    },
-                  })
-                }
-                autoComplete="off"
-              />
-            </label>
-            <label className={label}>
-              Account number
-              <input
-                className={`${input} avionic`}
-                value={person.banking.account_number}
-                onChange={(e) =>
-                  updateReferral(id, {
-                    banking: {
-                      ...person.banking,
-                      account_number: e.target.value,
-                    },
-                  })
-                }
-                autoComplete="off"
-              />
-            </label>
-          </div>
-        </div>
+                Add a referrer
+              </button>
+            </div>
+          )}
+        </section>
 
-        <label className={`${label} sm:col-span-2`}>
-          Notes
-          <textarea
-            className={input}
-            rows={2}
-            value={person.notes}
-            onChange={(e) => updateReferral(id, { notes: e.target.value })}
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm text-cream">
-          <input
-            type="checkbox"
-            checked={person.active}
-            onChange={(e) => updateReferral(id, { active: e.target.checked })}
-          />
-          Active (show in book picker)
-        </label>
-      </section>
+        <section aria-label="Month" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            {/* One line on a phone: Earlier, the month, Later. */}
+            <div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
+              <button
+                type="button"
+                className={BUTTON}
+                aria-label="Earlier month"
+                onClick={() => setMonth((m) => shiftMonth(m, -1))}
+              >
+                Earlier
+              </button>
+              <label className="block min-w-0 flex-1 text-xs text-muted sm:flex-none">
+                Month
+                <input
+                  type="month"
+                  value={month}
+                  onChange={(e) => {
+                    if (/^\d{4}-\d{2}$/.test(e.target.value)) setMonth(e.target.value)
+                  }}
+                  className={`mt-1 block ${INPUT} sm:w-44`}
+                  data-testid="referral-month"
+                />
+              </label>
+              <button
+                type="button"
+                className={BUTTON}
+                aria-label="Later month"
+                onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              >
+                Later
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {month !== thisMonth ? (
+                <button type="button" className={BUTTON} onClick={() => setMonth(thisMonth)}>
+                  This month
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={BUTTON}
+                data-testid="referral-download"
+                onClick={() => downloadCsv(referralMonthCsv(view), `onfly-referrals_${month}.csv`)}
+              >
+                Download CSV
+              </button>
+            </div>
+          </div>
+
+          <p className="text-sm text-cream" data-testid="referral-totals">
+            {referralMonthLabel(month)}, all referrers:{' '}
+            <span className="font-semibold tabular-nums text-gold">{centsToUsd(view.month_cents)}</span>
+            <span className="text-muted">
+              {' '}
+              · Year to date:{' '}
+              <span className="tabular-nums">{centsToUsd(view.year_to_date_cents)}</span>
+            </span>
+          </p>
+
+          {shown.length === 0 ? (
+            <p className="rounded-lg border border-border bg-surface px-4 py-6 text-center text-sm text-muted">
+              Nothing to show yet. Add a referrer, then pick them at the bottom of New job when you
+              book.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {shown.map((g) => {
+                const person = people.find((p) => p.id === g.referrer_id)
+                return (
+                  <ReferrerCard
+                    key={g.referrer_key}
+                    group={g}
+                    person={person}
+                    others={people.filter((p) => p.id !== g.referrer_id)}
+                    monthLabel={view.label}
+                    onPaid={markPaid}
+                  />
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        {resting.length > 0 ? (
+          <section aria-label="Switched off" className="space-y-2">
+            <h2 className="text-sm font-medium text-muted">Switched off</h2>
+            <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+              {resting.map((g) => (
+                <li
+                  key={g.referrer_key}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+                >
+                  <span className="min-w-0 break-words text-sm text-cream">
+                    {g.name} <span className="text-muted">· {g.terms}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={BUTTON}
+                    onClick={() => updateReferral(g.referrer_id, { active: true })}
+                  >
+                    Switch back on
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted">
+              A switched-off referrer no longer shows in the New job picker. Their past trips keep
+              their name.
+            </p>
+          </section>
+        ) : null}
+      </div>
     </div>
   )
 }

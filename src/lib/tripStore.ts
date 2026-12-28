@@ -50,6 +50,11 @@ import { raiseException } from '@/lib/exceptionStore'
 import { getEtaDefaults } from '@/lib/etaDefaultsStore'
 import { getReferral } from '@/lib/referralStore'
 import { computeReferralShareAmount } from '@/domain/referrals'
+import {
+  MOMENT_JOB_BOOKED,
+  MOMENT_REQUEST_LOGGED,
+  type LogSource,
+} from '@/domain/allTimeInfo'
 import { buildQuickDispatchChain } from '@/domain/quickDispatchChain'
 import type { ServiceType } from '@/domain/newJob'
 import { serviceTypeOfTrip } from '@/domain/newJob'
@@ -141,6 +146,49 @@ export async function flushAllTrips(): Promise<void> {
   for (const id of trips.keys()) {
     await flushPersistTrip(id)
   }
+}
+
+/**
+ * Record a moment All Time Info reads: a request written down, a quote sent,
+ * a job booked, a takeoff or landing from the flight feed.
+ *
+ * Ordinary trip events stay on this device. A moment is also added to the
+ * trip's event log in the live database (when connected), so the log reads
+ * the same on every computer. Because a signed-in client can read the events
+ * of their own trip, the payload must stay client-safe: never an operator
+ * name, an operator cost or a margin.
+ */
+export function recordTripMoment(
+  tripId: string,
+  kind: string,
+  payload: Record<string, unknown> = {},
+  opts?: { at?: string; actor?: string },
+): void {
+  const row = trips.get(tripId)
+  if (!row) return
+  const event = {
+    at: opts?.at ?? new Date().toISOString(),
+    actor: opts?.actor ?? 'dispatcher',
+    kind,
+    // moment_id lets the log count the moment once when it is read back.
+    payload: { ...payload, moment_id: crypto.randomUUID() },
+  }
+  row.events.push(event)
+  bump()
+  schedulePersist(tripId)
+  // The trip row has to be in the database before its event can be.
+  const saved = persistQueues.get(tripId) ?? Promise.resolve()
+  void saved
+    .catch(() => {})
+    .then(async () => {
+      const m = await import('@/lib/db/persistTrip')
+      await m.persistTripMoment({ tripId, ...event })
+    })
+    .catch(() => {})
+}
+
+function requestSourceOf(source: string | null | undefined): LogSource {
+  return source === 'portal' || source === 'email' ? source : 'new_job'
 }
 
 function tapToken(kind: string): string {
@@ -424,6 +472,10 @@ export type QuickDispatchMeta = {
   /** Optional one-off profit share $ (otherwise uses referral directory default). */
   referral_share_amount?: number | null
   referral_id?: string | null
+  /** Where the request came from, for All Time Info. Missing = New job. */
+  request_source?: LogSource
+  /** When the request was first written down (UTC). Missing = now. */
+  request_received_at?: string | null
   notes: string
   /** Pickup at first-leg origin — hangar / field FBO / TBD. */
   pickup_stop?: PortalStopLocation | null
@@ -643,7 +695,10 @@ export type TripStoreRow = {
   referral?: {
     id: string | null
     name: string
+    /** A fixed dollar amount for this trip. Null = worked out from the percentage. */
     share_amount: number | null
+    /** The percentage of the margin agreed when the referrer was put on the trip. */
+    percent?: number | null
   } | null
 }
 
@@ -1011,6 +1066,9 @@ export function createRoutedTripWithShortlist(opts: {
   hard_deadline_at?: string | null
   forklift_recommended?: boolean
   forklift_required?: boolean
+  /** Where the request came from and when, for All Time Info. */
+  request_source?: string | null
+  request_received_at?: string | null
 }): TripStoreRow {
   const id = crypto.randomUUID()
   const chain = copyChainToTrip(
@@ -1086,6 +1144,17 @@ export function createRoutedTripWithShortlist(opts: {
   trips.set(id, row)
   bump()
   schedulePersist(id)
+  recordTripMoment(
+    id,
+    MOMENT_REQUEST_LOGGED,
+    {
+      // This path only ever answers a request sent in through the portal.
+      source: opts.request_source ? requestSourceOf(opts.request_source) : 'portal',
+      received_at: opts.request_received_at || row.events[0]!.at,
+      request_id: opts.request_id ?? null,
+    },
+    { actor: 'system' },
+  )
   return safeTransitionTrip(id, 'routed', 'system', {
     reason: 'Banded shortlist ready for approve → spool',
   })
@@ -1112,6 +1181,9 @@ export function createTripFromCandidates(opts: {
   service_type?: ServiceType | null
   request_id?: string | null
   po_number?: string | null
+  /** Where the request came from and when, for All Time Info. */
+  request_source?: string | null
+  request_received_at?: string | null
 }): TripStoreRow {
   const id = crypto.randomUUID()
   const chain = copyChainToTrip(
@@ -1186,6 +1258,11 @@ export function createTripFromCandidates(opts: {
   trips.set(id, row)
   bump()
   schedulePersist(id)
+  recordTripMoment(id, MOMENT_REQUEST_LOGGED, {
+    source: requestSourceOf(opts.request_source),
+    received_at: opts.request_received_at || row.events[0]!.at,
+    request_id: opts.request_id ?? null,
+  })
   return row
 }
 
@@ -1310,16 +1387,24 @@ export function createQuickDispatchTrip(meta: QuickDispatchMeta): TripStoreRow {
     referral: (() => {
       const person = meta.referral_id ? getReferral(meta.referral_id) : undefined
       if (!person) return null
-      const share = computeReferralShareAmount({
-        share_mode: person.share_mode,
-        share_value: person.share_value,
-        margin: meta.client_price - meta.vendor_cost,
-        override_amount: meta.referral_share_amount,
-      })
+      const onPercent = person.share_mode === 'percent_margin'
+      // A percentage is worked out from the trip's margin whenever it is
+      // read, so a later price change carries through. Only a one-off or a
+      // flat amount is fixed here.
+      const fixed =
+        meta.referral_share_amount != null || !onPercent
+          ? computeReferralShareAmount({
+              share_mode: person.share_mode,
+              share_value: person.share_value,
+              margin: meta.client_price - meta.vendor_cost,
+              override_amount: meta.referral_share_amount,
+            })
+          : null
       return {
         id: person.id,
         name: person.name,
-        share_amount: share,
+        share_amount: fixed,
+        percent: onPercent ? person.share_value : null,
       }
     })(),
     portal_pickup_stop: meta.pickup_stop
@@ -1380,6 +1465,19 @@ export function createQuickDispatchTrip(meta: QuickDispatchMeta): TripStoreRow {
   trips.set(id, row)
   bump()
   schedulePersist(id)
+  const bookedAt = row.events[0]!.at
+  recordTripMoment(id, MOMENT_REQUEST_LOGGED, {
+    source: requestSourceOf(meta.request_source),
+    received_at: meta.request_received_at || bookedAt,
+    request_id: meta.request_id ?? null,
+  })
+  // Booked straight from New job: there is no state change to read the time from.
+  recordTripMoment(
+    id,
+    MOMENT_JOB_BOOKED,
+    { client_price: meta.client_price || null },
+    { at: bookedAt },
+  )
   if (hasTail) {
     void import('@/lib/watchedTailsStore').then((m) => {
       m.watchTail({
@@ -1398,9 +1496,11 @@ export function createQuickDispatchTrip(meta: QuickDispatchMeta): TripStoreRow {
       })
     })
   }
-  void import('@/lib/ensureFinancialFromTrip').then((m) =>
-    m.ensureFinancialFromBookedTrip(getTrip(id)!),
-  )
+  void import('@/lib/ensureFinancialFromTrip').then((m) => {
+    // The trip can be deleted before this loads.
+    const booked = getTrip(id)
+    if (booked) m.ensureFinancialFromBookedTrip(booked)
+  })
   return row
 }
 
@@ -1637,6 +1737,8 @@ export function replaceTripsFromDb(
       if (!r.client_name?.trim() && existing.client_name?.trim()) {
         r.client_name = existing.client_name
       }
+      // Same for the referrer picked on New job.
+      if (!r.referral && existing.referral) r.referral = existing.referral
       r.portal_chat = mergePortalChatMessages(
         r.portal_chat,
         existing.portal_chat,
@@ -1720,8 +1822,12 @@ function mergeTripEvents(
   dbEvents: TripStoreRow['events'],
   localEvents: TripStoreRow['events'],
 ): TripStoreRow['events'] {
+  // A recorded moment carries its own id, so the copy read back from the
+  // database is the same event even though its time is formatted differently.
   const keyOf = (e: TripStoreRow['events'][number]) =>
-    `${e.at}|${e.kind}|${e.actor}|${JSON.stringify(e.payload ?? {})}`
+    typeof e.payload?.moment_id === 'string'
+      ? `moment|${e.payload.moment_id}`
+      : `${e.at}|${e.kind}|${e.actor}|${JSON.stringify(e.payload ?? {})}`
   const seen = new Set(dbEvents.map(keyOf))
   const merged = [...dbEvents]
   for (const e of localEvents) {
@@ -2877,20 +2983,6 @@ export async function createInvoiceForTrip(
       },
     })
   })
-  void import('@/lib/allTimeInfoStore')
-    .then((m) => {
-      const fresh = trips.get(tripId)
-      m.logAllTimeEvent({
-        kind: 'invoice_created',
-        trip_id: tripId,
-        trip_code: fresh?.code ?? t.code,
-        summary: `Invoice created · $${total.toFixed(0)} · PO ${po}`,
-        payload: { total, po_number: po, qb_invoice_id: inv.qb_invoice_id },
-        at: inv.created_at,
-      })
-      if (fresh) m.syncTripToAllTime(fresh)
-    })
-    .catch(() => {})
   // Ledger: all-in on QBO; FET / segment logged on Financials only.
   try {
     const { ensureFinancialFromBookedTrip, financialIdForTrip } = await import(
@@ -3073,19 +3165,6 @@ export async function sendTripInvoiceEmail(
       payload: { to, cc, bcc, po_number: po },
     })
   })
-  void import('@/lib/allTimeInfoStore')
-    .then((m) => {
-      const fresh = getTrip(tripId)
-      m.logAllTimeEvent({
-        kind: 'invoice_sent',
-        trip_id: tripId,
-        trip_code: fresh?.code ?? null,
-        summary: `Invoice emailed · PO ${po} · ${to.join(', ')}`,
-        payload: { to, cc, bcc, po_number: po },
-      })
-      if (fresh) m.syncTripToAllTime(fresh)
-    })
-    .catch(() => {})
   return { poNumber: po, emailed: true }
 }
 

@@ -60,7 +60,8 @@ import {
   listActiveReferrals,
   subscribeReferrals,
 } from '@/lib/referralStore'
-import { computeReferralShareAmount } from '@/domain/referrals'
+import { centsToUsd, referralEarnedCents, referrerTerms, toCents } from '@/domain/referrals'
+import { looksLikeEmail, type LogSource } from '@/domain/allTimeInfo'
 import {
   ensureDeskOperatorsLoaded,
   type DeskOperatorHit,
@@ -179,7 +180,6 @@ export default function QuickDispatchPage({
   const [clientPrice, setClientPrice] = useState('')
   const [sendInvoice, setSendInvoice] = useState(true)
   const [referredById, setReferredById] = useState('')
-  const [referralShareOverride, setReferralShareOverride] = useState('')
   const [notes, setNotes] = useState('')
   /** Optional "What are we moving?" row — saved as the first line of the notes. */
   const [cargoRow, setCargoRow] = useState<CargoRow>(emptyCargoRow)
@@ -219,18 +219,28 @@ export default function QuickDispatchPage({
   }, [clientPrice, combinedVendorCost])
 
   const selectedReferrer = referredById ? getReferral(referredById) : undefined
-  const previewShare =
-    selectedReferrer && margin != null
-      ? computeReferralShareAmount({
+  /** What this job would earn the referrer, once both prices are in (Award now). */
+  const previewShareCents =
+    selectedReferrer && mode === 'award' && margin != null && Number(clientPrice) > 0
+      ? referralEarnedCents({
           share_mode: selectedReferrer.share_mode,
           share_value: selectedReferrer.share_value,
-          margin,
-          override_amount:
-            referralShareOverride === ''
-              ? null
-              : Number(referralShareOverride),
+          margin_cents: toCents(margin),
         })
       : null
+
+  /**
+   * Where this job came from, for All Time Info: a portal request, an email
+   * pasted into the notes box, or the phone / typed straight in.
+   */
+  const requestSource: Exclude<LogSource, ''> =
+    request?.source === 'portal'
+      ? 'portal'
+      : notesUsed && looksLikeEmail(pad.body)
+        ? 'email'
+        : 'new_job'
+  /** When the request was first written down, when it came in before this form. */
+  const requestReceivedAt = request?.created_at ?? null
 
   function selectClient(id: string) {
     setClientId(id)
@@ -360,6 +370,18 @@ export default function QuickDispatchPage({
         po: po.trim(),
         request_id: request?.id ?? null,
         operators: askOperators,
+        referral: selectedReferrer
+          ? {
+              id: selectedReferrer.id,
+              name: selectedReferrer.name,
+              percent:
+                selectedReferrer.share_mode === 'percent_margin'
+                  ? selectedReferrer.share_value
+                  : null,
+            }
+          : null,
+        request_source: requestSource,
+        request_received_at: requestReceivedAt,
       })
       if (po.trim()) recordPoUsed(client.id, po.trim(), { tripRef: tripRefLabel(trip) })
       closeRequest(trip.id)
@@ -445,10 +467,9 @@ export default function QuickDispatchPage({
         send_invoice: sendInvoice,
         referred_by: selectedReferrer?.name ?? '',
         referral_id: selectedReferrer?.id ?? null,
-        referral_share_amount:
-          referralShareOverride === ''
-            ? null
-            : Number(referralShareOverride) || 0,
+        referral_share_amount: null,
+        request_source: requestSource,
+        request_received_at: requestReceivedAt,
         notes: ground ? notes.trim() : notesWithCargoRow(notes, cargoRow),
         operator2: addSecondOp && !ground
           ? {
@@ -1445,72 +1466,6 @@ export default function QuickDispatchPage({
         </p>
       </section>
 
-      <details className="space-y-2">
-        <summary className="cursor-pointer text-xs font-medium uppercase tracking-wider text-muted">
-          Referral / profit share (optional)
-        </summary>
-        <label className={label}>
-          Referred by
-          <select
-            className={input}
-            value={referredById}
-            onChange={(e) => {
-              setReferredById(e.target.value)
-              setReferralShareOverride('')
-            }}
-          >
-            <option value="">None — no referral</option>
-            {referrers.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-                {r.share_mode === 'percent_margin'
-                  ? ` (${r.share_value}% margin)`
-                  : r.share_value
-                    ? ` ($${r.share_value})`
-                    : ''}
-              </option>
-            ))}
-          </select>
-          <span className="mt-1 block text-[11px] text-muted">
-            Manage partners on{' '}
-            <Link to="/referrals" className="text-gold">
-              Referrals
-            </Link>
-            .
-          </span>
-        </label>
-        {selectedReferrer && (
-          <label className={label}>
-            Share amount ($)
-            <input
-              type="text"
-              inputMode="decimal"
-              className={`${input} avionic`}
-              value={referralShareOverride}
-              onChange={(e) => {
-                const v = e.target.value.replace(/,/g, '')
-                if (v === '' || /^\d*\.?\d*$/.test(v))
-                  setReferralShareOverride(v)
-              }}
-              placeholder={
-                previewShare != null
-                  ? `Default ${previewShare.toFixed(0)}`
-                  : 'Optional override'
-              }
-            />
-            {previewShare != null && referralShareOverride === '' && (
-              <span className="mt-1 block text-[11px] text-gold">
-                Will record {previewShare.toLocaleString(undefined, {
-                  style: 'currency',
-                  currency: 'USD',
-                  maximumFractionDigits: 0,
-                })}{' '}
-                on Financials
-              </span>
-            )}
-          </label>
-        )}
-      </details>
       </>
       ) : null}
 
@@ -1523,6 +1478,49 @@ export default function QuickDispatchPage({
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Cargo, pieces, anything the operator should know…"
         />
+      </label>
+
+      <label className={label}>
+        Referred by (optional)
+        <select
+          className={input}
+          value={referredById}
+          onChange={(e) => setReferredById(e.target.value)}
+          data-testid="new-job-referred-by"
+        >
+          <option value="">No referral</option>
+          {referrers.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-muted">
+          {selectedReferrer ? (
+            <>
+              {selectedReferrer.name} earns {referrerTerms(selectedReferrer)}.
+              {previewShareCents != null
+                ? ` On this job that is ${centsToUsd(previewShareCents)}.`
+                : ''}
+            </>
+          ) : referrers.length === 0 ? (
+            <>
+              No referrers yet. Add one on{' '}
+              <Link to="/referrals" className="text-gold">
+                Referrals
+              </Link>
+              .
+            </>
+          ) : (
+            <>
+              Add or change referrers on{' '}
+              <Link to="/referrals" className="text-gold">
+                Referrals
+              </Link>
+              .
+            </>
+          )}
+        </span>
       </label>
 
       {error && (

@@ -452,22 +452,6 @@ export async function parseNotesToDeskDraft(body: string): Promise<{
 }> {
   const extract = await createLlmAdapter().extractTripRequest(body)
   const draft = deskDraftFromExtract(extract, body)
-  void import('@/lib/allTimeInfoStore')
-    .then((m) =>
-      m.logRequestParsed({
-        summary: `Parsed request · ${draft.client_name || 'client?'} · ${
-          draft.origin_text || '?'
-        }→${draft.destination_text || '?'}`,
-        payload: {
-          client_name: draft.client_name,
-          payload_kind: draft.payload_kind,
-          origin: draft.origin_text,
-          dest: draft.destination_text,
-          asap: draft.asap,
-        },
-      }),
-    )
-    .catch(() => {})
   return { extract, draft }
 }
 
@@ -587,6 +571,9 @@ export async function sendDeskTripOffers(opts: {
   /** Trip request this job answers, so the request leaves the queue. */
   request_id?: string | null
   po_number?: string | null
+  /** Where the request came from and when, for All Time Info. */
+  request_source?: string | null
+  request_received_at?: string | null
 }): Promise<TripStoreRow> {
   if (!opts.candidates.length) throw new Error('Select at least one operator')
   const draft = withAutofilledStandardCargo(opts.draft)
@@ -637,6 +624,8 @@ export async function sendDeskTripOffers(opts: {
     service_type: opts.service_type ?? null,
     request_id: opts.request_id ?? null,
     po_number: opts.po_number ?? null,
+    request_source: opts.request_source ?? null,
+    request_received_at: opts.request_received_at ?? null,
   })
   mutateTrip(trip.id, (t) => {
     if (draft.client_id) t.client_id = draft.client_id
@@ -710,20 +699,5 @@ export async function sendDeskTripOffers(opts: {
   await openTripOffers(trip.id)
   await sendAvailabilityPings(trip.id)
   const fresh = getTrip(trip.id)!
-  void import('@/lib/allTimeInfoStore')
-    .then((m) => {
-      m.logAllTimeEvent({
-        kind: 'trip_created',
-        trip_id: fresh.id,
-        trip_code: fresh.code,
-        summary: `Desk trip · ${fresh.code} · ${lane} · ${opts.candidates.length} operators`,
-        payload: {
-          client_name: draft.client_name,
-          candidate_count: opts.candidates.length,
-        },
-      })
-      m.syncTripToAllTime(fresh)
-    })
-    .catch(() => {})
   return fresh
 }

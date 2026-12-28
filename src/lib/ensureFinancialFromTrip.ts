@@ -67,10 +67,17 @@ export function ensureFinancialFromBookedTrip(trip: TripStoreRow): FinancialReco
       ? Number(shareOverrideRaw)
       : null
 
+  // The percentage agreed when the referrer was put on the trip wins over
+  // whatever the referrer list says today.
+  const agreedPercent =
+    trip.referral?.percent != null && Number.isFinite(Number(trip.referral.percent))
+      ? Number(trip.referral.percent)
+      : null
+
   const referral_share_amount = referralName
     ? computeReferralShareAmount({
-        share_mode: person?.share_mode ?? 'flat',
-        share_value: person?.share_value ?? 0,
+        share_mode: agreedPercent != null ? 'percent_margin' : (person?.share_mode ?? 'flat'),
+        share_value: agreedPercent != null ? agreedPercent : (person?.share_value ?? 0),
         margin,
         override_amount: shareOverride,
       })

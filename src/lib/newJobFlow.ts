@@ -79,6 +79,11 @@ export type RequestQuotesInput = {
   request_id?: string | null
   /** Who to ask — at least one. */
   operators: DeskOperatorHit[]
+  /** The referrer picked at the bottom of the form, if any. */
+  referral?: { id: string; name: string; percent: number | null } | null
+  /** Where the request came from and when, for All Time Info. */
+  request_source?: 'portal' | 'new_job' | 'email'
+  request_received_at?: string | null
 }
 
 /**
@@ -195,9 +200,23 @@ export async function requestQuotesForNewJob(
     service_type: input.service_type,
     request_id: input.request_id ?? null,
     po_number: input.po?.trim() || null,
+    request_source: input.request_source ?? 'new_job',
+    request_received_at: input.request_received_at ?? null,
   })
+  if (input.referral?.name.trim()) {
+    // Same field Award now fills, so the referrer follows the trip to booking.
+    const referral = input.referral
+    mutateTrip(trip.id, (t) => {
+      t.referral = {
+        id: referral.id || null,
+        name: referral.name.trim(),
+        share_amount: null,
+        percent: referral.percent,
+      }
+    })
+  }
   if (input.request_id) updateRequestStatus(input.request_id, 'quoted')
-  return trip
+  return getTrip(trip.id) ?? trip
 }
 
 /**
