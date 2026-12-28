@@ -60,9 +60,17 @@ import { clientLastPoHint } from '@/lib/resolveClientLastPo'
 
 type Props = {
   tripId: string
+  /**
+   * `all` (default) is the whole panel. `send` is the invoice and ETA sheet
+   * lanes only — the caller shows the loading plan and "Start live tracking"
+   * itself.
+   */
+  parts?: 'all' | 'send'
+  /** `inset` (default) hangs under a card behind a gold rule; `plain` has no rule and no top gap. */
+  frame?: 'inset' | 'plain'
 }
 
-export function BookedTripActionsPanel({ tripId }: Props) {
+export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' }: Props) {
   useSyncExternalStore(subscribeClients, listClients, listClients)
   const trips = useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
   const trip = trips.find((t) => t.id === tripId) ?? getTrip(tripId)
@@ -170,6 +178,14 @@ export function BookedTripActionsPanel({ tripId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip?.id, client?.id, suggestedPo])
 
+  // One tracking link per opened panel. Making the link stores it, so it is
+  // made once here rather than on every redraw.
+  const hasTrip = Boolean(trip)
+  const trackUrl = useMemo(
+    () => (hasTrip ? portalTrackingUrlForTrip(tripId) : ''),
+    [hasTrip, tripId],
+  )
+
   if (!trip) return null
 
   const sheet = computeEtaSheetFromBookedTrip(trip, new Date(), {
@@ -182,7 +198,6 @@ export function BookedTripActionsPanel({ tripId }: Props) {
     trip.quick?.tail ||
     trip.offers.find((o) => o.state === 'selected')?.tail ||
     'TBD'
-  const trackUrl = portalTrackingUrlForTrip(trip.id)
   const vendorRecommended = client?.profile.needs_vendor_number === true
   // Customer emails for a ground job wait for freight broker authority.
   const sendsHeld = customerSendsHeld(serviceTypeOfTrip(trip), groundOk)
@@ -206,7 +221,10 @@ export function BookedTripActionsPanel({ tripId }: Props) {
   }
 
   return (
-    <div className="mt-3 space-y-3 border-t border-gold/30 pt-3">
+    <div
+      className={frame === 'plain' ? 'min-w-0 space-y-3' : 'mt-3 space-y-3 border-t border-gold/30 pt-3'}
+      data-testid="booked-actions"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <div className="text-[11px] uppercase tracking-wider text-gold">
@@ -505,11 +523,11 @@ export function BookedTripActionsPanel({ tripId }: Props) {
         {busy === 'both' ? 'Sending both…' : 'Send invoice and itinerary'}
       </button>
 
-      {trip.state === 'booked' || trip.state === 'in_progress' ? (
+      {parts === 'all' && (trip.state === 'booked' || trip.state === 'in_progress') ? (
         <LoadingPlanCard trip={trip} openRequest={planOpen} />
       ) : null}
 
-      {trip.state === 'booked' ? (
+      {parts === 'all' && trip.state === 'booked' ? (
         <div className="space-y-2 rounded-md border border-gold/40 bg-gold/5 p-2.5">
           <div className="text-sm font-medium text-cream">
             3. Start live tracking
