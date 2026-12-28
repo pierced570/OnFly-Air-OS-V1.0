@@ -4,7 +4,10 @@ import {
   MOMENT_QUOTE_SENT,
   MOMENT_REQUEST_LOGGED,
 } from '@/domain/allTimeInfo'
+import { bundleFromFinancialRecord, buildSheetRows, DEFAULT_LEDGER_SETTINGS, type Funding } from '@/domain/ledger'
+import { referralMoneyByTrip } from '@/domain/referralMoney'
 import { buildReferralMonth } from '@/domain/referrals'
+import { TEST_TAX_RATES_2026 } from '@/domain/tax'
 import { emptyTripRequestDraft, newLeg } from '@/domain/tripRequest'
 import {
   __resetAllTimeForTests,
@@ -15,7 +18,8 @@ import { addDeskOperator } from '@/lib/deskOperatorSearch'
 import { requestQuotesForNewJob } from '@/lib/newJobFlow'
 import { selectOffersAndHardQuote, submitDeskManualQuote } from '@/lib/offerFlow'
 import { connectPortalRequestToSpine } from '@/lib/portalRequestConnect'
-import { __resetReferralsForTests, addReferral, listReferrals } from '@/lib/referralStore'
+import { ensureFinancialFromBookedTrip } from '@/lib/ensureFinancialFromTrip'
+import { __resetReferralsForTests, addReferral, listReferrals, updateReferral } from '@/lib/referralStore'
 import { submitTripRequest } from '@/lib/requestStore'
 import {
   __resetTripsForTests,
@@ -95,15 +99,69 @@ describe('All Time Info — rows come from the trips, nobody types them', () => 
     // Booked straight away: no quote went to the client, so none is shown.
     expect(row.quote_count).toBe(0)
 
-    // The same row feeds the referrer's month: 8% of $3,000.00.
+    // The same row feeds the referrer's month, with the take-home from the
+    // trip's own line on the Financials sheet.
+    const bundle = bundleFromFinancialRecord(ensureFinancialFromBookedTrip(getTrip(trip.id)!))
+    const monthWith = (fundings: Funding[]) =>
+      buildReferralMonth({
+        people: listReferrals(),
+        rows: listAllTimeRows(),
+        money: referralMoneyByTrip(
+          buildSheetRows({
+            bundles: [{ ...bundle, fundings }],
+            marks: [],
+            settings: DEFAULT_LEDGER_SETTINGS,
+            as_of: '2026-12-31',
+            rates: TEST_TAX_RATES_2026,
+            weightOf: () => 5_500,
+            payloadOf: () => 'cargo',
+          }),
+        ),
+        month: row.trip_date.slice(0, 7),
+        paid: [],
+      }).referrers[0]!
+
+    // Booked, and nobody has said who fronted the money: not final, not $0.
+    const waiting = monthWith([])
+    expect(waiting.name).toBe('Jordan Example')
+    expect(waiting).toMatchObject({ month_cents: 0, not_final: 1 })
+    expect(waiting.lines[0]!.note).toBe('Not final: who fronted the money')
+
+    // The investor put up the $8,000 at 1%: 8% of $11,000 - $8,000 - $80.
+    const funded = monthWith([
+      {
+        id: 'fund-1',
+        ledger_trip_id: bundle.trip.id,
+        assignment_id: bundle.assignments[0]!.id,
+        source: 'funder',
+        funder_name: 'Harbor Capital',
+        advance_ref: null,
+        amount_cents: 800_000,
+        fee_bps: 100,
+        fee_cents: null,
+        funded_on: null,
+        decided_by: null,
+        decided_at: null,
+      },
+    ])
+    expect(funded).toMatchObject({ month_cents: 23360, not_final: 0 })
+  })
+
+  it('a flat fee agreed at booking stays on the trip when the terms change later', () => {
+    const casey = addReferral({ name: 'Casey Placeholder', share_mode: 'flat', share_value: 250 })
+    const trip = awardNow(casey.id, casey.name)
+    expect(getTrip(trip.id)!.referral).toMatchObject({ percent: null, flat: 250, share_amount: 250 })
+    updateReferral(casey.id, { share_mode: 'percent_margin', share_value: 8 })
+    const row = rowFor(trip.id)!
+    expect(row.referral_flat).toBe(250)
     const month = buildReferralMonth({
       people: listReferrals(),
       rows: listAllTimeRows(),
+      money: new Map(),
       month: row.trip_date.slice(0, 7),
       paid: [],
     })
-    expect(month.referrers[0]!.name).toBe('Jordan Example')
-    expect(month.referrers[0]!.month_cents).toBe(24000)
+    expect(month.referrers[0]!).toMatchObject({ month_cents: 25000, terms: '8% of take-home' })
   })
 
   it('a job sent out for quotes shows as quoted, not booked, once a quote goes to the client', async () => {
