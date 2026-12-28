@@ -1,6 +1,6 @@
 /**
  * Network hub — vertical tabs: who to call (operator finder, with the map),
- * big lift, call lists, FBOs, ground, add operator.
+ * cargo-only operators, call lists, FBOs, ground, add operator.
  * Pure TypeScript.
  */
 
@@ -10,7 +10,7 @@ export const NETWORK_HUB_TABS = [
     label: 'Who to call',
     blurb: 'Ranked call list · tail lookup · map',
   },
-  { id: 'biglift', label: 'Big lift', blurb: 'Oversized freight · who to call' },
+  { id: 'biglift', label: 'Cargo only', blurb: 'Freight operators by size: big, medium, small' },
   {
     id: 'operators',
     label: 'Call lists',

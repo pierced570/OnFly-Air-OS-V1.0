@@ -9,6 +9,7 @@ import {
   AircraftTailFleetSelect,
   AircraftTypeFleetSelect,
 } from '@/components/AircraftFleetSelects'
+import { JobKeepLine, useJobPrice } from '@/components/JobKeepLine'
 import { OperatorSelect } from '@/components/OperatorSelect'
 import {
   isAssignableAircraftTail,
@@ -19,7 +20,7 @@ import { tripRouteIcaos } from '@/domain/tripRouteIcaos'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
 import type { DeskOperatorHit } from '@/lib/deskOperatorSearch'
 import { awardTripNow, openQuotesForTrip } from '@/lib/newJobFlow'
-import { flushPersistTrip, getTrip } from '@/lib/tripStore'
+import { flushPersistTrip, getTrip, payloadKindOf } from '@/lib/tripStore'
 
 const input =
   'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2.5 text-sm text-cream outline-none focus:border-gold placeholder:text-muted'
@@ -117,10 +118,15 @@ export function NewWorkActions({
     }
   }
 
-  const margin =
-    Number(clientPrice) > 0
-      ? Math.round((Number(clientPrice) - (Number(vendorCost) || 0)) * 100) / 100
-      : null
+  const trip = getTrip(tripId)
+  const job = useJobPrice({
+    price: clientPrice,
+    cost: Number(vendorCost) || 0,
+    aircraft: [{ type: aircraftType, tail }],
+    payload: trip ? payloadKindOf(trip) : 'cargo',
+    route: ends.from && ends.to ? `${ends.from} → ${ends.to}` : null,
+    ground: trip?.service_type === 'ground',
+  })
 
   return (
     <div className={flush ? 'min-w-0 space-y-3' : 'mt-3 space-y-3'} data-testid={`new-work-${tripId}`}>
@@ -232,11 +238,7 @@ export function NewWorkActions({
               />
             </label>
           </div>
-          {margin != null ? (
-            <p className="g-body">
-              Margin ${margin.toLocaleString('en-US', { maximumFractionDigits: 0 })}
-            </p>
-          ) : null}
+          <JobKeepLine job={job} price={clientPrice} onPrice={setClientPrice} />
           <button
             type="button"
             onClick={() => void award()}

@@ -276,7 +276,7 @@ export function BasePriorityPanel() {
             to="/network?tab=biglift"
             className="block px-2.5 py-1.5 text-xs text-gold hover:text-gold-lt"
           >
-            Heavy cargo is in Big lift →
+            Cargo-only operators →
           </Link>
         </div>
 

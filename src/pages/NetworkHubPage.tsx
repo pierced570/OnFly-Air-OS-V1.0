@@ -67,7 +67,7 @@ export default function NetworkHubPage() {
             Network
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Who to call, big lift, call lists, FBOs, ground
+            Who to call, cargo only, call lists, FBOs, ground
           </p>
         </div>
         <nav
