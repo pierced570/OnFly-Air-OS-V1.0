@@ -38,6 +38,8 @@ import { useAdsbForTail, adsbPollEnabledForState } from '@/hooks/useAdsbForTail'
 
 type Props = {
   tripId: string
+  /** `inset` (default) hangs under a card behind a gold rule; `plain` has no rule and no top gap. */
+  frame?: 'inset' | 'plain'
 }
 
 type UpdateMode = 'stage' | 'email'
@@ -81,7 +83,7 @@ function ContactSection({
   )
 }
 
-export function LiveTrackingCardActions({ tripId }: Props) {
+export function LiveTrackingCardActions({ tripId, frame = 'inset' }: Props) {
   const trips = useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
   const trip = trips.find((t) => t.id === tripId) ?? getTrip(tripId)
   const trackInput = trip ? tripToTrackingInput(trip) : null
@@ -126,9 +128,15 @@ export function LiveTrackingCardActions({ tripId }: Props) {
     [trip],
   )
 
-  if (!trip) return null
+  // One tracking link per opened panel. Making the link stores it, so it is
+  // made once here rather than on every redraw.
+  const hasTrip = Boolean(trip)
+  const trackUrl = useMemo(
+    () => (hasTrip ? portalTrackingUrlForTrip(tripId) : ''),
+    [hasTrip, tripId],
+  )
 
-  const trackUrl = portalTrackingUrlForTrip(trip.id)
+  if (!trip) return null
   const canComplete = trip.state === 'in_progress'
   const thread = getEtaSheetThreadMeta(trip)
   const threadRecipients = thread?.recipients ?? []
@@ -224,7 +232,10 @@ export function LiveTrackingCardActions({ tripId }: Props) {
   }
 
   return (
-    <div className="mt-3 space-y-3 border-t border-gold/30 pt-3">
+    <div
+      className={frame === 'plain' ? 'min-w-0 space-y-3' : 'mt-3 space-y-3 border-t border-gold/30 pt-3'}
+      data-testid="tracking-actions"
+    >
       <TailFlightActivity
         groups={flightActivity}
         variant="desk"
