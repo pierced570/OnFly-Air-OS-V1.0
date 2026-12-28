@@ -367,6 +367,8 @@ function whatMoved(trip: LogTripInput): {
   const lines = uniqueLines([trip.quick?.notes, trip.payload_summary, trip.portal_cargo?.dims])
   let pieces = 0
   let weight = 0
+  // The lines that actually say what the cargo is (a size, a count or a weight).
+  const described: string[] = []
   for (const line of lines) {
     const sized = parseDims(line).pieces
     if (sized.length) {
@@ -376,20 +378,27 @@ function whatMoved(trip: LogTripInput): {
         pieces += n
         if (p.weight_lbs > 0) weight += p.weight_lbs * n
       }
+      described.push(line)
     } else {
       const plain = plainCargo(line)
       pieces += plain.pieces
       weight += plain.weight
+      if (plain.pieces || plain.weight) described.push(line)
     }
   }
   const portalWeight = Number(trip.portal_cargo?.total_weight_lbs)
   if (Number.isFinite(portalWeight) && portalWeight > 0) weight = portalWeight
 
+  // A job booked straight from New job only carries a short label here
+  // ("cargo · N100EX"), which says nothing about the load.
+  const summary = text(trip.payload_summary)
+  const label = /^(cargo|ground|\d+\s*pax)\s*·/i.test(summary)
+
   return {
     people,
     pieces: pieces || null,
     weight_lb: weight ? Math.round(weight) : null,
-    cargo: text(trip.payload_summary) || lines[0] || '',
+    cargo: described.join('; ') || (label ? '' : summary),
   }
 }
 

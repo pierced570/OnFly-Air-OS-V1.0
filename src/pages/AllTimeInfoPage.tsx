@@ -25,6 +25,7 @@ import {
   type LogRow,
   type LogSortKey,
 } from '@/domain/allTimeInfo'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import {
   getAllTimeStatus,
   listAllTimeRows,
@@ -33,6 +34,8 @@ import {
 } from '@/lib/allTimeInfoStore'
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+/** Rows drawn at a time. The CSV always holds every row the filters leave. */
+const PAGE = 200
 
 const INPUT =
   'min-h-11 w-full min-w-0 rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold'
@@ -99,12 +102,15 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="min-w-0">
       <dt className="text-[11px] uppercase tracking-wider text-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm text-cream">{children || <span className="text-muted">Not recorded</span>}</dd>
+      <dd className="mt-0.5 break-words text-sm text-cream">
+        {children || <span className="text-muted">—</span>}
+      </dd>
     </div>
   )
 }
 
-function When({ iso }: { iso: string }) {
+/** A time in local words with UTC under it; nothing when there is no time. */
+function when(iso: string): React.ReactNode {
   if (!iso) return null
   return (
     <>
@@ -123,9 +129,7 @@ function Detail({ row }: { row: LogRow }) {
   return (
     <div className="space-y-4 px-3 py-4 sm:px-4" data-testid="log-detail">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
-        <Fact label="Request received">
-          <When iso={row.received_at} />
-        </Fact>
+        <Fact label="Request received">{when(row.received_at)}</Fact>
         <Fact label="Came from">{sourceLabel(row.source)}</Fact>
         <Fact label="Client">{row.client}</Fact>
         <Fact label="Route">{row.route || [row.from, row.to].filter(Boolean).join(' to ')}</Fact>
@@ -138,28 +142,22 @@ function Detail({ row }: { row: LogRow }) {
           ) : null}
         </Fact>
         <Fact label="Outcome">{outcomeWords(row)}</Fact>
-        <Fact label="Booked">
-          <When iso={row.booked_at} />
-        </Fact>
+        <Fact label="Booked">{when(row.booked_at)}</Fact>
         <Fact label="Operator and aircraft">
           {[row.operator, row.aircraft_type, row.tail].filter(Boolean).join(', ')}
         </Fact>
         <Fact label="Airborne">
           {row.airborne_at ? (
             <>
-              <When iso={row.airborne_at} />
+              {when(row.airborne_at)}
               {row.airborne_from ? (
                 <span className="block text-xs text-muted">{airborneFromLabel(row.airborne_from)}</span>
               ) : null}
             </>
           ) : null}
         </Fact>
-        <Fact label="Landed">
-          <When iso={row.landed_at} />
-        </Fact>
-        <Fact label="Delivered">
-          <When iso={row.delivered_at} />
-        </Fact>
+        <Fact label="Landed">{when(row.landed_at)}</Fact>
+        <Fact label="Delivered">{when(row.delivered_at)}</Fact>
         <Fact label="Referral">{row.referral}</Fact>
         <Fact label="Client price">{usd(row.client_price)}</Fact>
         <Fact label="Operator cost">{usd(row.operator_cost)}</Fact>
@@ -228,6 +226,9 @@ export default function AllTimeInfoPage() {
   const [sortKey, setSortKey] = useState<LogSortKey>('received_at')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [limit, setLimit] = useState(PAGE)
+  // A table on a wide screen, cards on a phone or tablet — only one is drawn.
+  const wide = useMediaQuery('(min-width: 1024px)')
 
   useEffect(() => {
     void refreshAllTime()
@@ -245,6 +246,12 @@ export default function AllTimeInfoPage() {
       ),
     [rows, from, to, outcome, client, operator, search, sortKey, sortDir],
   )
+
+  // Back to the first page whenever the filters or the sort change.
+  useEffect(() => {
+    setLimit(PAGE)
+  }, [from, to, outcome, client, operator, search, sortKey, sortDir])
+  const drawn = shown.length > limit ? shown.slice(0, limit) : shown
 
   const isThisMonth = from === thisMonth.from && to === thisMonth.to
   const isAllTime = !from && !to
@@ -280,7 +287,8 @@ export default function AllTimeInfoPage() {
             <h1 className="text-xl font-semibold text-cream">All Time Info</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted">
               The automatic log: every request and trip, filled in as the work happens. Nobody
-              types anything here. A blank means that moment was never recorded.
+              types anything here. A blank means it has not happened yet, or that moment was never
+              recorded.
             </p>
             <p
               className={['mt-1 text-xs', status.failed ? 'text-late' : 'text-muted'].join(' ')}
@@ -401,7 +409,7 @@ export default function AllTimeInfoPage() {
             className={[
               'min-h-11 rounded-md border px-3 py-2 text-sm',
               outcome === 'quoted'
-                ? 'border-gold bg-gold/15 text-gold'
+                ? 'border-gold bg-gold font-medium text-ink'
                 : 'border-gold/50 text-gold hover:bg-gold/10',
             ].join(' ')}
             onClick={() => setOutcome((o) => (o === 'quoted' ? 'all' : 'quoted'))}
@@ -411,7 +419,7 @@ export default function AllTimeInfoPage() {
           <button
             type="button"
             aria-pressed={isThisMonth}
-            className={[BUTTON, isThisMonth ? 'border-gold/60 text-cream' : ''].join(' ')}
+            className={[BUTTON, isThisMonth ? 'border-cream/40 bg-surface-2 text-cream' : ''].join(' ')}
             onClick={() => {
               setFrom(thisMonth.from)
               setTo(thisMonth.to)
@@ -423,7 +431,7 @@ export default function AllTimeInfoPage() {
             type="button"
             aria-pressed={isAllTime}
             data-testid="log-all-time"
-            className={[BUTTON, isAllTime ? 'border-gold/60 text-cream' : ''].join(' ')}
+            className={[BUTTON, isAllTime ? 'border-cream/40 bg-surface-2 text-cream' : ''].join(' ')}
             onClick={() => {
               setFrom('')
               setTo('')
@@ -477,8 +485,9 @@ export default function AllTimeInfoPage() {
         </p>
       ) : (
         <>
-          {/* Desktop: the table. It scrolls sideways inside its own box only. */}
-          <div className="hidden min-h-0 min-w-0 flex-1 overflow-auto lg:block">
+          {wide ? (
+          // Desktop: the table. It scrolls sideways inside its own box only.
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             <table className="w-full border-collapse text-left text-xs" data-testid="log-table">
               <thead className="sticky top-0 z-10 bg-surface-2">
                 <tr>
@@ -511,7 +520,7 @@ export default function AllTimeInfoPage() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((r) => {
+                {drawn.map((r) => {
                   const open = openId === r.trip_id
                   return (
                     <Fragment key={r.trip_id}>
@@ -574,9 +583,10 @@ export default function AllTimeInfoPage() {
             </table>
           </div>
 
-          {/* Phone and tablet: one card per row, nothing scrolls sideways. */}
-          <ul className="divide-y divide-border lg:hidden" data-testid="log-cards">
-            {shown.map((r) => {
+          ) : (
+          // Phone and tablet: one card per row, nothing scrolls sideways.
+          <ul className="divide-y divide-border" data-testid="log-cards">
+            {drawn.map((r) => {
               const open = openId === r.trip_id
               const money = [
                 r.quote_price != null
@@ -630,6 +640,17 @@ export default function AllTimeInfoPage() {
               )
             })}
           </ul>
+          )}
+          {shown.length > drawn.length ? (
+            <div className="flex flex-wrap items-center justify-center gap-3 border-t border-border px-4 py-3">
+              <span className="text-xs text-muted">
+                Showing the first {drawn.length} of {shown.length}. The CSV holds all {shown.length}.
+              </span>
+              <button type="button" className={BUTTON} onClick={() => setLimit((n) => n + PAGE)}>
+                Show {Math.min(PAGE, shown.length - drawn.length)} more
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </div>

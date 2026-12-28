@@ -267,6 +267,34 @@ describe('buildLogRow', () => {
     expect([portal.pieces, portal.weight_lb]).toEqual([2, 900])
   })
 
+  it('says what moved in the words written on the job, not the short job label', () => {
+    // Booked straight from New job: the summary is only a label, the load is in the notes.
+    const award = buildLogRow({
+      id: 't',
+      state: 'booked',
+      payload_summary: 'cargo · N100EX',
+      quick: { notes: '48x40x36 @ 600ea\nEngine stand, keep dry' },
+      events: [],
+    })
+    expect(award.cargo).toBe('48x40x36 @ 600ea')
+    expect([award.pieces, award.weight_lb]).toEqual([1, 600])
+    // A people job with nothing written about cargo stays blank.
+    const people = buildLogRow({ id: 't', state: 'booked', payload_summary: '4 pax · N200EX', events: [] })
+    expect(people.cargo).toBe('')
+    // A summary in plain words is kept when nothing more exact was written.
+    const plain = buildLogRow({ id: 't', state: 'draft', payload_summary: 'Engine cowling, fragile', events: [] })
+    expect(plain.cargo).toBe('Engine cowling, fragile')
+    // Two cargo lines are both shown.
+    const two = buildLogRow({
+      id: 't',
+      state: 'draft',
+      quick: { notes: '2 skids 48x40x36 @ 600ea\n1 crate 400 lb' },
+      events: [],
+    })
+    expect(two.cargo).toBe('2 skids 48x40x36 @ 600ea; 1 crate 400 lb')
+    expect([two.pieces, two.weight_lb]).toEqual([3, 1600])
+  })
+
   it('uses the flight feed for airborne and landed times when it gave them', () => {
     const trip = bookedJob({ state: 'in_progress' })
     trip.events!.push(
