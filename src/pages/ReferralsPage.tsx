@@ -399,8 +399,8 @@ export default function ReferralsPage() {
 
   return (
     <div className="flex min-h-full min-w-0 flex-col bg-ink text-cream">
-      <header className="border-b border-border bg-surface px-4 py-4 sm:px-6">
-        <div className="mx-auto w-full min-w-0 max-w-5xl">
+      <header className="border-b border-border bg-surface py-4">
+        <div className="mx-auto w-full min-w-0 max-w-5xl px-4 sm:px-6">
           <h1 className="text-xl font-semibold text-cream">Referrals</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted">
             People who send us work. Each one earns their negotiated percentage of the margin
@@ -455,16 +455,17 @@ export default function ReferralsPage() {
 
         <section aria-label="Month" className="space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex min-w-0 flex-wrap items-end gap-2">
+            {/* One line on a phone: Earlier, the month, Later. */}
+            <div className="flex w-full min-w-0 items-end gap-2 sm:w-auto">
               <button
                 type="button"
                 className={BUTTON}
-                aria-label="Previous month"
+                aria-label="Earlier month"
                 onClick={() => setMonth((m) => shiftMonth(m, -1))}
               >
                 Earlier
               </button>
-              <label className="block min-w-0 text-xs text-muted">
+              <label className="block min-w-0 flex-1 text-xs text-muted sm:flex-none">
                 Month
                 <input
                   type="month"
@@ -472,32 +473,34 @@ export default function ReferralsPage() {
                   onChange={(e) => {
                     if (/^\d{4}-\d{2}$/.test(e.target.value)) setMonth(e.target.value)
                   }}
-                  className={`mt-1 ${INPUT} w-44`}
+                  className={`mt-1 ${INPUT} w-full sm:w-44`}
                   data-testid="referral-month"
                 />
               </label>
               <button
                 type="button"
                 className={BUTTON}
-                aria-label="Next month"
+                aria-label="Later month"
                 onClick={() => setMonth((m) => shiftMonth(m, 1))}
               >
                 Later
               </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
               {month !== thisMonth ? (
                 <button type="button" className={BUTTON} onClick={() => setMonth(thisMonth)}>
                   This month
                 </button>
               ) : null}
+              <button
+                type="button"
+                className={BUTTON}
+                data-testid="referral-download"
+                onClick={() => downloadCsv(referralMonthCsv(view), `onfly-referrals_${month}.csv`)}
+              >
+                Download CSV
+              </button>
             </div>
-            <button
-              type="button"
-              className={BUTTON}
-              data-testid="referral-download"
-              onClick={() => downloadCsv(referralMonthCsv(view), `onfly-referrals_${month}.csv`)}
-            >
-              Download CSV
-            </button>
           </div>
 
           <p className="text-sm text-cream" data-testid="referral-totals">

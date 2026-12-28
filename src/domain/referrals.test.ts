@@ -329,4 +329,23 @@ describe('referralMonthCsv', () => {
     expect(lines[5]).toBe('All referrers,,March 2026,Year to date,,,,,,,,,400.00,,')
     for (const line of lines) expect(line.split(',')).toHaveLength(REFERRAL_CSV_HEADERS.length)
   })
+
+  it('leaves out a switched-off referrer with nothing this year, keeps one who earned', () => {
+    const view = buildReferralMonth({
+      people: [
+        person({ id: 'ref-1', name: 'Jordan Example', share_value: 8 }),
+        person({ id: 'ref-2', name: 'Casey Placeholder', share_value: 10, active: false }),
+        person({ id: 'ref-3', name: 'Riley Sample', share_value: 5, active: false }),
+      ],
+      rows: [trip({ trip_id: 'a', trip: 'OF041', margin: 1000, referral: 'Riley Sample', referral_id: 'ref-3' })],
+      month: '2026-03',
+      paid: [],
+    })
+    const csv = referralMonthCsv(view)
+    expect(csv).not.toContain('Casey Placeholder')
+    // Switched off, but brought a trip this month: still listed and still paid.
+    expect(csv).toContain('Riley Sample')
+    // An active referrer with no trips is listed with a zero month.
+    expect(csv).toContain('Jordan Example,8% of the margin on each trip they brought,March 2026,Month total,,,,,,,,,0.00,,Not paid')
+  })
 })

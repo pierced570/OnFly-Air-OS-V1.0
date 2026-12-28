@@ -1495,7 +1495,7 @@ export default function QuickDispatchPage({
             </option>
           ))}
         </select>
-        <span className="mt-1 block text-[11px] text-muted">
+        <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-muted">
           {selectedReferrer ? (
             <>
               {selectedReferrer.name} earns {referrerTerms(selectedReferrer)}.

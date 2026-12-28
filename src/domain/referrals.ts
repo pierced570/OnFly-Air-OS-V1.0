@@ -426,6 +426,8 @@ export function referralMonthCsv(view: ReferralMonthView): string {
   const lines = [REFERRAL_CSV_HEADERS.map(csvCell).join(',')]
   const push = (cells: string[]) => lines.push(cells.map(csvCell).join(','))
   for (const r of view.referrers) {
+    // A switched-off referrer with nothing this month or this year is left out.
+    if (!r.active && !r.lines.length && !r.year_to_date_cents && !r.paid) continue
     const paid = r.paid ? `Paid ${(r.paid_at ?? '').slice(0, 10)}`.trim() : 'Not paid'
     for (const l of r.lines) {
       push([
