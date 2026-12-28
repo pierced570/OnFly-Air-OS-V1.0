@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import {
   CLIENT_PAY_LABELS,
   OPERATOR_PAY_LABELS,
+  buildSheetRow,
   buildSheetRows,
   formatCents,
   parseCents,
@@ -15,7 +16,9 @@ import {
   type ClientPayState,
   type DerivedStatus,
   type IsoDate,
+  type LedgerBundle,
   type OperatorPayState,
+  type SheetInput,
   type SheetTrip,
   type StatusStep,
 } from '@/domain/ledger'
@@ -43,6 +46,25 @@ export function useLedger(): LedgerState {
   return useSyncExternalStore(subscribeLedger, getLedgerState, getLedgerState)
 }
 
+function rowInput(state: LedgerState): Omit<SheetInput, 'bundles' | 'marks'> {
+  return {
+    settings: state.settings,
+    as_of: todayUtc(),
+    rates: getTaxRates(),
+    weightOf: weightOfAssignment,
+    payloadOf: payloadOfLedgerTrip,
+  }
+}
+
+/** One trip the way the sheet works it out. The edit boxes run on this as a person types. */
+export function sheetRowOf(state: LedgerState, bundle: LedgerBundle): SheetTrip {
+  return buildSheetRow(
+    bundle,
+    state.marks.filter((m) => m.ledger_trip_id === bundle.trip.id),
+    rowInput(state),
+  )
+}
+
 /**
  * One row per trip, newest first: the money, the tax line and the two pay
  * states. Rebuilt when the trips, the hand marks, the aircraft weights or the
@@ -54,15 +76,7 @@ export function useSheetRows(state: LedgerState): { rows: SheetTrip[]; weightsRe
   useEffect(() => watchTaxInputs(() => setInputs((n) => n + 1)), [])
   const rows = useMemo(
     () =>
-      buildSheetRows({
-        bundles: state.bundles,
-        marks: state.marks,
-        settings: state.settings,
-        as_of: todayUtc(),
-        rates: getTaxRates(),
-        weightOf: weightOfAssignment,
-        payloadOf: payloadOfLedgerTrip,
-      }),
+      buildSheetRows({ bundles: state.bundles, marks: state.marks, ...rowInput(state) }),
     // `inputs` ticks when the weights or the tax table arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.bundles, state.marks, state.settings, inputs],
@@ -188,6 +202,39 @@ export function ResultNote({ result }: { result: ActionResult | null }) {
     <div className={`lgr-notice ${result.ok ? 'lgr-notice--good' : 'lgr-notice--bad'}`} role="status">
       {result.message}
     </div>
+  )
+}
+
+/** "PO 1001 for Northwind Parts" — the trip in a few words. */
+export function tripName(bundle: LedgerBundle): string {
+  const { po_written, client_name, flight_date } = bundle.trip
+  return [po_written || 'No PO', client_name, flight_date ? formatDay(flight_date) : null].filter(Boolean).join(' · ')
+}
+
+/** The investor by name when Settings has one. */
+export function investorName(state: LedgerState, name?: string | null): string {
+  return name?.trim() || state.settings.default_funder_name || state.settings.funder_names[0] || 'Investor'
+}
+
+/** Said plainly until the database update for hand changes is applied. */
+export function EditsOff() {
+  return (
+    <div className="lgr-notice" role="note">
+      <span>
+        Editing, adding and deleting trips is not switched on yet. It starts once the database update is applied (0064).
+      </span>
+    </div>
+  )
+}
+
+/** A small padlock for a trip in a closed period, with the reason on hover. */
+export function LockMark({ reason }: { reason: string }) {
+  return (
+    <svg className="lgr-lock" viewBox="0 0 12 14" role="img" aria-label={`Locked. ${reason}`}>
+      <title>{`Locked. ${reason}`}</title>
+      <path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <rect x="1.2" y="6" width="9.6" height="7" rx="1.6" fill="currentColor" />
+    </svg>
   )
 }
 

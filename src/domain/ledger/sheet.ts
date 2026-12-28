@@ -78,7 +78,7 @@ export function buildSheetRow(
   const tax = tripTax({
     client_price_cents: base.money.invoiced_cents,
     aircraft_mtow_lbs: flying.map((a) => input.weightOf(a)),
-    payload_kind: input.payloadOf(stored.trip),
+    payload_kind: stored.trip.payload_kind ?? input.payloadOf(stored.trip),
     route: stored.trip.route,
     rates: input.rates,
     typed_cents: typedTaxCents(marks),

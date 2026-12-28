@@ -2,7 +2,7 @@
  * Derived trip status.
  *
  *   Quoted › Booked › Flown › Operator invoiced › Operator paid ›
- *   Client paid › Funder repaid › Closed
+ *   Client paid › Investor repaid › Closed
  *
  * No step is stored. Each one is worked out from facts: an invoice exists,
  * an operator's bill arrived, a payment is on record. A payment is on record
@@ -39,7 +39,7 @@ export const STATUS_LABELS: Record<StatusStepId, string> = {
   operator_invoiced: 'Operator invoiced',
   operator_paid: 'Operator paid',
   client_paid: 'Client paid',
-  funder_repaid: 'Funder repaid',
+  funder_repaid: 'Investor repaid',
   closed: 'Closed',
 }
 
@@ -235,18 +235,18 @@ export function deriveStatus(
     )
   }
 
-  // --- Funder repaid: only when a funder put money up.
+  // --- Investor repaid: only when an investor put money up.
   const funded = fundings.some((f) => f.source === 'funder' && f.amount_cents > 0)
   let funderRepaid: StatusStep
   if (!funded) {
-    funderRepaid = step('funder_repaid', 'not_needed', 'No funder on this trip')
+    funderRepaid = step('funder_repaid', 'not_needed', 'No investor on this trip')
   } else if (money.funder_repaid_cents < money.funder_owed_cents) {
     funderRepaid = step(
       'funder_repaid',
       'todo',
       money.funder_repaid_cents > 0
-        ? 'Funder is partly repaid'
-        : 'Funder has not been repaid',
+        ? 'Investor is partly repaid'
+        : 'Investor has not been repaid',
     )
   } else {
     const basis = paymentBasis(events, 'funder_repayment') ?? 'sheet'

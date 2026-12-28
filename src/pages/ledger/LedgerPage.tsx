@@ -4,13 +4,13 @@
  * The page opens straight onto the trips table. Above it sits the short "To
  * pay" list, and a folded section for operator invoices (add one by hand, or
  * have them arrive from email). Tapping a trip opens its side panel, where
- * the money, the tax line and the two pay states live. A folded "Settings"
- * sits at the foot.
+ * the money, the tax line and the two pay states live and where a person
+ * edits the trip. Deleted trips and "Settings" sit folded at the foot.
  *
  * QuickBooks is off: nothing on this page reads from it or writes to it.
  */
 
-import { useCallback, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '@/styles/ledger.css'
 import {
@@ -18,15 +18,20 @@ import {
   importSheetFileToLive,
   oldSheetTripCount,
   refreshLedger,
+  relockTrips,
   type LedgerState,
 } from '@/lib/ledgerStore'
 import { readSheetFile } from '@/lib/sheetFile'
+import { DeletedTrips } from '@/pages/ledger/DeleteTrips'
 import { InvoiceInbox, invoicesWaiting } from '@/pages/ledger/InvoiceInbox'
 import { SheetRules } from '@/pages/ledger/SheetRules'
 import { SheetTable } from '@/pages/ledger/SheetTable'
 import { ToPay } from '@/pages/ledger/ToPay'
-import { TripDetail } from '@/pages/ledger/TripDetail'
-import { useLedger, useSheetRows } from '@/pages/ledger/ledgerUi'
+import { NewTrip, TripDetail } from '@/pages/ledger/TripDetail'
+import { EditsOff, useLedger, useSheetRows } from '@/pages/ledger/ledgerUi'
+
+/** `?trip=new` opens the boxes for a trip added by hand. */
+const NEW_TRIP = 'new'
 
 /** "Import": the two ways to bring a sheet in, tucked away. */
 function ImportMenu({ state }: { state: LedgerState }) {
@@ -35,7 +40,7 @@ function ImportMenu({ state }: { state: LedgerState }) {
   const live = state.mode === 'live'
   const oldCount = oldSheetTripCount()
   // The old sheet goes in once, into an empty list. After that only new trips are added.
-  const canBringOld = live && state.bundles.length === 0 && oldCount > 0
+  const canBringOld = live && state.bundles.length + state.deleted.length === 0 && oldCount > 0
 
   const close = () => {
     if (box.current) box.current.open = false
@@ -129,6 +134,8 @@ export default function LedgerPage() {
   )
   const openTrip = useCallback((id: string) => setTrip(id), [setTrip])
   const closeTrip = useCallback(() => setTrip(null), [setTrip])
+  const canAdd = state.can_edit && state.edits_ready
+  useEffect(() => relockTrips, [])
 
   const waiting = invoicesWaiting(state)
   const loading = state.mode === 'loading' && state.bundles.length === 0
@@ -145,6 +152,11 @@ export default function LedgerPage() {
             QuickBooks: off
           </span>
           <ImportMenu state={state} />
+          {canAdd ? (
+            <button type="button" className="lgr-btn" onClick={() => setTrip(NEW_TRIP)}>
+              Add trip
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -171,6 +183,8 @@ export default function LedgerPage() {
         </div>
       ) : null}
 
+      {state.can_edit && !state.edits_ready ? <EditsOff /> : null}
+
       {loading ? null : <ToPay state={state} rows={rows} onOpenTrip={openTrip} />}
 
       <details
@@ -193,11 +207,17 @@ export default function LedgerPage() {
         ) : null}
       </details>
 
-      <SheetTable rows={rows} weightsReady={weightsReady} loading={loading} onOpen={openTrip} />
+      <SheetTable state={state} rows={rows} weightsReady={weightsReady} loading={loading} onOpen={openTrip} />
+
+      <DeletedTrips state={state} />
 
       {loading ? null : <SheetRules state={state} />}
 
-      {open ? <TripDetail state={state} row={open} onClose={closeTrip} /> : null}
+      {open ? (
+        <TripDetail key={open.id} state={state} row={open} weightsReady={weightsReady} onClose={closeTrip} />
+      ) : openId === NEW_TRIP && canAdd ? (
+        <NewTrip state={state} weightsReady={weightsReady} onSaved={openTrip} onClose={closeTrip} />
+      ) : null}
     </div>
   )
 }

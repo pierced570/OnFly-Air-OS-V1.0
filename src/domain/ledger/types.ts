@@ -17,6 +17,16 @@ export type IsoInstant = string
 
 export type LedgerTripSource = 'booking' | 'sheet_import' | 'manual'
 
+/**
+ * What a person changed on a row by hand (migration 0064). A column named in
+ * `hand_fields` belongs to that person: a sync or an import leaves it alone.
+ */
+export type HandStamp = {
+  hand_fields?: string[] | null
+  hand_changed_at?: IsoInstant | null
+  hand_changed_by?: string | null
+}
+
 export type LedgerTrip = {
   id: string
   /** Link to the Trip spine. Null for trips imported from the old sheet. */
@@ -41,7 +51,14 @@ export type LedgerTrip = {
   /** Id of the old financial record this trip was imported from, if any. */
   legacy_record_id: string | null
   notes: string | null
-}
+  /** What was carried, when a person said so here. Else the trip record says. */
+  payload_kind?: 'cargo' | 'pax' | 'both' | null
+  /** How a sheet import knew this trip before a person changed its PO, date or route. */
+  match_key?: string | null
+  /** Deleted by a person. The row is kept, and it can be brought back. */
+  deleted_at?: IsoInstant | null
+  deleted_by?: string | null
+} & HandStamp
 
 export type AssignmentKind = 'aircraft' | 'ground' | 'fbo' | 'other'
 
@@ -70,7 +87,10 @@ export type OperatorAssignment = {
   qb_bill_id: string | null
   qb_bill_doc_number: string | null
   qb_bill_amount_cents: Cents | null
-}
+  /** Taken off the trip by a person. The row is kept. */
+  removed_at?: IsoInstant | null
+  removed_by?: string | null
+} & HandStamp
 
 export type CustomerInvoice = {
   id: string
@@ -81,7 +101,7 @@ export type CustomerInvoice = {
   amount_cents: Cents
   issued_on: IsoDate | null
   due_date: IsoDate | null
-}
+} & HandStamp
 
 /**
  * Who puts up the money for an operator bill.
@@ -171,6 +191,8 @@ export type Referral = {
 export type LedgerBundle = {
   trip: LedgerTrip
   assignments: OperatorAssignment[]
+  /** Operators a person took off the trip. They count for nothing; they only keep a sync from bringing them back. */
+  removed?: OperatorAssignment[]
   invoice: CustomerInvoice | null
   fundings: Funding[]
   events: MoneyEvent[]
@@ -333,7 +355,7 @@ export function funderLabel(
     name?.trim() ||
     settings.default_funder_name ||
     settings.funder_names[0] ||
-    'Funder'
+    'Investor'
   )
 }
 

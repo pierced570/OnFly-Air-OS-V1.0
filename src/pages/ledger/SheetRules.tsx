@@ -1,7 +1,7 @@
 /**
  * Financials → "Settings", folded at the foot of the sheet. The three numbers
  * the sheet still leans on: who the funder is, what the funder charges (it
- * comes off net profit when the funder pays an operator), and how close an
+ * comes off the take-home when the funder pays an operator), and how close an
  * operator's invoice must be to the quote to be accepted without a person.
  */
 
@@ -42,16 +42,16 @@ export function SheetRules({ state }: { state: LedgerState }) {
       <summary>
         <span>
           Settings
-          <small>The funder, and how close an operator’s invoice must be to the quote.</small>
+          <small>The investor, and how close an operator’s invoice must be to the quote.</small>
         </span>
       </summary>
       <div className="lgr-form lgr-form--3">
         <label className="lgr-field">
-          <span>Funder name</span>
+          <span>Investor name</span>
           <input className="lgr-input" value={funder} onChange={(e) => setFunder(e.target.value)} />
         </label>
         <label className="lgr-field">
-          <span>Funder fee %</span>
+          <span>Investor fee %</span>
           <input
             className="lgr-input lgr-input--money"
             inputMode="decimal"
@@ -70,7 +70,7 @@ export function SheetRules({ state }: { state: LedgerState }) {
         </label>
       </div>
       <div className="lgr-meta lgr-rules-note">
-        The funder fee comes off net profit on a trip the funder paid for. An operator invoice within{' '}
+        The investor fee comes off the take-home on a trip the investor paid for. An operator invoice within{' '}
         {formatBps(s.invoice_variance_bps)} of its quote is accepted on its own; anything else waits for a person.
       </div>
       <div className="lgr-row-btns">

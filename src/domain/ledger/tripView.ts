@@ -106,7 +106,7 @@ export function missingItems(
       }
     }
     const open = assignmentCostCents(a) - (paid.get(a.id) ?? 0)
-    if (open > 0 && !fundingFor(bundle, a.id)) {
+    if (open > 0 && (fundingFor(bundle, a.id)?.source ?? 'undecided') === 'undecided') {
       out.push({
         code: 'funding_not_chosen',
         label: named('Funding not chosen', a.operator_name),

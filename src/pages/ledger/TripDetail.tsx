@@ -1,21 +1,25 @@
 /**
- * One trip, opened from the Financials sheet: the money (with the tax line),
- * who has been invoiced and paid, where the trip stands and why, and each
- * operator with their invoice.
+ * One trip, opened from the Financials sheet: the money down to the
+ * take-home, who has been invoiced and paid, where the trip stands and why,
+ * each operator with their invoice, and what has been changed. "Edit" turns
+ * the facts into boxes; a trip in a closed period is locked until a person
+ * unlocks it with a reason.
  *
  * The pay states are set here by hand. They are app-only records: nothing on
  * this panel is sent to QuickBooks or to a bank.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   PAY_BASIS_LABELS,
   TRIP_TAX_PLACEMENT_NOTE,
+  bookingDifferences,
   effectiveEvents,
   formatBps,
   formatCents,
-  funderLabel,
+  lockForTrip,
+  tripTakeHome,
   type FundingSource,
   type MoneyEvent,
   type MoneyEventKind,
@@ -26,17 +30,25 @@ import {
   type TripMark,
 } from '@/domain/ledger'
 import {
+  bookingFor,
   chooseFunding,
   clearTripMark,
   inboxFileUrl,
   markClientInvoiced,
   markClientPaid,
   markOperatorPaid,
+  relockTrips,
   setTypedTax,
+  tripLock,
+  unlockTrip,
   type LedgerState,
 } from '@/lib/ledgerStore'
+import { ConfirmDelete } from '@/pages/ledger/DeleteTrips'
+import { TripChanges } from '@/pages/ledger/TripChanges'
+import { TripEditForm } from '@/pages/ledger/TripEdit'
 import {
   ClientStateChip,
+  EditsOff,
   Line,
   MarkForm,
   Money,
@@ -46,14 +58,15 @@ import {
   centsFromInput,
   centsToInput,
   formatDay,
+  investorName,
   useAction,
 } from '@/pages/ledger/ledgerUi'
 
 const EVENT_LABELS: Record<MoneyEventKind, string> = {
   client_payment: 'Client paid us',
   operator_payment: 'We paid the operator',
-  funder_advance: 'Funder paid the operator',
-  funder_repayment: 'We repaid the funder',
+  funder_advance: 'Investor paid the operator',
+  funder_repayment: 'We repaid the investor',
   processing_fee: 'Card or processing fee',
   referral_payout: 'Referral paid',
   operator_refund: 'Operator sent money back',
@@ -134,15 +147,26 @@ function FundingChoice({
     row.bundle.fundings.find((f) => f.assignment_id == null) ??
     null
   const chosen: FundingSource = own?.source ?? 'undecided'
-  const funder = funderLabel(state.settings, own?.funder_name)
   const options: Array<{ id: FundingSource; label: string }> = [
-    { id: 'own_cash', label: 'Our cash' },
-    { id: 'funder', label: funder },
+    { id: 'own_cash', label: 'OnFly' },
+    { id: 'funder', label: investorName(state, own?.funder_name) },
     { id: 'card', label: 'Card' },
   ]
+  const locked = tripLock(row.bundle) != null
+  // Once it is chosen, or while the trip is locked, it reads as a fact. Without Edit, the buttons stay.
+  if (locked || (state.edits_ready && chosen !== 'undecided')) {
+    return (
+      <Line
+        label="Who fronted the money"
+        value={
+          <span className="lgr-words">{options.find((o) => o.id === chosen)?.label ?? 'Not decided'}</span>
+        }
+      />
+    )
+  }
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <div className="lgr-eyebrow">Whose money pays this operator</div>
+      <div className="lgr-eyebrow">Who fronted the money</div>
       <div className="lgr-row-btns">
         {options.map((o) => (
           <button
@@ -157,7 +181,7 @@ function FundingChoice({
                   ledger_trip_id: row.id,
                   assignment_id: assignment.id,
                   source: o.id,
-                  funder_name: o.id === 'funder' ? funder : null,
+                  funder_name: o.id === 'funder' ? own?.funder_name : null,
                 }),
               )
             }
@@ -180,6 +204,7 @@ function TaxLine({ state, row }: { state: LedgerState; row: SheetTrip }) {
   const [text, setText] = useState('')
   const action = useAction()
   const canType = state.can_edit && state.marks_ready
+  const locked = tripLock(row.bundle) != null
 
   function start() {
     setText(centsToInput(tax.cents ?? tax.computed_cents))
@@ -199,7 +224,7 @@ function TaxLine({ state, row }: { state: LedgerState; row: SheetTrip }) {
 
   const hasAmount = tax.cents != null && (tax.typed || tax.kind === 'taxed')
   const value = hasAmount ? (
-    <Money cents={tax.cents} />
+    <Money cents={-tax.cents!} />
   ) : tax.kind === 'under_weight' ? (
     <span className="lgr-words">{tax.label}</span>
   ) : tax.kind === 'no_price' ? (
@@ -231,7 +256,7 @@ function TaxLine({ state, row }: { state: LedgerState; row: SheetTrip }) {
         }
         value={value}
       />
-      {tax.kind !== 'no_price' ? (
+      {tax.kind !== 'no_price' && !locked ? (
         <div className="lgr-taxedit">
           {open ? (
             <>
@@ -493,9 +518,226 @@ function OperatorPayRow({
 
 // ---------------------------------------------------------------------------
 
-export function TripDetail({ state, row, onClose }: { state: LedgerState; row: SheetTrip; onClose: () => void }) {
-  const { bundle, money } = row
+/** Price, cost, margin, tax, fees, take-home: read down, each line comes off the one above. */
+function MoneyCard({ state, row, weightsReady }: { state: LedgerState; row: SheetTrip; weightsReady: boolean }) {
+  const { money, bundle } = row
   const { trip, assignments, invoice } = bundle
+  const home = tripTakeHome(row)
+  return (
+    <section className="lgr-glass lgr-card">
+      <h3>Money</h3>
+      <div className="lgr-rows">
+        <Line
+          label="Client price"
+          hint={
+            [
+              invoice?.doc_number ? `No. ${invoice.doc_number}` : null,
+              invoice?.due_date ? `due ${formatDay(invoice.due_date)}` : trip.pay_terms,
+            ]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          }
+          value={<Money cents={money.invoiced_cents} />}
+        />
+        <Line
+          label="Operator cost"
+          hint={
+            assignments.length === 0
+              ? undefined
+              : money.operator_cost_is_final
+                ? 'From the operator’s invoice'
+                : 'Still the quote: the operator’s invoice has not arrived'
+          }
+          value={<Money cents={-money.operator_cost_cents} />}
+        />
+        <Line
+          label="Margin"
+          hint={money.margin_bps != null ? `Before tax · ${formatBps(money.margin_bps)} of the client price` : 'Before tax'}
+          value={<Money cents={money.margin_cents} signed />}
+          total
+        />
+        <TaxLine state={state} row={row} />
+        {money.funder_fee_cents ? (
+          <Line label="Investor fee" value={<Money cents={-money.funder_fee_cents} />} />
+        ) : null}
+        {money.processing_fees_cents ? (
+          <Line label="Card and processing fees" value={<Money cents={-money.processing_fees_cents} />} />
+        ) : null}
+        <Line
+          label={home.final ? 'Take-home' : 'Take-home so far'}
+          hint={
+            home.final ? undefined : weightsReady ? (
+              <span className="lgr-gold">Missing: {home.missing_words.join(', ')}</span>
+            ) : (
+              'Working it out…'
+            )
+          }
+          value={<Money cents={home.cents} signed />}
+          total
+        />
+        {money.referral_cents ? (
+          <>
+            <Line
+              label="Referral"
+              hint={bundle.referral?.name || undefined}
+              value={<Money cents={-money.referral_cents} />}
+            />
+            <Line label="After the referral" value={<Money cents={home.after_referral_cents} signed />} />
+          </>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
+/** Why a trip is locked, and the one way to open it: a typed reason. */
+function LockNotice({ state, row }: { state: LedgerState; row: SheetTrip }) {
+  const [asking, setAsking] = useState(false)
+  const [why, setWhy] = useState('')
+  const action = useAction()
+  const closed = lockForTrip(row.bundle.trip, state.settings)
+  if (!closed) return null
+  if (!tripLock(row.bundle)) {
+    return (
+      <div className="lgr-notice">
+        <span>Unlocked until you leave this page.</span>
+        <button type="button" className="lgr-link lgr-link--tap" onClick={relockTrips}>
+          Lock it again
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="lgr-notice lgr-notice--quiet">
+      <span>
+        <b>Locked.</b> {closed.reason}
+      </span>
+      {asking ? (
+        <form
+          className="lgr-unlock"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void action.run(() => unlockTrip(row.id, why))
+          }}
+        >
+          <label className="lgr-field">
+            <span>Why change it?</span>
+            <input className="lgr-input" autoFocus maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} />
+          </label>
+          <div className="lgr-editbtns">
+            <button type="submit" className="lgr-btn lgr-btn--solid" disabled={action.busy || !why.trim()}>
+              Unlock
+            </button>
+            <button type="button" className="lgr-btn lgr-btn--quiet" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="lgr-btn" disabled={!state.can_edit} onClick={() => setAsking(true)}>
+          Unlock
+        </button>
+      )}
+      <ResultNote result={action.result && !action.result.ok ? action.result : null} />
+    </div>
+  )
+}
+
+/** The panel itself: full screen on a phone, at the side on a desk. */
+function Panel({
+  label,
+  title,
+  meta,
+  action,
+  holds,
+  onClose,
+  children,
+}: {
+  label: string
+  title: ReactNode
+  meta?: ReactNode
+  action?: ReactNode
+  /** True while boxes are open: a stray tap or Escape does not throw away what was typed. */
+  holds?: boolean
+  onClose: () => void
+  children: ReactNode
+}) {
+  useEffect(() => {
+    if (holds) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [holds, onClose])
+  return (
+    <div className="lgr-scrim" onClick={holds ? undefined : onClose}>
+      <div
+        className="lgr-sheet lgr-rise"
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="lgr-sheet-head">
+          <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+            <div className="lgr-po">{title}</div>
+            {meta ? (
+              <div className="lgr-meta" style={{ marginTop: 2 }}>
+                {meta}
+              </div>
+            ) : null}
+          </div>
+          {action}
+          <button type="button" className="lgr-x" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** A trip added by hand: the same boxes, empty. */
+export function NewTrip({
+  state,
+  weightsReady,
+  onSaved,
+  onClose,
+}: {
+  state: LedgerState
+  weightsReady: boolean
+  onSaved: (id: string) => void
+  onClose: () => void
+}) {
+  return (
+    <Panel label="Add a trip" title="New trip" holds onClose={onClose}>
+      <TripEditForm state={state} bundle={null} weightsReady={weightsReady} onSaved={onSaved} onCancel={onClose} />
+    </Panel>
+  )
+}
+
+const LOADS = { cargo: 'Cargo', pax: 'Passengers', both: 'Cargo and passengers' } as const
+
+export function TripDetail({
+  state,
+  row,
+  weightsReady,
+  onClose,
+}: {
+  state: LedgerState
+  row: SheetTrip
+  weightsReady: boolean
+  onClose: () => void
+}) {
+  const { bundle } = row
+  const { trip, assignments } = bundle
+  const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const stopDeleting = useCallback(() => setDeleting(false), [])
+  const locked = tripLock(bundle) != null
+  const canEdit = state.can_edit && state.edits_ready && !locked
 
   // Every payment on record, oldest first. The row's bundle already counts
   // the hand marks as payments.
@@ -503,37 +745,46 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: S
     () => [...effectiveEvents(bundle.events)].sort((a, b) => (a.occurred_on ?? '').localeCompare(b.occurred_on ?? '')),
     [bundle.events],
   )
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
+  const booking = trip.trip_id ? bookingFor(bundle) : null
+  const differs = booking ? bookingDifferences(bundle, booking) : []
   const flags = row.missing.filter((m) => m.code === 'po_needs_fixing' || m.code === 'negative_margin')
+  const label = `Trip ${row.po_written || ''}`
+
+  if (editing) {
+    // The boxes hold the trip as it was stored, without the hand marks counted in.
+    const stored = state.bundles.find((b) => b.trip.id === row.id) ?? bundle
+    return (
+      <Panel label={label} title={row.po_written || 'No PO'} holds onClose={onClose}>
+        <TripEditForm
+          state={state}
+          bundle={stored}
+          weightsReady={weightsReady}
+          onSaved={() => setEditing(false)}
+          onCancel={() => setEditing(false)}
+        />
+      </Panel>
+    )
+  }
 
   return (
-    <div className="lgr-scrim" onClick={onClose}>
-      <div
-        className="lgr-sheet lgr-rise"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Trip ${row.po_written || ''}`}
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <Panel
+        label={label}
+        title={row.po_written || 'No PO'}
+        meta={[row.client_name, row.route, formatDay(row.flight_date), trip.payload_kind ? LOADS[trip.payload_kind] : null]
+          .filter(Boolean)
+          .join(' · ')}
+        action={
+          canEdit ? (
+            <button type="button" className="lgr-btn" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          ) : null
+        }
+        onClose={onClose}
       >
-        <div className="lgr-sheet-head">
-          <div style={{ minWidth: 0 }}>
-            <div className="lgr-po">{row.po_written || 'No PO'}</div>
-            <div className="lgr-meta" style={{ marginTop: 2 }}>
-              {[row.client_name, row.route, formatDay(row.flight_date)].filter(Boolean).join(' · ')}
-            </div>
-          </div>
-          <button type="button" className="lgr-x" onClick={onClose} aria-label="Close">
-            ×
-          </button>
-        </div>
+        <LockNotice state={state} row={row} />
+        {state.can_edit && !state.edits_ready ? <EditsOff /> : null}
 
         {flags.length ? (
           <div className="lgr-chips">
@@ -545,60 +796,7 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: S
           </div>
         ) : null}
 
-        <section className="lgr-glass lgr-card">
-          <h3>Money</h3>
-          <div className="lgr-rows">
-            <Line
-              label="Client invoice"
-              hint={
-                [
-                  invoice?.doc_number ? `No. ${invoice.doc_number}` : null,
-                  invoice?.due_date ? `due ${formatDay(invoice.due_date)}` : trip.pay_terms,
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || undefined
-              }
-              value={<Money cents={money.invoiced_cents} />}
-            />
-            <TaxLine state={state} row={row} />
-            <Line
-              label="Operator cost"
-              hint={
-                assignments.length === 0
-                  ? undefined
-                  : money.operator_cost_is_final
-                    ? 'From the operator’s invoice'
-                    : 'Still the quote: the operator’s invoice has not arrived'
-              }
-              value={<Money cents={-money.operator_cost_cents} />}
-            />
-            <Line
-              label="Margin"
-              hint={money.margin_bps != null ? `${formatBps(money.margin_bps)} of the client invoice` : undefined}
-              value={<Money cents={money.margin_cents} signed />}
-              total
-            />
-            {money.funder_fee_cents ? (
-              <Line label="Funder fee" value={<Money cents={-money.funder_fee_cents} />} />
-            ) : null}
-            {money.processing_fees_cents ? (
-              <Line label="Card and processing fees" value={<Money cents={-money.processing_fees_cents} />} />
-            ) : null}
-            {money.referral_cents ? (
-              <Line
-                label="Referral"
-                hint={bundle.referral?.name || undefined}
-                value={<Money cents={-money.referral_cents} />}
-              />
-            ) : null}
-            <Line label="Net profit" value={<Money cents={money.net_profit_cents} signed />} total />
-          </div>
-          {row.tax.cents ? (
-            <div className="lgr-meta" style={{ marginTop: 0 }}>
-              Margin and net profit do not take the tax off.
-            </div>
-          ) : null}
-        </section>
+        <MoneyCard state={state} row={row} weightsReady={weightsReady} />
 
         <PayStates state={state} row={row} />
 
@@ -666,16 +864,30 @@ export function TripDetail({ state, row, onClose }: { state: LedgerState; row: S
           </details>
         ) : null}
 
+        <TripChanges id={row.id} version={bundle} />
+
+        {trip.notes ? <p className="lgr-meta" style={{ margin: 0 }}>Note: {trip.notes}</p> : null}
+        {differs.length ? (
+          <p className="lgr-meta" style={{ margin: 0 }}>
+            <b className="lgr-gold">The trip page says something else:</b> {differs.join(' · ')}
+          </p>
+        ) : null}
         {trip.trip_id ? (
           <Link className="lgr-btn" to={`/trips/${trip.trip_id}`}>
             Open the trip page (documents, legs, messages)
           </Link>
         ) : null}
-        {trip.notes ? <p className="lgr-meta" style={{ margin: 0 }}>Note: {trip.notes}</p> : null}
         <button type="button" className="lgr-btn lgr-btn--quiet" onClick={onClose}>
           Back to the sheet
         </button>
-      </div>
-    </div>
+        {canEdit ? (
+          <button type="button" className="lgr-link lgr-link--tap lgr-link--bad" onClick={() => setDeleting(true)}>
+            Delete this trip
+          </button>
+        ) : null}
+      </Panel>
+      {/* Beside the panel, not in it: the panel scrolls, the question must not. */}
+      {deleting ? <ConfirmDelete trips={[bundle]} onDone={onClose} onClose={stopDeleting} /> : null}
+    </>
   )
 }

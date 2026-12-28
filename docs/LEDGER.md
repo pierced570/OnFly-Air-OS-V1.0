@@ -11,7 +11,10 @@ What a person does on it:
   **paid**, by hand, with a date and an optional note
 - pays people from the short **To pay** list at the top
 - types the tax over the worked-out amount when the rule cannot know it
-- chooses whose money pays an operator (the funding choice)
+- edits a trip, adds one, deletes one and brings it back (see "Changing a trip
+  by hand")
+- ticks trips to export or delete just those
+- says who fronted the money for an operator (the funding choice)
 - adds an operator's invoice, or lets invoices arrive from email
 
 **QuickBooks is off.** Nothing on these screens reads from QuickBooks or
@@ -28,7 +31,7 @@ All examples below are invented.
 | Aircraft weights for the tax line | `src/lib/ledgerWeights.ts` |
 | Reading an invoice file | `src/lib/ledgerInvoiceReader.ts`, `src/lib/ledgerPdfText.ts`, `supabase/functions/llm-extract/invoice.ts` |
 | Screens | `src/pages/ledger/`, `src/styles/ledger.css` |
-| Tables | `supabase/migrations/0046_trip_ledger.sql`, `supabase/migrations/0060_ledger_trip_marks.sql` |
+| Tables | `supabase/migrations/0046_trip_ledger.sql`, `0060_ledger_trip_marks.sql`, `0064_ledger_hand_edits.sql` |
 | QuickBooks (not called from these screens) | `supabase/functions/quickbooks-api/index.ts` |
 | Invoices by email | `supabase/functions/operator-invoice-inbound/index.ts` |
 | Import of the old sheet | `scripts/ledger-seed-sql.ts` |
@@ -82,13 +85,16 @@ were recorded:
 - margin = 10,000.00 − 8,000.00 = 2,000.00
 - funder fee = 1% of 8,000.00 = 80.00
 - processing fees = 300.00
-- net profit = 2,000.00 − 80.00 − 300.00 = 1,620.00 (less any referral fee)
 
 The operator cost is the final invoice when there is one, otherwise the
-quote (the side panel says "Still the quote").
+quote (the side panel says "Still the quote"). Margin is before tax.
 
-Margin and net profit are worked out before tax: the tax line below is shown
-beside them and is not taken off either.
+The side panel reads down to the **take-home**: margin, less the tax inside
+the client price, the investor's fee and card fees. The sum is `takeHome` in
+`src/domain/takeHome.ts`, the one definition; `tripTakeHome` only hands it
+the trip's numbers. When something is missing (the aircraft's weight, who
+fronted the money) it says "Take-home so far" and names what is missing. A
+referral comes off after it.
 
 ### The tax line
 
@@ -138,10 +144,48 @@ An operator with no amount yet stays "Needs paying" until a person marks it.
 who, which trip, how much is open, and whether their invoice has arrived.
 Operators with an amount come first, oldest flight first.
 
+## Changing a trip by hand
+
+**Edit** in the side panel turns the trip's facts into boxes, with one Save.
+**Add trip** at the top opens the same boxes empty. Margin, tax and take-home
+at the foot follow what is typed.
+
+What a person changes stays changed. Each row names the columns a person set
+(`hand_fields`), and then:
+
+- a booking that changes later updates everything else and leaves those alone
+  (`mergeBookedTrip`). It starts from the rows as they stand in the database,
+  not from what the page loaded earlier.
+- a sheet import still knows a trip whose PO, date or route was changed, by
+  how it first came in (`match_key`), so it does not add a second copy.
+- the database refuses the rest: a write that is not itself a change by hand
+  gets those columns put back (`ledger_keep_hand_changes()`, a trigger).
+- an operator's invoice never files itself over a cost a person typed. It
+  waits for a person.
+
+When the trip page and the sheet differ because of this, the side panel says
+what the trip page says.
+
+**Deleting** is a stamp (`deleted_at`). The trip leaves the sheet, the totals
+and the matching, and waits under "Deleted" at the foot with a "Bring back"
+button. No booking or import brings it back. Taking an operator off a trip is
+a stamp too (`removed_at`); one with a payment on record stays.
+
+**Closed periods.** Trips dated in a filed tax year or a reconciled month are
+locked. The two dates are in `src/domain/ledger/periodLock.ts`;
+`books_locked_through` and `reconciled_through` in `ledger_settings` can move
+them later, never earlier. A person unlocks one trip with a typed reason,
+until they leave the page. A payment dated after the closed period can be
+marked without unlocking: that is new business. A booking never changes a
+locked trip.
+
+**Changes**, folded in the side panel, is the audit log for that trip: who,
+when, the old value and the new one, and the reason for an unlock.
+
 ## How statuses derive
 
 ```
-Quoted › Booked › Flown › Operator invoiced › Operator paid › Client paid › Funder repaid › Closed
+Quoted › Booked › Flown › Operator invoiced › Operator paid › Client paid › Investor repaid › Closed
 ```
 
 No step is stored. Each is worked out every time from facts:
@@ -154,7 +198,7 @@ No step is stored. Each is worked out every time from facts:
 | Operator invoiced | every operator has a final invoice |
 | Operator paid | payments linked to each operator's bill cover it |
 | Client paid | payments linked to the client invoice cover it |
-| Funder repaid | repayments cover what the funder advanced plus the fee. Not needed when no funder was used. |
+| Investor repaid | repayments cover what the funder advanced plus the fee. Not needed when no funder was used. |
 | Closed | every step above is done or not needed |
 
 A finished step also says what it rests on: **books** (a stored document or a
@@ -251,8 +295,8 @@ bank-feed lines waiting for review cannot be read, only posted transactions.
 
 ## Settings
 
-Folded at the foot of the sheet: the funder's name, the funder fee (it comes
-off net profit on a trip the funder paid for), and how far an operator's
+Folded at the foot of the sheet: the investor's name, the investor's fee (it
+comes off the take-home on a trip they paid for), and how far an operator's
 invoice may differ from the quote and still be accepted on its own.
 
 ## Bringing a sheet in
@@ -261,7 +305,7 @@ The **Import** control at the top of the sheet holds both ways, for a signed-in
 person: "Bring in the old sheet" (once, into an empty list) and "Bring in a
 fresh sheet" (the csv, or the zip, from the old app's Financials export).
 Only trips that are not here yet are added. A trip already here is never
-changed, and hand marks stay on their trips.
+changed, a deleted trip stays deleted, and hand marks stay on their trips.
 
 ## Switching it on
 
@@ -270,15 +314,18 @@ changed, and hand marks stay on their trips.
 2. Apply `supabase/migrations/0060_ledger_trip_marks.sql`. Until it is
    applied the sheet still loads, but marking by hand and typing the tax are
    off and the side panel says so.
-3. Bring in the old sheet with **Import** on the sheet. (The script
+3. Apply `supabase/migrations/0064_ledger_hand_edits.sql`. Until it is applied
+   the sheet still loads and says that editing, adding and deleting trips is
+   not switched on yet.
+4. Bring in the old sheet with **Import** on the sheet. (The script
    `scripts/ledger-seed-sql.ts` does the same as SQL written to a path
    **outside** the repository, to review and run once.)
-4. Apply `supabase/migrations/0055_ledger_inbound_keys.sql` and deploy
+5. Apply `supabase/migrations/0055_ledger_inbound_keys.sql` and deploy
    `operator-invoice-inbound` without JWT verification. Then, signed in, open
    "Invoices from operators" and press **Turn on** under "Invoices from
    email" (see "Invoices from the mailbox" above). No server secret is needed
    for this; `OPERATOR_INVOICE_INBOUND_SECRET` (16 characters or more) is
    still honoured for a mail forwarder that is not a Google mailbox.
-5. Open "Settings" at the foot of the sheet and check the funder name and
+6. Open "Settings" at the foot of the sheet and check the investor's name and
    fee.
-6. Leave `QB_WRITES_ENABLED` unset and `QUICKBOOKS_LINK_ON` false.
+7. Leave `QB_WRITES_ENABLED` unset and `QUICKBOOKS_LINK_ON` false.

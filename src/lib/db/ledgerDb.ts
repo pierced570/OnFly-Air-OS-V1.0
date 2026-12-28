@@ -1,6 +1,7 @@
 /**
  * Trip ledger ↔ Supabase. Rows map one-to-one onto the ledger entities in
- * `@/domain/ledger` (tables from migration 0046; hand marks from 0060).
+ * `@/domain/ledger` (tables from migration 0046; hand marks from 0060; edits
+ * by hand from 0064).
  *
  * Every function here needs a signed-in staff member with the "financials"
  * section: row level security refuses everyone else. Errors are thrown, never
@@ -10,8 +11,10 @@
 import {
   EMPTY_PARSED_INVOICE,
   resolveLedgerSettings,
+  type AuditRow,
   type CustomerInvoice,
   type Funding,
+  type HandStamp,
   type InboxItem,
   type LedgerBundle,
   type LedgerSettings,
@@ -29,6 +32,8 @@ type Row = Record<string, unknown>
 
 const PAGE = 1000
 const CHUNK = 200
+/** Ids in one request: they travel in the address. */
+const IN_CHUNK = 60
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -65,6 +70,16 @@ function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.map((x) => String(x)) : []
 }
 
+/** What a person set on the row. Nothing at all before migration 0064. */
+function handFromRow(r: Row): HandStamp {
+  if (!('hand_fields' in r)) return {}
+  return {
+    hand_fields: Array.isArray(r.hand_fields) ? strings(r.hand_fields) : null,
+    hand_changed_at: str(r.hand_changed_at),
+    hand_changed_by: str(r.hand_changed_by),
+  }
+}
+
 export function tripFromRow(r: Row): LedgerTrip {
   return {
     id: String(r.id),
@@ -84,6 +99,15 @@ export function tripFromRow(r: Row): LedgerTrip {
     source: (str(r.source) ?? 'manual') as LedgerTrip['source'],
     legacy_record_id: str(r.legacy_record_id),
     notes: str(r.notes),
+    ...('hand_fields' in r
+      ? {
+          payload_kind: str(r.payload_kind) as LedgerTrip['payload_kind'],
+          match_key: str(r.match_key),
+          deleted_at: str(r.deleted_at),
+          deleted_by: str(r.deleted_by),
+          ...handFromRow(r),
+        }
+      : {}),
   }
 }
 
@@ -107,6 +131,9 @@ export function assignmentFromRow(r: Row): OperatorAssignment {
     qb_bill_id: str(r.qb_bill_id),
     qb_bill_doc_number: str(r.qb_bill_doc_number),
     qb_bill_amount_cents: cents(r.qb_bill_amount_cents),
+    ...('hand_fields' in r
+      ? { removed_at: str(r.removed_at), removed_by: str(r.removed_by), ...handFromRow(r) }
+      : {}),
   }
 }
 
@@ -119,6 +146,7 @@ export function invoiceFromRow(r: Row): CustomerInvoice {
     amount_cents: cents(r.amount_cents) ?? 0,
     issued_on: str(r.issued_on),
     due_date: str(r.due_date),
+    ...handFromRow(r),
   }
 }
 
@@ -253,12 +281,53 @@ export function tripToRow(t: LedgerTrip): Row {
   }
 }
 
+/**
+ * The columns every ledger write knows. What a person set by hand is left out:
+ * a sync or an import never sends those columns (see `handRow`).
+ */
+function plain<T extends HandStamp>(row: T): Row {
+  const { hand_fields: _f, hand_changed_at: _at, hand_changed_by: _by, ...rest } = row
+  return rest
+}
+
 export function assignmentToRow(a: OperatorAssignment): Row {
-  return { ...a }
+  const { removed_at: _at, removed_by: _by, ...row } = plain(a)
+  return row
 }
 
 export function invoiceToRow(i: CustomerInvoice): Row {
-  return { ...i }
+  return plain(i)
+}
+
+/** The same rows with the columns of migration 0064, for a change made by hand. */
+const stampToRow = (r: HandStamp): Row => ({
+  hand_fields: r.hand_fields ?? null,
+  hand_changed_at: r.hand_changed_at ?? null,
+  hand_changed_by: r.hand_changed_by ?? null,
+})
+
+export function tripToHandRow(t: LedgerTrip): Row {
+  return {
+    ...tripToRow(t),
+    payload_kind: t.payload_kind ?? null,
+    match_key: t.match_key ?? null,
+    deleted_at: t.deleted_at ?? null,
+    deleted_by: t.deleted_by ?? null,
+    ...stampToRow(t),
+  }
+}
+
+export function assignmentToHandRow(a: OperatorAssignment): Row {
+  return {
+    ...assignmentToRow(a),
+    removed_at: a.removed_at ?? null,
+    removed_by: a.removed_by ?? null,
+    ...stampToRow(a),
+  }
+}
+
+export function invoiceToHandRow(i: CustomerInvoice): Row {
+  return { ...invoiceToRow(i), ...stampToRow(i) }
 }
 
 export function fundingToRow(f: Funding): Row {
@@ -340,6 +409,8 @@ export type LedgerDbSnapshot = {
   marks: TripMark[]
   /** False when the hand-marks table is not there yet (migration 0060). */
   marks_ready: boolean
+  /** False when the columns for changes made by hand are not there yet (migration 0064). */
+  edits_ready: boolean
 }
 
 function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
@@ -362,8 +433,13 @@ export function assembleBundles(rows: {
   events: MoneyEvent[]
   referrals: Referral[]
 }): { bundles: LedgerBundle[]; loose_events: MoneyEvent[] } {
-  const assignments = groupBy(rows.assignments, (a) => a.ledger_trip_id)
-  const fundings = groupBy(rows.fundings, (f) => f.ledger_trip_id)
+  const assignments = groupBy(rows.assignments.filter((a) => !a.removed_at), (a) => a.ledger_trip_id)
+  const removed = groupBy(rows.assignments.filter((a) => a.removed_at), (a) => a.ledger_trip_id)
+  const gone = new Set([...removed.values()].flat().map((a) => a.id))
+  const fundings = groupBy(
+    rows.fundings.filter((f) => !f.assignment_id || !gone.has(f.assignment_id)),
+    (f) => f.ledger_trip_id,
+  )
   const events = groupBy(
     rows.events.filter((e) => e.ledger_trip_id),
     (e) => e.ledger_trip_id!,
@@ -374,6 +450,7 @@ export function assembleBundles(rows: {
     bundles: rows.trips.map((trip) => ({
       trip,
       assignments: (assignments.get(trip.id) ?? []).sort((a, b) => a.slot - b.slot),
+      ...(removed.has(trip.id) ? { removed: removed.get(trip.id)! } : {}),
       invoice: invoices.get(trip.id) ?? null,
       fundings: fundings.get(trip.id) ?? [],
       events: events.get(trip.id) ?? [],
@@ -408,6 +485,13 @@ export async function loadTripMarks(): Promise<{ ready: boolean; marks: TripMark
   }
 }
 
+/** True once migration 0064 is applied: a trip row carries `hand_fields`. */
+async function handColumnsReady(trips: Row[]): Promise<boolean> {
+  if (trips.length) return 'hand_fields' in trips[0]!
+  const { error } = await db().from(LEDGER_TABLES.trips).select('hand_fields').limit(1)
+  return !error
+}
+
 export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
   const T = LEDGER_TABLES
   const [settingsRows, trips, assignments, invoices, fundings, events, referrals, inbox, marks] =
@@ -440,7 +524,64 @@ export async function loadLedgerFromDb(): Promise<LedgerDbSnapshot> {
     inbox: inbox.map(inboxFromRow),
     marks: marks.marks,
     marks_ready: marks.ready,
+    edits_ready: await handColumnsReady(trips),
   }
+}
+
+async function fetchIn(table: string, column: string, values: string[]): Promise<Row[]> {
+  const out: Row[] = []
+  for (let i = 0; i < values.length; i += IN_CHUNK) {
+    const { data, error } = await db()
+      .from(table)
+      .select('*')
+      .in(column, values.slice(i, i + IN_CHUNK))
+    if (error) throw new Error(`${table}: ${error.message}`)
+    out.push(...((data ?? []) as Row[]))
+  }
+  return out
+}
+
+/**
+ * Some trips as they stand in the database right now, deleted ones included.
+ * A sync reads these before it writes: what another desk changed since this
+ * page loaded is never written over.
+ */
+export async function loadBundles(want: {
+  trip_ids: string[]
+  legacy_record_ids: string[]
+}): Promise<LedgerBundle[]> {
+  const T = LEDGER_TABLES
+  const [byId, byRecord] = await Promise.all([
+    fetchIn(T.trips, 'id', want.trip_ids),
+    fetchIn(T.trips, 'legacy_record_id', want.legacy_record_ids),
+  ])
+  const trips = [...new Map([...byId, ...byRecord].map((r) => [String(r.id), r])).values()]
+  const ids = trips.map((r) => String(r.id))
+  const [assignments, invoices, fundings, events, referrals] = await Promise.all(
+    [T.assignments, T.invoices, T.funding, T.events, T.referrals].map((t) => fetchIn(t, 'ledger_trip_id', ids)),
+  )
+  return assembleBundles({
+    trips: trips.map(tripFromRow),
+    assignments: assignments!.map(assignmentFromRow),
+    invoices: invoices!.map(invoiceFromRow),
+    fundings: fundings!.map(fundingFromRow),
+    events: events!.map(eventFromRow),
+    referrals: referrals!.map(referralFromRow),
+  }).bundles
+}
+
+/** The audit log for one trip's rows, newest first. */
+export async function loadTripAudit(rowIds: string[]): Promise<AuditRow[]> {
+  const T = LEDGER_TABLES
+  const { data, error } = await db()
+    .from(T.audit)
+    .select('id, at, actor, action, table_name, row_id, before, after, note')
+    .in('table_name', [T.trips, T.assignments, T.invoices, T.funding, T.marks])
+    .in('row_id', rowIds)
+    .order('at', { ascending: false })
+    .limit(PAGE)
+  if (error) throw new Error(`${T.audit}: ${error.message}`)
+  return (data ?? []) as AuditRow[]
 }
 
 // ---------------------------------------------------------------------------
@@ -479,6 +620,67 @@ export async function saveBundles(bundles: LedgerBundle[]): Promise<void> {
 
 export async function saveTrip(trip: LedgerTrip): Promise<void> {
   await upsert(LEDGER_TABLES.trips, [tripToRow(trip)])
+}
+
+/** Change some columns of one row. A row that is not there, or not ours to change, is an error. */
+async function patchRow(table: string, id: string, patch: Row): Promise<void> {
+  if (!Object.keys(patch).length) return
+  const { data, error } = await db().from(table).update(patch).eq('id', id).select('id')
+  if (error) throw new Error(`${table}: ${error.message}`)
+  if (!data?.length) throw new Error('That row was not found. Reload the page and try again.')
+}
+
+function patchBetween(before: Row, after: Row): Row {
+  return Object.fromEntries(
+    Object.entries(after).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(before[k] ?? null)),
+  )
+}
+
+/**
+ * Save what a person changed on a trip: only the columns that changed, so two
+ * desks on the same trip do not undo each other. The trip goes first, so the
+ * links hold; saving the same edit again changes nothing more.
+ */
+export async function saveHandEdit(before: LedgerBundle | null, after: LedgerBundle): Promise<void> {
+  const T = LEDGER_TABLES
+  if (!before) await upsert(T.trips, [tripToHandRow(after.trip)])
+  else await patchRow(T.trips, after.trip.id, patchBetween(tripToHandRow(before.trip), tripToHandRow(after.trip)))
+
+  const had = new Map((before?.assignments ?? []).map((a) => [a.id, a]))
+  const wasRemoved = new Set((before?.removed ?? []).map((a) => a.id))
+  for (const a of [...after.assignments, ...(after.removed ?? [])]) {
+    if (wasRemoved.has(a.id)) continue
+    const old = had.get(a.id)
+    if (!old) await upsert(T.assignments, [assignmentToHandRow(a)])
+    else await patchRow(T.assignments, a.id, patchBetween(assignmentToHandRow(old), assignmentToHandRow(a)))
+  }
+  if (after.invoice) {
+    if (!before?.invoice) await upsert(T.invoices, [invoiceToHandRow(after.invoice)])
+    else {
+      await patchRow(
+        T.invoices,
+        after.invoice.id,
+        patchBetween(invoiceToHandRow(before.invoice), invoiceToHandRow(after.invoice)),
+      )
+    }
+  }
+  await upsert(
+    T.funding,
+    after.fundings.filter((f) => !before?.fundings.includes(f)).map(fundingToRow),
+  )
+}
+
+/** Delete trips, or bring them back: one stamp on each row. Nothing is removed. */
+export async function saveTripStamp(ids: string[], patch: Partial<LedgerTrip>): Promise<void> {
+  const T = LEDGER_TABLES
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const part = ids.slice(i, i + IN_CHUNK)
+    const { data, error } = await db().from(T.trips).update(patch).in('id', part).select('id')
+    if (error) throw new Error(`${T.trips}: ${error.message}`)
+    if ((data?.length ?? 0) !== part.length) {
+      throw new Error('Some of those trips were not found. Reload the page and try again.')
+    }
+  }
 }
 
 export async function saveAssignments(rows: OperatorAssignment[]): Promise<void> {

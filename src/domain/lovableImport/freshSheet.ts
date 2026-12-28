@@ -54,8 +54,10 @@ export function planFreshSheet(
   const keys = new Map<string, number>()
   const posHeldOnce = new Set<string>()
   for (const b of there) {
-    const key = ledgerMatchKey(b.trip)
-    keys.set(key, (keys.get(key) ?? 0) + 1)
+    // A trip whose PO, date or route a person changed is also known by how it came in.
+    for (const key of new Set([ledgerMatchKey(b.trip), b.trip.match_key ?? ledgerMatchKey(b.trip)])) {
+      keys.set(key, (keys.get(key) ?? 0) + 1)
+    }
     if (b.trip.po_key && !b.trip.po_collision) posHeldOnce.add(b.trip.po_key)
   }
 
