@@ -15,12 +15,7 @@ import {
   subscribeOperatorMarks,
 } from '@/lib/operatorMarksStore'
 import { getSession } from '@/lib/staffStore'
-
-function utcStamp(iso: string): string {
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return ''
-  return `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} UTC`
-}
+import { formatLocalStamp } from '@/domain/timeFmt'
 
 export function FinderStatusRuleSetting() {
   const setting = useSyncExternalStore(subscribeOperatorMarks, getStatusRule, getStatusRule)
@@ -31,19 +26,19 @@ export function FinderStatusRuleSetting() {
   return (
     <section
       id="finder-status-rule"
-      className="rounded-lg border border-gold/30 bg-gold/5 p-4"
+      className="rounded-lg border border-border bg-surface/60 p-4 sm:p-5"
       data-testid="finder-status-rule-setting"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
-          <h2 className="text-sm font-medium text-cream">{STATUS_RULE_TITLE}</h2>
-          <p className="mt-1 text-xs text-muted" data-testid="finder-status-rule-words">
+          <h3 className="text-base font-medium text-cream">{STATUS_RULE_TITLE}</h3>
+          <p className="mt-1 text-sm text-muted" data-testid="finder-status-rule-words">
             {STATUS_RULE_WORDS[setting.rule]}
           </p>
           <p className="mt-1 text-xs text-muted">{STATUS_IS_A_LEAD_LINE}</p>
           {setting.at ? (
             <p className="mt-1 text-xs text-muted" data-testid="finder-status-rule-stamp">
-              Last changed by {setting.by || 'Staff'} · {utcStamp(setting.at)}
+              Last changed by {setting.by || 'Staff'} · {formatLocalStamp(setting.at)}
             </p>
           ) : null}
           {share.line ? (
