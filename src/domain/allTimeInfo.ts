@@ -1,108 +1,147 @@
 /**
- * All Time Info — master ops/financial tracker.
- * Pure TypeScript: project trip_events + money into CSV-shaped rows + KPIs.
- * No parallel trip SoT — rows reference trip_id and derive from the spine.
+ * All Time Info — the automatic log of every request and trip.
+ *
+ * One row per request or trip, built from what the app already records on the
+ * trip (its state, its events, its legs, its quotes). Nobody types anything
+ * into this log. A moment that was never recorded is a blank, never a guess.
+ *
+ * Pure TypeScript: no React, no storage, no network. Every time in a row is a
+ * UTC ISO string; local times are produced only for display and for the CSV.
  */
 
-export const ALL_TIME_COLUMNS = [
-  'logged_at',
-  'trip_id',
-  'trip_code',
-  'trip_ref',
-  'client_name',
-  'lane',
-  'payload_kind',
-  'source',
-  'state',
-  'discarded',
-  'operator_name',
-  'tail',
-  'aircraft_type',
-  'time_to_position_min',
-  'vendor_cost',
-  'client_price',
-  'margin',
-  'po_number',
-  'referral_name',
-  'request_logged_at',
-  'parsed_at',
-  'quote_sent_at',
-  'minutes_to_quote',
-  'booked_at',
-  'minutes_request_to_book',
-  'wheels_up_at',
-  'wheels_down_at',
-  'wheels_up_est_at',
-  'wheels_down_est_at',
-  'on_time_departure',
-  'on_time_arrival',
-  'delivered_at',
-  'invoice_created_at',
-  'invoice_sent_at',
-  'invoice_paid_at',
-  'invoice_status',
-  'invoice_total',
-  'adsb_actuals_logged',
-  'discarded_at',
-  'lost_reason',
-] as const
+import { parseDims } from '@/domain/dimsParser'
 
-export type AllTimeColumn = (typeof ALL_TIME_COLUMNS)[number]
+/* ------------------------------------------------------------------ */
+/* Event kinds this log reads. The first five are recorded for the log. */
+/* ------------------------------------------------------------------ */
 
-export type AllTimeTripRow = Record<AllTimeColumn, string>
+/** Where a request came from and when it was written down. */
+export const MOMENT_REQUEST_LOGGED = 'request_logged'
+/** A quote went to the client: when, the price and each option. */
+export const MOMENT_QUOTE_SENT = 'quote_sent'
+/** A job was booked straight from New job (no quote step). */
+export const MOMENT_JOB_BOOKED = 'job_booked'
+/** The flight feed gave an actual takeoff time. */
+export const MOMENT_AIRBORNE = 'airborne_logged'
+/** The flight feed gave an actual landing time. */
+export const MOMENT_LANDED = 'landed_logged'
 
-export type AllTimeEventKind =
-  | 'request_parsed'
-  | 'trip_created'
-  | 'quote_sent'
-  | 'trip_booked'
-  | 'adsb_actual'
-  | 'invoice_created'
-  | 'invoice_sent'
-  | 'invoice_paid'
-  | 'trip_delivered'
-  | 'trip_discarded'
-  | 'trip_state'
-  | 'sync'
+/** Every event kind the log needs when it reads trips from the database. */
+export const LOG_EVENT_KINDS: readonly string[] = [
+  MOMENT_REQUEST_LOGGED,
+  MOMENT_QUOTE_SENT,
+  MOMENT_JOB_BOOKED,
+  MOMENT_AIRBORNE,
+  MOMENT_LANDED,
+  'state_transition',
+  'trip_discarded',
+  'created_from_request',
+  'created_from_estimate',
+  'quick_dispatch',
+  'desk_scratch_spool',
+  'hard_quote_sent',
+  'hard_quote_accepted',
+  'hard_quote_declined',
+  'desk_approve_trip',
+  'adsb_actual_applied',
+  'one_tap_checkin',
+]
 
-export type AllTimeEvent = {
-  id: string
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+export type LogSource = 'portal' | 'new_job' | 'email' | ''
+
+export type LogOutcome =
+  | 'no_quote'
+  | 'quoted'
+  | 'booked'
+  | 'flown'
+  | 'delivered'
+  | 'lost'
+  | 'cancelled'
+  | 'deleted'
+
+/** What the outcome filter offers. Lost and cancelled sit together. */
+export type LogOutcomeFilter =
+  | 'all'
+  | 'quoted'
+  | 'booked'
+  | 'flown'
+  | 'delivered'
+  | 'lost_cancelled'
+  | 'deleted'
+  | 'no_quote'
+
+export type LogQuoteOption = {
+  label: string
+  price: number | null
+  aircraft_type: string
+}
+
+export type LogQuote = {
+  /** UTC ISO time the quote went out. */
   at: string
-  kind: AllTimeEventKind
-  trip_id: string | null
-  trip_code: string | null
-  summary: string
-  payload?: Record<string, unknown>
+  /** The quoted price (the lowest option when there are several). */
+  price: number | null
+  options: LogQuoteOption[]
 }
 
-export type AllTimeKpis = {
-  trips_total: number
-  trips_active: number
-  trips_booked: number
-  trips_quoted: number
-  trips_discarded: number
-  trips_delivered: number
-  invoices_sent: number
-  revenue_total: number
-  vendor_cost_total: number
-  margin_total: number
-  avg_minutes_to_quote: number | null
-  avg_minutes_request_to_book: number | null
-  avg_time_to_position_min: number | null
-  on_time_departure_pct: number | null
-  on_time_arrival_pct: number | null
-  on_time_sample: number
-  adsb_tracked: number
+export type LogRow = {
+  trip_id: string
+  /** Trip code staff know it by (falls back to the trip number). */
+  trip: string
+  received_at: string
+  source: LogSource
+  client: string
+  from: string
+  to: string
+  route: string
+  people: number | null
+  pieces: number | null
+  weight_lb: number | null
+  /** What moved, in the words written on the job. */
+  cargo: string
+  quotes: LogQuote[]
+  quote_count: number
+  /** Latest quote. */
+  quote_sent_at: string
+  quote_price: number | null
+  outcome: LogOutcome
+  outcome_reason: string
+  booked_at: string
+  operator: string
+  aircraft_type: string
+  tail: string
+  airborne_at: string
+  /** feed = the flight feed gave it; staff = the time staff marked the job under way. */
+  airborne_from: 'feed' | 'staff' | ''
+  landed_at: string
+  delivered_at: string
+  /** When the trip was lost, cancelled or deleted. */
+  ended_at: string
+  client_price: number | null
+  operator_cost: number | null
+  margin: number | null
+  referral: string
+  referral_id: string
+  referral_percent: number | null
+  /** yyyy-mm-dd the trip flies (or was booked) — the month referrals count it in. */
+  trip_date: string
 }
 
-type TripEventLike = {
+type EventLike = {
   at: string
   kind: string
+  actor?: string
   payload?: Record<string, unknown>
 }
 
-type ChainLegLike = {
-  type: string
+type LegLike = {
+  type?: string
+  origin?: string
+  dest?: string
   est_start?: string | null
   est_end?: string | null
   actual_start?: string | null
@@ -114,492 +153,992 @@ type OfferLike = {
   operator_name?: string
   tail?: string
   type_name?: string | null
-  time_to_position_min?: number | null
   price_net?: number | null
 }
 
-type QuickLike = {
-  client_name?: string
-  operator_name?: string
-  aircraft_type?: string
-  tail?: string
-  vendor_cost?: number
-  client_price?: number
-  po?: string
-  referred_by?: string
-  legs?: Array<{ origin_icao?: string; dest_icao?: string }>
-}
-
-export type AllTimeTripInput = {
+/** The parts of a trip the log reads. A trip store row fits this as it is. */
+export type LogTripInput = {
   id: string
   ref?: number
   code?: string
   state: string
   lane?: string
   client_name?: string | null
-  client_id?: string
-  po_number?: string | null
+  payload_summary?: string
   lost_reason?: string
-  discarded?: boolean
-  discarded_at?: string | null
-  quick?: QuickLike | null
+  request_id?: string
+  quick?: {
+    client_name?: string
+    operator_name?: string
+    aircraft_type?: string
+    tail?: string
+    vendor_cost?: number
+    client_price?: number
+    referred_by?: string
+    referral_id?: string | null
+    notes?: string
+    legs?: Array<{
+      origin_icao?: string
+      dest_icao?: string
+      date?: string
+      pax?: number
+    }>
+  } | null
   hard_quote?: {
     total?: number
     sent_at?: string
-    payload_kind?: string
+    client_decision?: 'accepted' | 'declined'
+    accepted_at?: string
     options?: Array<{
+      offer_id?: string
+      label?: string
+      client_total?: number
+      type_name?: string | null
       operator_name?: string
       tail?: string | null
-      type_name?: string | null
-      time_to_position_min?: number | null
-      client_total?: number
     }>
   } | null
-  invoice?: {
-    status?: string
-    total?: number
-  } | null
+  invoice?: { total?: number } | null
   offers?: OfferLike[]
-  events?: TripEventLike[]
-  eta_chain?: ChainLegLike[]
-  legs?: Array<{
-    type?: string
-    origin?: string
-    dest?: string
-    est_start?: string | null
-    est_end?: string | null
-    actual_start?: string | null
-    actual_end?: string | null
-  }>
-  financial?: {
-    client_invoiced_amount?: number
-    vendor_amount?: number
-    margin?: number
-    referral_name?: string | null
-    operator_po?: string | null
+  events?: EventLike[]
+  eta_chain?: LegLike[]
+  legs?: LegLike[]
+  passengers?: unknown[]
+  portal_cargo?: { dims?: string; total_weight_lbs?: number | '' } | null
+  referral?: {
+    id: string | null
+    name: string
+    share_amount?: number | null
+    percent?: number | null
   } | null
 }
 
-const BOOKED_STATES = new Set([
+/** Facts about a trip that live beside it rather than on it. */
+export type LogTripExtras = {
+  /** When the trip row was first saved (database `created_at`). */
+  created_at?: string | null
+  /** Set when the trip was deleted from the desk. */
+  discarded_at?: string | null
+  /** The request this trip answers, when the app still has it. */
+  request?: { source?: string; created_at?: string } | null
+  /** Figures from the trip's Financials line, when there is one. */
+  financial?: {
+    client_price?: number | null
+    operator_cost?: number | null
+    referral_name?: string | null
+  } | null
+}
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+const BOOKED_OR_LATER = new Set([
   'booked',
   'in_progress',
   'delivered',
   'invoiced',
   'closed',
+  'cancelled',
 ])
 
-const QUOTED_STATES = new Set([
-  'quoted_estimated',
-  'offers_out',
-  'quoted_hard',
-  'booked',
-  'in_progress',
-  'delivered',
-  'invoiced',
-  'closed',
-])
-
-/** On-time slack vs estimate (minutes). Within this = on time. */
-export const ON_TIME_SLACK_MIN = 15
-
-function csvEscape(v: string): string {
-  if (/[",\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`
-  return v
-}
-
-function numStr(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n)) return ''
-  return String(Math.round(n * 100) / 100)
-}
-
-function boolStr(v: boolean | null | undefined): string {
-  if (v == null) return ''
-  return v ? 'yes' : 'no'
-}
-
-function parseIso(iso: string | null | undefined): number | null {
+function ms(iso: string | null | undefined): number | null {
   if (!iso) return null
   const t = Date.parse(iso)
   return Number.isFinite(t) ? t : null
 }
 
-export function minutesBetween(
-  a: string | null | undefined,
-  b: string | null | undefined,
-): number | null {
-  const x = parseIso(a)
-  const y = parseIso(b)
-  if (x == null || y == null) return null
-  return Math.round((y - x) / 60_000)
+/** A usable UTC ISO string, or '' when the value is not a time. */
+function iso(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) return ''
+  const t = Date.parse(value)
+  return Number.isFinite(t) ? new Date(t).toISOString() : ''
 }
 
-export function isOnTime(
-  est: string | null | undefined,
-  actual: string | null | undefined,
-  slackMin = ON_TIME_SLACK_MIN,
-): boolean | null {
-  const delta = minutesBetween(est, actual)
-  if (delta == null) return null
-  return delta <= slackMin
+function money(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n) || n <= 0) return null
+  return Math.round(n * 100) / 100
 }
 
-function firstEventAt(
-  events: TripEventLike[] | undefined,
-  kinds: string[],
-): string | null {
-  if (!events?.length) return null
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function sortedEvents(events: EventLike[] | undefined): EventLike[] {
+  return [...(events ?? [])].sort((a, b) => (ms(a.at) ?? 0) - (ms(b.at) ?? 0))
+}
+
+function firstOf(events: EventLike[], kinds: string[]): EventLike | null {
   const set = new Set(kinds)
-  for (const e of events) {
-    if (set.has(e.kind)) return e.at
+  return events.find((e) => set.has(e.kind)) ?? null
+}
+
+function lastOf(events: EventLike[], kinds: string[]): EventLike | null {
+  const set = new Set(kinds)
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (set.has(events[i]!.kind)) return events[i]!
   }
   return null
 }
 
-function stateEnteredAt(
-  events: TripEventLike[] | undefined,
-  state: string,
-): string | null {
-  if (!events?.length) return null
-  for (const e of events) {
-    if (e.kind !== 'state_transition') continue
-    const to = String(e.payload?.to ?? e.payload?.to_state ?? '')
-    if (to === state) return e.at
-  }
-  return null
+function enteredState(events: EventLike[], state: string, pick: 'first' | 'last'): EventLike | null {
+  const hits = events.filter(
+    (e) => e.kind === 'state_transition' && String(e.payload?.to ?? '') === state,
+  )
+  if (!hits.length) return null
+  return pick === 'first' ? hits[0]! : hits[hits.length - 1]!
 }
 
-function inferSource(events: TripEventLike[] | undefined): string {
-  if (!events?.length) return ''
-  for (const e of events) {
-    if (e.kind === 'quick_dispatch') return 'quick_dispatch'
-    if (e.kind === 'desk_scratch_spool') return 'desk_scratch'
-    if (e.kind === 'created_from_estimate') return 'estimate'
-    if (e.kind === 'created_from_request') return 'request'
-    if (e.kind === 'estimated_quote_sent') return 'estimate'
-  }
-  return events[0]?.kind ?? ''
-}
-
-function payloadKindOf(trip: AllTimeTripInput): string {
-  if (trip.hard_quote?.payload_kind) return trip.hard_quote.payload_kind
-  const ev = [...(trip.events ?? [])]
-    .reverse()
-    .find((e) => e.kind === 'payload_kind')
-  if (ev?.payload?.payload_kind) return String(ev.payload.payload_kind)
-  if (trip.quick?.legs?.length) return 'cargo'
-  return ''
-}
-
-function selectedOffer(trip: AllTimeTripInput): OfferLike | null {
-  const offers = trip.offers ?? []
+function airLeg(trip: LogTripInput): LegLike | null {
   return (
-    offers.find((o) => o.state === 'selected') ??
-    offers.find((o) => o.state === 'quoted') ??
-    offers[0] ??
+    trip.eta_chain?.find((l) => l.type === 'air_leg') ??
+    trip.legs?.find((l) => l.type === 'air_leg') ??
     null
   )
 }
 
-function airLeg(trip: AllTimeTripInput): {
-  est_start: string | null
-  est_end: string | null
-  actual_start: string | null
-  actual_end: string | null
-} {
-  const chainAir = trip.eta_chain?.find((l) => l.type === 'air_leg')
-  if (chainAir) {
-    return {
-      est_start: chainAir.est_start ?? null,
-      est_end: chainAir.est_end ?? null,
-      actual_start: chainAir.actual_start ?? null,
-      actual_end: chainAir.actual_end ?? null,
-    }
-  }
-  const leg = trip.legs?.find((l) => l.type === 'air_leg')
+/** Split "KDAL→KAUS · KAUS→KHOU" into its first origin and last destination. */
+export function routeEnds(lane: string): { from: string; to: string } {
+  const legs = lane
+    .split(/\s+·\s+|\s*;\s*/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (!legs.length) return { from: '', to: '' }
+  const ends = (leg: string) => leg.split(/\s*(?:→|->|➝|\bto\b)\s*/i).map((p) => p.trim())
+  const first = ends(legs[0]!)
+  const last = ends(legs[legs.length - 1]!)
   return {
-    est_start: leg?.est_start ?? null,
-    est_end: leg?.est_end ?? null,
-    actual_start: leg?.actual_start ?? null,
-    actual_end: leg?.actual_end ?? null,
+    from: first[0] ?? '',
+    to: last.length > 1 ? (last[last.length - 1] ?? '') : '',
   }
 }
 
-function laneOf(trip: AllTimeTripInput): string {
-  if (trip.lane?.trim()) return trip.lane.trim()
-  const q = trip.quick?.legs?.[0]
-  if (q?.origin_icao && q?.dest_icao) {
-    return `${q.origin_icao}→${q.dest_icao}`
-  }
-  const leg = trip.legs?.find((l) => l.origin && l.dest)
-  if (leg?.origin && leg?.dest) return `${leg.origin}→${leg.dest}`
-  return ''
-}
-
-function emptyRow(): AllTimeTripRow {
-  const row = {} as AllTimeTripRow
-  for (const c of ALL_TIME_COLUMNS) row[c] = ''
-  return row
-}
-
-/** Build one CSV row from a trip (+ optional financial overlay). */
-export function buildAllTimeTripRow(
-  trip: AllTimeTripInput,
-  opts?: { nowIso?: string },
-): AllTimeTripRow {
-  const events = trip.events ?? []
-  const offer = selectedOffer(trip)
-  const hqOpt = trip.hard_quote?.options?.[0]
-  const air = airLeg(trip)
-  const fin = trip.financial
-
-  const vendor =
-    trip.quick?.vendor_cost ??
-    offer?.price_net ??
-    fin?.vendor_amount ??
-    null
-  const client =
-    trip.quick?.client_price ??
-    trip.hard_quote?.total ??
-    hqOpt?.client_total ??
-    fin?.client_invoiced_amount ??
-    null
-  const margin =
-    fin?.margin ??
-    (vendor != null && client != null ? client - vendor : null)
-
-  const requestAt =
-    firstEventAt(events, [
-      'created_from_request',
-      'created_from_estimate',
-      'quick_dispatch',
-      'desk_scratch_spool',
-    ]) ?? events[0]?.at ?? null
-  const parsedAt =
-    firstEventAt(events, [
-      'desk_scratch_spool',
-      'created_from_request',
-      'created_from_estimate',
-      'quick_dispatch',
-    ]) ?? requestAt
-  const quoteAt =
-    firstEventAt(events, ['estimated_quote_sent', 'hard_quote_sent']) ??
-    trip.hard_quote?.sent_at ??
-    null
-  const bookedAt =
-    stateEnteredAt(events, 'booked') ??
-    firstEventAt(events, ['desk_approve_trip', 'hard_quote_accepted']) ??
-    (trip.state === 'booked' || BOOKED_STATES.has(trip.state)
-      ? firstEventAt(events, ['quick_dispatch'])
-      : null)
-  const deliveredAt = stateEnteredAt(events, 'delivered')
-  const invoiceCreatedAt = firstEventAt(events, ['invoice_created'])
-  const invoiceSentAt = firstEventAt(events, ['invoice_emailed'])
-  const invoicePaidAt = firstEventAt(events, ['invoice_paid'])
-  const adsbAt = firstEventAt(events, ['adsb_actual_applied'])
-  const discardedAt = trip.discarded_at ?? firstEventAt(events, ['trip_discarded'])
-
-  const onTimeDep = isOnTime(air.est_start, air.actual_start)
-  const onTimeArr = isOnTime(air.est_end, air.actual_end)
-
-  const row = emptyRow()
-  row.logged_at = opts?.nowIso ?? new Date().toISOString()
-  row.trip_id = trip.id
-  row.trip_code = trip.code ?? ''
-  row.trip_ref = trip.ref != null ? String(trip.ref) : ''
-  row.client_name =
-    trip.client_name?.trim() ||
-    trip.quick?.client_name?.trim() ||
-    ''
-  row.lane = laneOf(trip)
-  row.payload_kind = payloadKindOf(trip)
-  row.source = inferSource(events)
-  row.state = trip.discarded ? 'discarded' : trip.state
-  row.discarded = boolStr(Boolean(trip.discarded || discardedAt))
-  row.operator_name =
-    trip.quick?.operator_name ||
-    offer?.operator_name ||
-    hqOpt?.operator_name ||
-    ''
-  row.tail = trip.quick?.tail || offer?.tail || hqOpt?.tail || ''
-  row.aircraft_type =
-    trip.quick?.aircraft_type ||
-    offer?.type_name ||
-    hqOpt?.type_name ||
-    ''
-  row.time_to_position_min = numStr(
-    offer?.time_to_position_min ?? hqOpt?.time_to_position_min ?? null,
-  )
-  row.vendor_cost = numStr(vendor)
-  row.client_price = numStr(client)
-  row.margin = numStr(margin)
-  row.po_number =
-    trip.po_number?.trim() ||
-    trip.quick?.po?.trim() ||
-    fin?.operator_po?.trim() ||
-    ''
-  row.referral_name =
-    trip.quick?.referred_by?.trim() || fin?.referral_name?.trim() || ''
-  row.request_logged_at = requestAt ?? ''
-  row.parsed_at = parsedAt ?? ''
-  row.quote_sent_at = quoteAt ?? ''
-  row.minutes_to_quote = numStr(minutesBetween(parsedAt, quoteAt))
-  row.booked_at = bookedAt ?? ''
-  row.minutes_request_to_book = numStr(minutesBetween(requestAt, bookedAt))
-  row.wheels_up_at = air.actual_start ?? ''
-  row.wheels_down_at = air.actual_end ?? ''
-  row.wheels_up_est_at = air.est_start ?? ''
-  row.wheels_down_est_at = air.est_end ?? ''
-  row.on_time_departure = boolStr(onTimeDep)
-  row.on_time_arrival = boolStr(onTimeArr)
-  row.delivered_at = deliveredAt ?? ''
-  row.invoice_created_at = invoiceCreatedAt ?? ''
-  row.invoice_sent_at = invoiceSentAt ?? ''
-  row.invoice_paid_at = invoicePaidAt ?? ''
-  row.invoice_status = trip.invoice?.status ?? ''
-  row.invoice_total = numStr(
-    trip.invoice?.total ?? client ?? fin?.client_invoiced_amount ?? null,
-  )
-  row.adsb_actuals_logged = boolStr(Boolean(adsbAt || air.actual_start || air.actual_end))
-  row.discarded_at = discardedAt ?? ''
-  row.lost_reason = trip.lost_reason ?? ''
-  return row
-}
-
-/** Upsert by trip_id — keep earlier request/parse stamps if fresher row blanks them. */
-export function mergeAllTimeTripRow(
-  prev: AllTimeTripRow | undefined,
-  next: AllTimeTripRow,
-): AllTimeTripRow {
-  if (!prev) return next
-  const out = { ...next }
-  const keepIfBlank: AllTimeColumn[] = [
-    'request_logged_at',
-    'parsed_at',
-    'quote_sent_at',
-    'booked_at',
-    'wheels_up_at',
-    'wheels_down_at',
-    'invoice_created_at',
-    'invoice_sent_at',
-    'invoice_paid_at',
-    'discarded_at',
-    'source',
-  ]
-  for (const c of keepIfBlank) {
-    if (!out[c] && prev[c]) out[c] = prev[c]
-  }
-  // Prefer discarded yes if either says yes
-  if (prev.discarded === 'yes' || next.discarded === 'yes') {
-    out.discarded = 'yes'
-    if (next.state !== 'discarded' && prev.state === 'discarded') {
-      out.state = 'discarded'
+/** Unique non-empty lines, in order — the same cargo line is often saved twice. */
+function uniqueLines(parts: Array<string | undefined | null>): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const part of parts) {
+    for (const raw of String(part ?? '').split(/[;\n]+/)) {
+      const line = raw.trim()
+      const key = line.toLowerCase()
+      if (!line || seen.has(key)) continue
+      seen.add(key)
+      out.push(line)
     }
   }
   return out
 }
 
-export function summarizeAllTimeKpis(rows: AllTimeTripRow[]): AllTimeKpis {
-  const active = rows.filter((r) => r.discarded !== 'yes')
-  const discarded = rows.filter((r) => r.discarded === 'yes')
-  const booked = active.filter((r) => BOOKED_STATES.has(r.state))
-  const quoted = active.filter((r) => QUOTED_STATES.has(r.state) || r.quote_sent_at)
-  const delivered = active.filter(
-    (r) =>
-      r.state === 'delivered' ||
-      r.state === 'invoiced' ||
-      r.state === 'closed' ||
-      Boolean(r.delivered_at),
-  )
-  const invoicesSent = active.filter(
-    (r) => r.invoice_status === 'sent' || r.invoice_status === 'paid' || r.invoice_sent_at,
-  )
+/** "2 skids", "3 pallets", "1 crate" — a count of things written in plain words. */
+const PIECE_WORDS =
+  /\b(\d{1,4})\s*(?:x\s*)?(?:skids?|pallets?|crates?|boxes|box|pieces?|pcs?|cartons?|drums?|totes?|cases?|bags?)\b/gi
+/** "400 lb", "1,200 lbs", "180 kg" — a weight written in plain words. */
+const WEIGHT_WORDS = /\b(\d[\d,]*(?:\.\d+)?)\s*(lbs?|pounds?|kgs?|kilograms?)\b(\s*(?:each|ea)\b)?/i
+const LB_PER_KG = 2.20462
 
-  const sumCol = (col: AllTimeColumn) =>
-    active.reduce((s, r) => {
-      const n = Number(r[col])
-      return s + (Number.isFinite(n) ? n : 0)
-    }, 0)
+/**
+ * Pieces and weight from one line that gives no dimensions, read as written:
+ * "1 crate 400 lb" is 1 piece and 400 lb, "2 skids 600 lb each" is 2 and 1,200.
+ */
+function plainCargo(line: string): { pieces: number; weight: number } {
+  let pieces = 0
+  for (const m of line.matchAll(PIECE_WORDS)) pieces += Number(m[1]) || 0
+  let weight = 0
+  const w = WEIGHT_WORDS.exec(line)
+  if (w) {
+    const n = Number(w[1]!.replace(/,/g, ''))
+    const lb = /^k/i.test(w[2]!) ? n * LB_PER_KG : n
+    weight = w[3] && pieces > 1 ? lb * pieces : lb
+  }
+  return { pieces, weight }
+}
 
-  const avgOf = (vals: number[]) =>
-    vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null
+function whatMoved(trip: LogTripInput): {
+  people: number | null
+  pieces: number | null
+  weight_lb: number | null
+  cargo: string
+} {
+  const paxOnLegs = Math.max(0, ...(trip.quick?.legs ?? []).map((l) => Number(l.pax) || 0))
+  const named = trip.passengers?.length ?? 0
+  const people = Math.max(paxOnLegs, named) || null
 
-  const quoteMins = active
-    .map((r) => Number(r.minutes_to_quote))
-    .filter((n) => Number.isFinite(n) && n >= 0)
-  const bookMins = active
-    .map((r) => Number(r.minutes_request_to_book))
-    .filter((n) => Number.isFinite(n) && n >= 0)
-  const ttp = active
-    .map((r) => Number(r.time_to_position_min))
-    .filter((n) => Number.isFinite(n) && n >= 0)
-
-  const depSamples = active.filter((r) => r.on_time_departure === 'yes' || r.on_time_departure === 'no')
-  const arrSamples = active.filter((r) => r.on_time_arrival === 'yes' || r.on_time_arrival === 'no')
-  const depOn = depSamples.filter((r) => r.on_time_departure === 'yes').length
-  const arrOn = arrSamples.filter((r) => r.on_time_arrival === 'yes').length
-  const sample = Math.max(depSamples.length, arrSamples.length)
+  const lines = uniqueLines([trip.quick?.notes, trip.payload_summary, trip.portal_cargo?.dims])
+  let pieces = 0
+  let weight = 0
+  for (const line of lines) {
+    const sized = parseDims(line).pieces
+    if (sized.length) {
+      // The dims parser gives the weight of one piece and how many there are.
+      for (const p of sized) {
+        const n = p.count > 0 ? p.count : 1
+        pieces += n
+        if (p.weight_lbs > 0) weight += p.weight_lbs * n
+      }
+    } else {
+      const plain = plainCargo(line)
+      pieces += plain.pieces
+      weight += plain.weight
+    }
+  }
+  const portalWeight = Number(trip.portal_cargo?.total_weight_lbs)
+  if (Number.isFinite(portalWeight) && portalWeight > 0) weight = portalWeight
 
   return {
-    trips_total: rows.length,
-    trips_active: active.length,
-    trips_booked: booked.length,
-    trips_quoted: quoted.length,
-    trips_discarded: discarded.length,
-    trips_delivered: delivered.length,
-    invoices_sent: invoicesSent.length,
-    revenue_total: Math.round(sumCol('client_price') * 100) / 100,
-    vendor_cost_total: Math.round(sumCol('vendor_cost') * 100) / 100,
-    margin_total: Math.round(sumCol('margin') * 100) / 100,
-    avg_minutes_to_quote: avgOf(quoteMins),
-    avg_minutes_request_to_book: avgOf(bookMins),
-    avg_time_to_position_min: avgOf(ttp),
-    on_time_departure_pct:
-      depSamples.length === 0
-        ? null
-        : Math.round((100 * depOn) / depSamples.length),
-    on_time_arrival_pct:
-      arrSamples.length === 0
-        ? null
-        : Math.round((100 * arrOn) / arrSamples.length),
-    on_time_sample: sample,
-    adsb_tracked: active.filter((r) => r.adsb_actuals_logged === 'yes').length,
+    people,
+    pieces: pieces || null,
+    weight_lb: weight ? Math.round(weight) : null,
+    cargo: text(trip.payload_summary) || lines[0] || '',
   }
 }
 
-export function allTimeRowsToCsv(rows: AllTimeTripRow[]): string {
-  const lines = [ALL_TIME_COLUMNS.join(',')]
+function quoteOptionsFromPayload(raw: unknown): LogQuoteOption[] {
+  if (!Array.isArray(raw)) return []
+  return raw.map((o) => {
+    const opt = (o ?? {}) as Record<string, unknown>
+    return {
+      label: text(opt.label),
+      price: money(opt.client_total ?? opt.price),
+      aircraft_type: text(opt.type_name ?? opt.aircraft_type),
+    }
+  })
+}
+
+/**
+ * Every quote sent on a trip, oldest first.
+ *
+ * Reads the `quote_sent` moments (time, price and options). Quotes sent
+ * before those were recorded only left a `hard_quote_sent` stamp with no
+ * price, so the price is filled in only for the one still on the trip.
+ */
+export function quotesFromTrip(trip: LogTripInput): LogQuote[] {
+  const events = sortedEvents(trip.events)
+  const out: LogQuote[] = []
+  const seenMoment = new Set<string>()
+
+  // A price the desk locked in without sending it (the client said yes on
+  // the phone) is not a quote that went out.
+  const notSent: string[] = []
+  const wentOut = (e: EventLike) =>
+    e.payload?.to_client !== false && e.payload?.notify_client !== false
+
+  for (const e of events) {
+    if (e.kind !== MOMENT_QUOTE_SENT) continue
+    const at = iso(e.payload?.sent_at) || iso(e.at)
+    if (!at) continue
+    if (!wentOut(e)) {
+      notSent.push(at)
+      continue
+    }
+    // The same moment can be on the trip twice: once from this device and
+    // once read back from the database.
+    const key = text(e.payload?.moment_id) || `${at.slice(0, 19)}|${String(e.payload?.total ?? '')}`
+    if (seenMoment.has(key)) continue
+    seenMoment.add(key)
+    const options = quoteOptionsFromPayload(e.payload?.options)
+    out.push({
+      at,
+      price: money(e.payload?.total) ?? lowestPrice(options),
+      options,
+    })
+  }
+
+  const near = (a: string, b: string) => Math.abs((ms(a) ?? 0) - (ms(b) ?? 0)) < 5_000
+  const current = trip.hard_quote
+  const currentAt = iso(current?.sent_at)
+  const currentOptions: LogQuoteOption[] = (current?.options ?? []).map((o) => ({
+    label: text(o.label),
+    price: money(o.client_total),
+    aircraft_type: text(o.type_name),
+  }))
+
+  for (const e of events) {
+    if (e.kind !== 'hard_quote_sent') continue
+    const at = iso(e.at)
+    if (!at || out.some((q) => near(q.at, at))) continue
+    if (!wentOut(e)) {
+      notSent.push(at)
+      continue
+    }
+    const isCurrent = Boolean(currentAt) && near(currentAt, at)
+    out.push({
+      at,
+      price: isCurrent ? money(current?.total) : null,
+      options: isCurrent ? currentOptions : [],
+    })
+  }
+
+  if (
+    currentAt &&
+    !out.some((q) => near(q.at, currentAt)) &&
+    !notSent.some((at) => near(at, currentAt))
+  ) {
+    out.push({ at: currentAt, price: money(current?.total), options: currentOptions })
+  }
+
+  return out.sort((a, b) => (ms(a.at) ?? 0) - (ms(b.at) ?? 0))
+}
+
+function lowestPrice(options: LogQuoteOption[]): number | null {
+  const prices = options.map((o) => o.price).filter((p): p is number => p != null)
+  return prices.length ? Math.min(...prices) : null
+}
+
+function sourceOf(
+  trip: LogTripInput,
+  events: EventLike[],
+  extras: LogTripExtras | undefined,
+): LogSource {
+  const logged = firstOf(events, [MOMENT_REQUEST_LOGGED])
+  const said = text(logged?.payload?.source)
+  if (said === 'portal' || said === 'new_job' || said === 'email') return said
+  if (extras?.request?.source === 'portal') return 'portal'
+  if (firstOf(events, ['created_from_request'])) return 'portal'
+  if (firstOf(events, ['quick_dispatch', 'desk_scratch_spool', 'created_from_estimate'])) {
+    return 'new_job'
+  }
+  if (trip.quick) return 'new_job'
+  return ''
+}
+
+/**
+ * Whether pasted notes look like a forwarded email rather than call notes:
+ * they carry an email header (From: with Subject: or Sent: / Date: / To:).
+ */
+export function looksLikeEmail(notes: string): boolean {
+  const lines = notes.split(/\r?\n/).map((l) => l.trim())
+  const has = (re: RegExp) => lines.some((l) => re.test(l))
+  if (!has(/^from:\s*\S+/i)) return false
+  return has(/^subject:\s*\S+/i) || has(/^(sent|date|to):\s*\S+/i)
+}
+
+/* ------------------------------------------------------------------ */
+/* Row building                                                        */
+/* ------------------------------------------------------------------ */
+
+/** Build the log row for one trip. */
+export function buildLogRow(trip: LogTripInput, extras?: LogTripExtras): LogRow {
+  const events = sortedEvents(trip.events)
+  const quick = trip.quick ?? null
+  const air = airLeg(trip)
+
+  /* Request ---------------------------------------------------------- */
+  const logged = firstOf(events, [MOMENT_REQUEST_LOGGED])
+  const receivedAt =
+    iso(logged?.payload?.received_at) ||
+    iso(extras?.request?.created_at) ||
+    iso(logged?.at) ||
+    iso(extras?.created_at) ||
+    iso(events[0]?.at)
+
+  /* Route ------------------------------------------------------------ */
+  const quickLegs = quick?.legs ?? []
+  const lane =
+    text(trip.lane) ||
+    quickLegs.map((l) => `${text(l.origin_icao) || '?'}→${text(l.dest_icao) || '?'}`).join(' · ')
+  const ends = routeEnds(lane)
+  const from = text(quickLegs[0]?.origin_icao) || ends.from || text(air?.origin)
+  const to =
+    text(quickLegs[quickLegs.length - 1]?.dest_icao) || ends.to || text(air?.dest)
+
+  /* Quotes ----------------------------------------------------------- */
+  const quotes = quotesFromTrip(trip)
+  const latestQuote = quotes[quotes.length - 1] ?? null
+
+  /* Booked ----------------------------------------------------------- */
+  const everBooked =
+    BOOKED_OR_LATER.has(trip.state) ||
+    Boolean(enteredState(events, 'booked', 'first')) ||
+    Boolean(firstOf(events, [MOMENT_JOB_BOOKED, 'quick_dispatch']))
+  const bookedAt = everBooked
+    ? iso(enteredState(events, 'booked', 'first')?.at) ||
+      iso(firstOf(events, [MOMENT_JOB_BOOKED])?.at) ||
+      iso(firstOf(events, ['quick_dispatch', 'desk_approve_trip', 'hard_quote_accepted'])?.at) ||
+      iso(trip.hard_quote?.accepted_at)
+    : ''
+
+  /* Operator and aircraft -------------------------------------------- */
+  const selected = (trip.offers ?? []).filter((o) => o.state === 'selected')
+  const unique = (values: Array<string | null | undefined>) => [
+    ...new Set(values.map((v) => text(v)).filter(Boolean)),
+  ]
+  const hqOptions = trip.hard_quote?.options ?? []
+  const operator =
+    text(quick?.operator_name) ||
+    unique(selected.map((o) => o.operator_name)).join(' / ') ||
+    unique(hqOptions.map((o) => o.operator_name)).join(' / ')
+  const aircraftType =
+    text(quick?.aircraft_type) ||
+    unique(selected.map((o) => o.type_name)).join(' / ') ||
+    unique(hqOptions.map((o) => o.type_name)).join(' / ')
+  const tail =
+    text(quick?.tail) ||
+    unique(selected.map((o) => o.tail)).join(' / ') ||
+    unique(hqOptions.map((o) => o.tail)).join(' / ')
+
+  /* Airborne and landed ---------------------------------------------- */
+  const feedUp = lastOf(events, [MOMENT_AIRBORNE])
+  const feedDown = lastOf(events, [MOMENT_LANDED])
+  const adsbUp = [...events]
+    .reverse()
+    .find((e) => e.kind === 'adsb_actual_applied' && iso(e.payload?.takeoff))
+  const adsbDown = [...events]
+    .reverse()
+    .find((e) => e.kind === 'adsb_actual_applied' && iso(e.payload?.dest_landing))
+  const feedTakeoff = iso(feedUp?.payload?.at) || iso(adsbUp?.payload?.takeoff)
+  const feedLanding = iso(feedDown?.payload?.at) || iso(adsbDown?.payload?.dest_landing)
+  const startedAt = iso(enteredState(events, 'in_progress', 'first')?.at)
+
+  let airborneAt = ''
+  let airborneFrom: LogRow['airborne_from'] = ''
+  if (feedTakeoff) {
+    airborneAt = feedTakeoff
+    airborneFrom = 'feed'
+  } else if (iso(air?.actual_start)) {
+    airborneAt = iso(air?.actual_start)
+  } else if (startedAt) {
+    airborneAt = startedAt
+    airborneFrom = 'staff'
+  }
+  const landedAt = feedLanding || iso(air?.actual_end)
+  const deliveredAt = iso(enteredState(events, 'delivered', 'first')?.at)
+
+  /* Outcome ---------------------------------------------------------- */
+  const discardEvent = lastOf(events, ['trip_discarded'])
+  const discardedAt = iso(extras?.discarded_at) || iso(discardEvent?.at)
+  const deleted = Boolean(extras?.discarded_at) || Boolean(discardEvent)
+
+  let outcome: LogOutcome
+  let reason = ''
+  let endedAt = ''
+  if (deleted) {
+    outcome = 'deleted'
+    endedAt = discardedAt
+    reason = text(discardEvent?.payload?.reason)
+  } else if (trip.state === 'lost') {
+    const ev = enteredState(events, 'lost', 'last')
+    outcome = 'lost'
+    endedAt = iso(ev?.at)
+    reason =
+      text(trip.lost_reason) ||
+      text(ev?.payload?.reason) ||
+      (trip.hard_quote?.client_decision === 'declined' ? 'Client declined the quote' : '')
+  } else if (trip.state === 'cancelled') {
+    const ev = enteredState(events, 'cancelled', 'last')
+    outcome = 'cancelled'
+    endedAt = iso(ev?.at)
+    reason = text(ev?.payload?.reason)
+  } else if (trip.state === 'delivered' || trip.state === 'invoiced' || trip.state === 'closed') {
+    outcome = 'delivered'
+  } else if (trip.state === 'in_progress') {
+    outcome = 'flown'
+  } else if (trip.state === 'booked') {
+    // Still booked on the board, but a takeoff or landing was already recorded.
+    outcome = airborneAt || landedAt ? 'flown' : 'booked'
+  } else if (quotes.length > 0) {
+    outcome = 'quoted'
+    if (trip.hard_quote?.client_decision === 'declined') reason = 'Client declined the quote'
+  } else {
+    outcome = 'no_quote'
+  }
+
+  /* Money ------------------------------------------------------------ */
+  const fin = extras?.financial ?? null
+  let clientPrice: number | null = null
+  let operatorCost: number | null = null
+  if (everBooked) {
+    clientPrice =
+      money(fin?.client_price) ??
+      money(quick?.client_price) ??
+      money(trip.hard_quote?.total) ??
+      money(trip.invoice?.total)
+    operatorCost =
+      money(fin?.operator_cost) ??
+      money(quick?.vendor_cost) ??
+      (selected.length === 1 ? money(selected[0]!.price_net) : null)
+  }
+  const margin =
+    clientPrice != null && operatorCost != null
+      ? Math.round((clientPrice - operatorCost) * 100) / 100
+      : null
+
+  /* Referral --------------------------------------------------------- */
+  const referral =
+    text(trip.referral?.name) || text(quick?.referred_by) || text(fin?.referral_name)
+  const referralId = text(trip.referral?.id) || text(quick?.referral_id)
+  const pct = Number(trip.referral?.percent)
+  const referralPercent = Number.isFinite(pct) && trip.referral?.percent != null ? pct : null
+
+  /* Trip date -------------------------------------------------------- */
+  const tripDate =
+    iso(air?.actual_start).slice(0, 10) ||
+    iso(air?.est_start).slice(0, 10) ||
+    (/^\d{4}-\d{2}-\d{2}/.test(text(quickLegs[0]?.date)) ? text(quickLegs[0]?.date).slice(0, 10) : '') ||
+    bookedAt.slice(0, 10) ||
+    receivedAt.slice(0, 10)
+
+  const moved = whatMoved(trip)
+
+  return {
+    trip_id: trip.id,
+    trip: text(trip.code) || (trip.ref != null ? `T-${trip.ref}` : ''),
+    received_at: receivedAt,
+    source: sourceOf(trip, events, extras),
+    client: text(trip.client_name) || text(quick?.client_name),
+    from,
+    to,
+    route: lane,
+    people: moved.people,
+    pieces: moved.pieces,
+    weight_lb: moved.weight_lb,
+    cargo: moved.cargo,
+    quotes,
+    quote_count: quotes.length,
+    quote_sent_at: latestQuote?.at ?? '',
+    quote_price: latestQuote?.price ?? null,
+    outcome,
+    outcome_reason: reason,
+    booked_at: bookedAt,
+    operator,
+    aircraft_type: aircraftType,
+    tail,
+    airborne_at: airborneAt,
+    airborne_from: airborneFrom,
+    landed_at: landedAt,
+    delivered_at: deliveredAt,
+    ended_at: endedAt,
+    client_price: clientPrice,
+    operator_cost: operatorCost,
+    margin,
+    referral,
+    referral_id: referralId,
+    referral_percent: referralPercent,
+    trip_date: tripDate,
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Words                                                               */
+/* ------------------------------------------------------------------ */
+
+export function outcomeLabel(outcome: LogOutcome): string {
+  switch (outcome) {
+    case 'no_quote':
+      return 'No quote yet'
+    case 'quoted':
+      return 'Quoted, not booked'
+    case 'booked':
+      return 'Booked'
+    case 'flown':
+      return 'Flown'
+    case 'delivered':
+      return 'Delivered'
+    case 'lost':
+      return 'Lost'
+    case 'cancelled':
+      return 'Cancelled'
+    case 'deleted':
+      return 'Deleted'
+  }
+}
+
+/** The outcome with its reason, when one was recorded: "Lost: client went by truck". */
+export function outcomeWords(row: Pick<LogRow, 'outcome' | 'outcome_reason'>): string {
+  const label = outcomeLabel(row.outcome)
+  return row.outcome_reason ? `${label}: ${row.outcome_reason}` : label
+}
+
+export function sourceLabel(source: LogSource): string {
+  if (source === 'portal') return 'Portal'
+  if (source === 'new_job') return 'Phone / New job'
+  if (source === 'email') return 'Email'
+  return ''
+}
+
+export function airborneFromLabel(from: LogRow['airborne_from']): string {
+  if (from === 'feed') return 'Flight feed'
+  if (from === 'staff') return 'Staff marked'
+  return ''
+}
+
+export const OUTCOME_FILTERS: ReadonlyArray<{ id: LogOutcomeFilter; label: string }> = [
+  { id: 'all', label: 'All outcomes' },
+  { id: 'quoted', label: 'Quoted, not booked' },
+  { id: 'booked', label: 'Booked' },
+  { id: 'flown', label: 'Flown' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'lost_cancelled', label: 'Lost or cancelled' },
+  { id: 'deleted', label: 'Deleted' },
+  { id: 'no_quote', label: 'No quote yet' },
+]
+
+/* ------------------------------------------------------------------ */
+/* Local time                                                          */
+/* ------------------------------------------------------------------ */
+
+function zoneParts(isoUtc: string, timeZone: string): Record<string, string> | null {
+  const t = ms(isoUtc)
+  if (t == null) return null
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(t))
+    const out: Record<string, string> = {}
+    for (const p of parts) out[p.type] = p.value
+    return out
+  } catch {
+    return null
+  }
+}
+
+/** "2026-03-09 14:05" in the given time zone ('' when there is no time). */
+export function localStamp(isoUtc: string, timeZone: string): string {
+  const p = zoneParts(isoUtc, timeZone)
+  if (!p) return ''
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`
+}
+
+/** "2026-03-09 19:05" in UTC ('' when there is no time). */
+export function utcStamp(isoUtc: string): string {
+  const t = ms(isoUtc)
+  if (t == null) return ''
+  return new Date(t).toISOString().slice(0, 16).replace('T', ' ')
+}
+
+/** The local calendar day (yyyy-mm-dd) a UTC time falls on. */
+export function localDay(isoUtc: string, timeZone: string): string {
+  return localStamp(isoUtc, timeZone).slice(0, 10)
+}
+
+/** First and last day (yyyy-mm-dd) of the month a day falls in. */
+export function monthRange(day: string): { from: string; to: string } {
+  const m = /^(\d{4})-(\d{2})/.exec(day)
+  if (!m) return { from: '', to: '' }
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const mm = String(month).padStart(2, '0')
+  return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, '0')}` }
+}
+
+/* ------------------------------------------------------------------ */
+/* Filters and sorting                                                 */
+/* ------------------------------------------------------------------ */
+
+export type LogFilter = {
+  /** First local day to include (yyyy-mm-dd). Blank = no start. */
+  from?: string
+  /** Last local day to include (yyyy-mm-dd). Blank = no end. */
+  to?: string
+  outcome?: LogOutcomeFilter
+  client?: string
+  operator?: string
+  search?: string
+  /** IANA time zone the date range is read in. */
+  timeZone: string
+}
+
+/** The time a row is filed under: when the request came in, else the next thing known. */
+export function rowTime(row: LogRow): string {
+  return (
+    row.received_at ||
+    row.quote_sent_at ||
+    row.booked_at ||
+    row.airborne_at ||
+    row.delivered_at ||
+    row.ended_at
+  )
+}
+
+/**
+ * A quote went out and the job never booked. That is a quote still waiting,
+ * and also one whose trip was later marked lost or deleted — both are "quotes
+ * that went out and did not book".
+ */
+export function quotedNotBooked(row: Pick<LogRow, 'outcome' | 'quote_count' | 'booked_at'>): boolean {
+  if (row.outcome === 'quoted') return true
+  if (row.quote_count === 0 || row.booked_at) return false
+  return row.outcome === 'lost' || row.outcome === 'deleted'
+}
+
+export function matchesOutcome(
+  row: Pick<LogRow, 'outcome' | 'quote_count' | 'booked_at'>,
+  filter: LogOutcomeFilter | undefined,
+): boolean {
+  if (!filter || filter === 'all') return true
+  if (filter === 'quoted') return quotedNotBooked(row)
+  if (filter === 'lost_cancelled') return row.outcome === 'lost' || row.outcome === 'cancelled'
+  return row.outcome === filter
+}
+
+function searchText(row: LogRow): string {
+  return [
+    row.trip,
+    row.client,
+    row.from,
+    row.to,
+    row.route,
+    row.cargo,
+    row.operator,
+    row.aircraft_type,
+    row.tail,
+    row.referral,
+    row.outcome_reason,
+    outcomeLabel(row.outcome),
+    sourceLabel(row.source),
+  ]
+    .join(' ')
+    .toLowerCase()
+}
+
+/** The rows a set of filters leaves. A row with no time at all is never hidden by the dates. */
+export function filterLogRows(rows: readonly LogRow[], filter: LogFilter): LogRow[] {
+  const words = (filter.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  const client = (filter.client ?? '').trim().toLowerCase()
+  const operator = (filter.operator ?? '').trim().toLowerCase()
+  return rows.filter((row) => {
+    if (!matchesOutcome(row, filter.outcome)) return false
+    if (client && row.client.trim().toLowerCase() !== client) return false
+    if (operator && !row.operator.toLowerCase().split(' / ').includes(operator)) return false
+    const at = rowTime(row)
+    if (at && (filter.from || filter.to)) {
+      const day = localDay(at, filter.timeZone)
+      if (filter.from && day < filter.from) return false
+      if (filter.to && day > filter.to) return false
+    }
+    if (words.length) {
+      const hay = searchText(row)
+      if (!words.every((w) => hay.includes(w))) return false
+    }
+    return true
+  })
+}
+
+/** Names for the client and operator pickers, A to Z. */
+export function distinctValues(rows: readonly LogRow[], key: 'client' | 'operator'): string[] {
+  const seen = new Map<string, string>()
   for (const row of rows) {
-    lines.push(ALL_TIME_COLUMNS.map((c) => csvEscape(row[c] ?? '')).join(','))
+    const values = key === 'operator' ? row.operator.split(' / ') : [row.client]
+    for (const v of values) {
+      const name = v.trim()
+      if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name)
+    }
   }
-  return lines.join('\n') + '\n'
+  return [...seen.values()].sort((a, b) => a.localeCompare(b))
 }
 
-export function sortAllTimeRows(rows: AllTimeTripRow[]): AllTimeTripRow[] {
+export type LogColumnKind = 'text' | 'time' | 'money' | 'number'
+
+export type LogColumn = {
+  key: LogSortKey
+  label: string
+  kind: LogColumnKind
+}
+
+export type LogSortKey =
+  | 'received_at'
+  | 'source'
+  | 'trip'
+  | 'client'
+  | 'from'
+  | 'to'
+  | 'people'
+  | 'pieces'
+  | 'weight_lb'
+  | 'quote_sent_at'
+  | 'quote_price'
+  | 'outcome'
+  | 'booked_at'
+  | 'operator'
+  | 'aircraft_type'
+  | 'tail'
+  | 'airborne_at'
+  | 'landed_at'
+  | 'delivered_at'
+  | 'client_price'
+  | 'operator_cost'
+  | 'margin'
+  | 'referral'
+
+/** The table's columns, left to right. */
+export const LOG_COLUMNS: readonly LogColumn[] = [
+  { key: 'received_at', label: 'Request received', kind: 'time' },
+  { key: 'source', label: 'Came from', kind: 'text' },
+  { key: 'trip', label: 'Trip', kind: 'text' },
+  { key: 'client', label: 'Client', kind: 'text' },
+  { key: 'from', label: 'From', kind: 'text' },
+  { key: 'to', label: 'To', kind: 'text' },
+  { key: 'people', label: 'People', kind: 'number' },
+  { key: 'pieces', label: 'Pieces', kind: 'number' },
+  { key: 'weight_lb', label: 'Weight lb', kind: 'number' },
+  { key: 'quote_sent_at', label: 'Quote sent', kind: 'time' },
+  { key: 'quote_price', label: 'Quote price', kind: 'money' },
+  { key: 'outcome', label: 'Outcome', kind: 'text' },
+  { key: 'booked_at', label: 'Booked', kind: 'time' },
+  { key: 'operator', label: 'Operator', kind: 'text' },
+  { key: 'aircraft_type', label: 'Aircraft', kind: 'text' },
+  { key: 'tail', label: 'Tail', kind: 'text' },
+  { key: 'airborne_at', label: 'Airborne', kind: 'time' },
+  { key: 'landed_at', label: 'Landed', kind: 'time' },
+  { key: 'delivered_at', label: 'Delivered', kind: 'time' },
+  { key: 'client_price', label: 'Client price', kind: 'money' },
+  { key: 'operator_cost', label: 'Operator cost', kind: 'money' },
+  { key: 'margin', label: 'Margin', kind: 'money' },
+  { key: 'referral', label: 'Referral', kind: 'text' },
+]
+
+function sortValue(row: LogRow, key: LogSortKey): string | number | null {
+  if (key === 'outcome') return outcomeWords(row)
+  if (key === 'source') return sourceLabel(row.source)
+  const v = row[key]
+  if (typeof v === 'number') return v
+  if (v == null || v === '') return null
+  return String(v)
+}
+
+/** Sort by any column. Blanks always sink to the bottom, whichever way the sort runs. */
+export function sortLogRows(
+  rows: readonly LogRow[],
+  key: LogSortKey,
+  dir: 'asc' | 'desc',
+): LogRow[] {
+  const sign = dir === 'asc' ? 1 : -1
   return [...rows].sort((a, b) => {
-    const ta = Date.parse(a.request_logged_at || a.logged_at) || 0
-    const tb = Date.parse(b.request_logged_at || b.logged_at) || 0
-    return tb - ta
+    const x = sortValue(a, key)
+    const y = sortValue(b, key)
+    if (x == null && y == null) return 0
+    if (x == null) return 1
+    if (y == null) return -1
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * sign
+    return String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }) * sign
   })
 }
 
-export function formatKpiMinutes(m: number | null): string {
-  if (m == null) return '—'
-  if (m < 60) return `${m}m`
-  const h = Math.floor(m / 60)
-  const rem = m % 60
-  return rem ? `${h}h ${rem}m` : `${h}h`
+/* ------------------------------------------------------------------ */
+/* CSV                                                                 */
+/* ------------------------------------------------------------------ */
+
+function csvCell(value: string): string {
+  // A leading =, +, - or @ would run as a formula in a spreadsheet.
+  const safe = /^[=+\-@]/.test(value) && !/^-?\d+(\.\d+)?$/.test(value) ? `'${value}` : value
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-export function formatKpiPct(n: number | null): string {
-  if (n == null) return '—'
-  return `${n}%`
+function amount(n: number | null): string {
+  return n == null ? '' : n.toFixed(2)
 }
 
-export function formatKpiUsd(n: number): string {
-  return n.toLocaleString(undefined, {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  })
+function count(n: number | null): string {
+  return n == null ? '' : String(n)
+}
+
+function usd(n: number | null): string {
+  if (n == null) return 'price not recorded'
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+}
+
+/** Every quote on one line: "2026-03-09 19:05 UTC $18,500 (Option A King Air 350 $18,500)". */
+export function quotesSummary(quotes: readonly LogQuote[]): string {
+  return quotes
+    .map((q) => {
+      const options = q.options
+        .map((o) => [o.label, o.aircraft_type, o.price != null ? usd(o.price) : ''].filter(Boolean).join(' '))
+        .filter(Boolean)
+      const tail = options.length ? ` (${options.join('; ')})` : ''
+      return `${utcStamp(q.at)} UTC ${usd(q.price)}${tail}`
+    })
+    .join(' | ')
+}
+
+export const CSV_HEADERS: readonly string[] = [
+  'Trip',
+  'Request received (UTC)',
+  'Request received (local time)',
+  'Came from',
+  'Client',
+  'From',
+  'To',
+  'Route',
+  'People',
+  'Pieces',
+  'Weight (lb)',
+  'What moved',
+  'Quotes sent',
+  'Latest quote sent (UTC)',
+  'Latest quote sent (local time)',
+  'Latest quote price (USD)',
+  'All quotes',
+  'Outcome',
+  'Reason',
+  'Booked (UTC)',
+  'Booked (local time)',
+  'Operator',
+  'Aircraft type',
+  'Tail',
+  'Airborne (UTC)',
+  'Airborne (local time)',
+  'Airborne time from',
+  'Landed (UTC)',
+  'Landed (local time)',
+  'Delivered (UTC)',
+  'Delivered (local time)',
+  'Client price (USD)',
+  'Operator cost (USD)',
+  'Margin (USD)',
+  'Referral',
+  'Local time zone',
+]
+
+/** The CSV for exactly the rows given, in the order given. */
+export function logRowsToCsv(rows: readonly LogRow[], timeZone: string): string {
+  const lines = [CSV_HEADERS.map(csvCell).join(',')]
+  for (const r of rows) {
+    const cells = [
+      r.trip,
+      utcStamp(r.received_at),
+      localStamp(r.received_at, timeZone),
+      sourceLabel(r.source),
+      r.client,
+      r.from,
+      r.to,
+      r.route,
+      count(r.people),
+      count(r.pieces),
+      count(r.weight_lb),
+      r.cargo,
+      String(r.quote_count),
+      utcStamp(r.quote_sent_at),
+      localStamp(r.quote_sent_at, timeZone),
+      amount(r.quote_price),
+      quotesSummary(r.quotes),
+      outcomeLabel(r.outcome),
+      r.outcome_reason,
+      utcStamp(r.booked_at),
+      localStamp(r.booked_at, timeZone),
+      r.operator,
+      r.aircraft_type,
+      r.tail,
+      utcStamp(r.airborne_at),
+      localStamp(r.airborne_at, timeZone),
+      airborneFromLabel(r.airborne_from),
+      utcStamp(r.landed_at),
+      localStamp(r.landed_at, timeZone),
+      utcStamp(r.delivered_at),
+      localStamp(r.delivered_at, timeZone),
+      amount(r.client_price),
+      amount(r.operator_cost),
+      amount(r.margin),
+      r.referral,
+      timeZone,
+    ]
+    lines.push(cells.map(csvCell).join(','))
+  }
+  return lines.join('\r\n') + '\r\n'
 }

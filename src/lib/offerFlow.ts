@@ -22,6 +22,7 @@ import {
   standDownEmail,
   DISCLOSURE_295_24_TEMPLATE,
 } from '@/domain/offers'
+import { MOMENT_QUOTE_SENT } from '@/domain/allTimeInfo'
 import { ONFLY_INFO_BCC } from '@/domain/onflyEmails'
 import { absoluteAppUrl, appPublicUrl } from '@/lib/appUrl'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
@@ -33,6 +34,7 @@ import {
   getTrip,
   mutateTrip,
   payloadKindOf,
+  recordTripMoment,
   safeTransitionTrip,
   type FeeScope,
   type OfferRow,
@@ -852,6 +854,24 @@ export async function selectOffersAndHardQuote(
       },
     })
   })
+
+  // All Time Info: when the quote went out and what it said. Client-safe on
+  // purpose (label, aircraft type, price) — never the operator or the cost.
+  recordTripMoment(
+    tripId,
+    MOMENT_QUOTE_SENT,
+    {
+      sent_at: sentAt,
+      total: primaryTotal,
+      to_client: notifyClient,
+      options: options.map((o) => ({
+        label: o.label,
+        client_total: o.client_total,
+        type_name: o.type_name,
+      })),
+    },
+    { at: sentAt },
+  )
 
   // Accept links must resolve on other devices — flush token + hard_quote
   // before email/SMS go out.

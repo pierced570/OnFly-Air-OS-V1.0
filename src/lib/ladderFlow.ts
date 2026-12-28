@@ -164,6 +164,8 @@ export async function createRoutedTripFromRequest(
     hard_deadline_at: row.hard_deadline_at || null,
     forklift_recommended: row.forklift_recommended,
     forklift_required: row.forklift_required,
+    request_source: row.source === 'portal' ? 'portal' : 'new_job',
+    request_received_at: row.created_at,
   })
 
   updateRequestStatus(row.id, 'quoted')

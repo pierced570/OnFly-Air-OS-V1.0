@@ -14,9 +14,11 @@ import {
 import { feedPositioningPending } from '@/domain/adsbFeedActuals'
 import { applyActual } from '@/domain/etaChain'
 import { applyChainToLegs } from '@/domain/tripLegs'
+import { MOMENT_AIRBORNE, MOMENT_LANDED } from '@/domain/allTimeInfo'
 import {
   getTrip,
   mutateTrip,
+  recordTripMoment,
   safeTransitionTrip,
   type TripStoreRow,
 } from '@/lib/tripStore'
@@ -101,27 +103,25 @@ export function applyAdsbActualsToTrip(
       if (fresh) void m.persistTripSnapshot(fresh).catch(() => {})
     })
 
-    void import('@/lib/allTimeInfoStore')
-      .then((m) => {
-        const takeoff = proposal.takeoffAt
-        const landing = proposal.destLandingAt
-        m.logAllTimeEvent({
-          kind: 'adsb_actual',
-          trip_id: tripId,
-          trip_code: getTrip(tripId)?.code ?? null,
-          summary: `ADS-B actuals · ${adsb?.tail ?? 'tail?'} · up ${takeoff ?? '—'} · down ${landing ?? '—'}`,
-          payload: {
-            updates: updates.length,
-            takeoff,
-            landing,
-            air_time_min: proposal.airTimeMin,
-          },
-          at: nowIso,
-        })
-        const fresh = getTrip(tripId)
-        if (fresh) m.syncTripToAllTime(fresh)
-      })
-      .catch(() => {})
+    // All Time Info: the actual takeoff and landing the feed just gave, once each.
+    for (const u of updates) {
+      if (u.actual_start) {
+        recordTripMoment(
+          tripId,
+          MOMENT_AIRBORNE,
+          { at: u.actual_start, source: 'feed' },
+          { at: nowIso, actor: 'system' },
+        )
+      }
+      if (u.actual_end && u.actual_end === proposal.destLandingAt) {
+        recordTripMoment(
+          tripId,
+          MOMENT_LANDED,
+          { at: u.actual_end, source: 'feed' },
+          { at: nowIso, actor: 'system' },
+        )
+      }
+    }
   }
 
   maybeDeliverAfterDestDwell(tripId, proposal, nowIso)
