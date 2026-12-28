@@ -1,5 +1,5 @@
 /**
- * Money → Exceptions → "Invoices from email".
+ * Financials → Invoices from operators → "Invoices from email".
  *
  * Turns on the mailbox hand-off: a person makes a key here, pastes the script
  * it comes in into the mailbox's own Google account, and from then on operator
