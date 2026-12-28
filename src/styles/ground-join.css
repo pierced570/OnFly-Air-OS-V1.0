@@ -46,3 +46,13 @@
 .gj-review dt{font:400 12.5px/1.4 var(--ofa-font);color:var(--ofa-mute)}
 .gj-review dd{margin:0;font:400 13.5px/1.4 var(--ofa-font);color:var(--ofa-ink);overflow-wrap:anywhere;white-space:pre-line}
 .gj-review-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.gj-dev{border:1px dashed rgba(255,255,255,.2);border-radius:10px;padding:10px 12px}
+/* Sign-ups kept on file, listed on the Ground tab */
+.gj-count{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--ofa-gold-2);color:#0c0c0e;font:600 12px/1.5 var(--ofa-font);letter-spacing:0}
+.gj-signups{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.gj-signups > li{border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(0,0,0,.22);min-width:0}
+.gj-signup-row{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:none;border:0;color:var(--ofa-ink);text-align:left;cursor:pointer}
+.gj-signup-row strong{display:block;font:600 14.5px/1.3 var(--ofa-font);overflow-wrap:anywhere}
+.gj-signup-row small{display:block;margin-top:2px;font:400 12.5px/1.4 var(--ofa-font);color:var(--ofa-mute);overflow-wrap:anywhere}
+.gj-signup-go{flex:none;font:500 13px/1 var(--ofa-font);color:var(--ofa-gold-2)}
+.gj-signup-body{display:grid;gap:12px;padding:12px 14px 14px;border-top:1px solid rgba(255,255,255,.08)}

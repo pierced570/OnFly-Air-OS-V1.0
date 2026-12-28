@@ -2,15 +2,16 @@
  * Public ground carrier sign-up — /ground/join.
  *
  * One scrolling screen a driver can fill in with one hand. On send, the
- * answers go to OnFly dispatch by email with an "Add to directory" link.
- * When email is not live or the send fails the page says so and opens the
- * carrier's own mail app instead — it never claims a send that did not happen.
+ * answers are put on file for staff (the Ground tab) and emailed to OnFly
+ * dispatch with an "Add to directory" link. When neither reaches OnFly the
+ * page says so and opens the carrier's own mail app instead — it never
+ * claims a send that did not happen.
  */
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { BrandLockup } from '@/components/BrandLockup'
 import { GeneratedPictureTile } from '@/components/GeneratedPictureTile'
+import { BRAND_PHONE, BRAND_PHONE_E164 } from '@/domain/brand'
 import { signupVehiclePictureName } from '@/domain/generatedPictures'
 import {
   GROUND_SIGNUP_LIMITS,
@@ -22,7 +23,11 @@ import {
   type GroundSignupErrors,
   type GroundSignupVehicleKey,
 } from '@/domain/groundSignup'
-import { submitGroundSignup, type GroundSignupSend } from '@/lib/groundSignupSend'
+import {
+  groundSignupReachedOnFly,
+  submitGroundSignup,
+  type GroundSignupSend,
+} from '@/lib/groundSignupSend'
 import '@/styles/ground-join.css'
 
 type TextKey = {
@@ -183,15 +188,32 @@ export default function GroundJoinPage() {
   if (done) {
     const { signup, send } = done
     const first = signup.contact.split(' ')[0]
+    const received = groundSignupReachedOnFly(send)
+    // A build with no database and no email (a developer's machine): kept here so the rest can be tried.
+    const testOnly = !received && send.saved === 'browser'
     return (
       <Shell>
-        {send.sent ? (
+        {received || testOnly ? (
           <>
             <Header
               kicker="Received"
               title={`You are on our list, ${first}.`}
               sub={`OnFly dispatch has your details. We will call ${signup.phone} when a load fits what you drive.`}
             />
+            <section className="g-panel g-panel--dense gj-sec" data-testid="gj-done">
+              <p className="g-body" style={{ margin: 0, fontSize: 14 }}>
+                There is nothing else to do. Questions? Call us any time.
+              </p>
+              <a className="g-btn" href={`tel:${BRAND_PHONE_E164}`} data-testid="gj-call">
+                Call OnFly Air {BRAND_PHONE}
+              </a>
+            </section>
+            {testOnly ? (
+              <p className="gj-fine gj-dev" data-testid="gj-dev-note">
+                Test mode: this build has no database and no email, so your details were kept in this
+                browser only. Open Network, then Ground, in this same browser to see them.
+              </p>
+            ) : null}
           </>
         ) : (
           <>
@@ -241,24 +263,16 @@ export default function GroundJoinPage() {
           </>
         )}
 
-        <section className="g-panel g-panel--dense gj-sec">
-          <h2>
-            Get set up to be paid
-            <small>We need a W-9 and where to send payment before your first load.</small>
-          </h2>
-          <Link className="g-btn" to="/vendor" data-testid="gj-w9">
-            W-9 and banking
-          </Link>
-        </section>
-
-        <button
-          type="button"
-          className="gj-link"
-          style={{ justifySelf: 'center' }}
-          onClick={() => setDone(null)}
-        >
-          Change my answers
-        </button>
+        {received || testOnly ? null : (
+          <button
+            type="button"
+            className="gj-link"
+            style={{ justifySelf: 'center' }}
+            onClick={() => setDone(null)}
+          >
+            Change my answers
+          </button>
+        )}
       </Shell>
     )
   }
