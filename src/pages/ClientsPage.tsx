@@ -17,6 +17,7 @@ import {
   sendClientOnboardInvite,
 } from '@/lib/clientOnboardEmail'
 import { ClientDetailPanel } from '@/pages/clients/ClientDetailPanel'
+import { ClientSignupInbox } from '@/pages/clients/ClientSignupInbox'
 import { PortalAccessPanel } from '@/pages/clients/PortalAccessPanel'
 
 const input =
@@ -88,8 +89,8 @@ function ClientInvitePanel({ onClose }: { onClose: () => void }) {
           </div>
           <p className="mt-1 text-xs text-muted">
             Sends the public{' '}
-            <span className="avionic text-cream">/client</span> form — company,
-            people, pay terms, routing rules.
+            <span className="avionic text-cream">/client</span> form: company,
+            name, email, phone and where invoices go. About a minute.
             {!live && realFlag
               ? ' Email delivery needs Supabase keys configured.'
               : ''}
@@ -297,7 +298,7 @@ export default function ClientsPage() {
           <h1 className="mt-1 text-xl font-semibold text-cream">Clients</h1>
           <p className="mt-1 max-w-xl text-xs text-muted">
             Company profile, contacts, bases, billing, portal access, and
-            standing rules — same subjects as the public /client form.
+            standing rules.
           </p>
           {seedNote && (
             <p className="mt-2 text-[11px] text-gold/90">{seedNote}</p>
@@ -333,6 +334,14 @@ export default function ClientsPage() {
           </button>
         </div>
       </header>
+
+      <ClientSignupInbox
+        clients={clients}
+        onFiled={(id) => {
+          setSelectedId(id)
+          setPhoneOpen(true)
+        }}
+      />
 
       {inviteOpen && <ClientInvitePanel onClose={() => setInviteOpen(false)} />}
       {portalOpen && (

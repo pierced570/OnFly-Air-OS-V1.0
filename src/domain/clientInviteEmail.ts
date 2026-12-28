@@ -79,7 +79,7 @@ export function renderClientInviteEmailText(tpl: ClientInviteTemplate): string {
     ? `Hello ${tpl.recipientName.trim()},`
     : 'Hello,'
   const company = tpl.companyName?.trim() || 'your company'
-  const setupPara = `This setup is for ${company}. It takes a few minutes and puts your contacts, billing, and routing preferences on file — so when you need us, we quote first and ask questions never.`
+  const setupPara = `This setup is for ${company}. It takes about a minute and puts your contacts and billing on file — so when you need us, we quote first and ask questions never.`
   return [
     'ONFLY Air',
     tpl.tagline,
@@ -143,7 +143,7 @@ export function renderClientInviteEmailHtml(tpl: ClientInviteTemplate): string {
                       ${escapeHtml(tpl.intro)}
                     </p>
                     <p style="margin:0;font-size:15px;line-height:1.65;color:${T.soft}">
-                      This setup is for <strong style="color:${T.text}">${companyEsc}</strong>. It takes a few minutes and puts your contacts, billing, and routing preferences on file — so when you need us, we quote first and ask questions never.
+                      This setup is for <strong style="color:${T.text}">${companyEsc}</strong>. It takes about a minute and puts your contacts and billing on file — so when you need us, we quote first and ask questions never.
                     </p>`
 
   const cta = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">

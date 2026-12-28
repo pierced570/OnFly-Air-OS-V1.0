@@ -16,13 +16,13 @@ registerPortalServiceWorker()
 
 /**
  * Pages an outsider opens with no sign-in: operator links (/op/…, /ask/…)
- * and the two public forms (/onboard, /ground/join). Operator links read
+ * and the public forms (/onboard, /ground/join, /client). Operator links read
  * only that operator's own rows through token-checked database functions,
  * and the forms only add one row. None of them may pull the staff roster or
  * the desk's trips and clients into an outsider's browser, or try to save
  * sample clients from it.
  */
-const isOutsiderPage = /^\/(?:(?:op|ask)\/|onboard(?:\/|$)|ground\/join(?:\/|$))/.test(
+const isOutsiderPage = /^\/(?:(?:op|ask)\/|onboard(?:\/|$)|client(?:\/|$)|ground\/join(?:\/|$))/.test(
   window.location.pathname,
 )
 

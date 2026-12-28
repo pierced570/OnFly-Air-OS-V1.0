@@ -178,6 +178,10 @@ export function isDialablePhone(phone: string): boolean {
 
 const EMAIL_RE = /^[^\s@<>"',;:()[\]\\]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/
 
+export function isEmailAddress(email: string): boolean {
+  return EMAIL_RE.test(email)
+}
+
 /** Emails as typed ("a@x.com, b@x.com") split into a list, lower case, no repeats. */
 export function splitEmails(raw: string): string[] {
   const out: string[] = []
