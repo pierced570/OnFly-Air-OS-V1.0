@@ -70,6 +70,11 @@ const CHAT_POLL_MS = 8000
 
 export default function TripPage() {
   const { id } = useParams()
+  // A fresh record per trip: rows opened on one trip do not stay open on the next.
+  return <TripRecord key={id ?? ''} id={id} />
+}
+
+function TripRecord({ id }: { id: string | undefined }) {
   useSyncExternalStore(subscribeTrips, listTripsStable, listTripsStable)
   useSyncExternalStore(subscribeRateAsks, rateAskVersion, rateAskVersion)
   useSyncExternalStore(subscribeTeamNotes, teamNotesVersion, teamNotesVersion)
@@ -108,9 +113,11 @@ export default function TripPage() {
     [trip?.client_id],
   )
 
-  // The chat panel keeps itself fresh once it is open. Until then, look for
-  // new client messages here so the Messages row can flag them.
-  const chatOpened = isOpen('messages')
+  // The chat panel keeps itself fresh from the first time it is opened (it
+  // stays loaded when folded again). Until then, look for new client messages
+  // here so the Messages row can flag them.
+  const [chatOpened, setChatOpened] = useState(false)
+  if (isOpen('messages') && !chatOpened) setChatOpened(true)
   const tripId = trip?.id
   useEffect(() => {
     if (!tripId || chatOpened) return
