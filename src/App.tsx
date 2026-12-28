@@ -188,7 +188,7 @@ export function App() {
         <Route path="/airports/:code" element={<AirportPage />} />
         <Route
           path="/radar"
-          element={<Navigate to="/network?tab=radar" replace />}
+          element={<Navigate to="/network?tab=finder&view=map" replace />}
         />
         <Route
           path="/briefing"
