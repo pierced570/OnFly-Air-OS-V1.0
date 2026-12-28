@@ -620,14 +620,16 @@ export default function QuickDispatchPage({
         </p>
       ) : null}
 
-      <details
-        className="rounded-lg border border-border bg-surface p-3"
-        open={Boolean(pad.body.trim())}
-      >
-        <summary className="cursor-pointer text-sm font-medium text-gold">
+      {/* Always open: the owner pastes call notes first, so no click to reveal it. */}
+      <section className="rounded-lg border border-border bg-surface p-3">
+        <label
+          htmlFor="new-job-notes"
+          className="block text-sm font-medium text-gold"
+        >
           Paste call notes to fill the form
-        </summary>
+        </label>
         <textarea
+          id="new-job-notes"
           className={input}
           rows={4}
           value={pad.body}
@@ -643,7 +645,7 @@ export default function QuickDispatchPage({
         >
           {parsing ? 'Reading…' : 'Fill form from notes'}
         </button>
-      </details>
+      </section>
 
       {/* Client */}
       <section className="space-y-2">

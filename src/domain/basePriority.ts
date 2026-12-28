@@ -227,6 +227,11 @@ export function listIdFor(client: string, baseIcao: string | null): string {
   return `${c}__${b}`
 }
 
+/** The call-list group Big lift took over. The Call lists tab no longer shows it. */
+export function isHeavyCargoGroup(groupName: string): boolean {
+  return groupName.trim().toLowerCase() === 'heavy cargo carriers'
+}
+
 /** Rename Floating Fleet → Heavy Cargo Carriers on import. */
 export function canonicalClientName(rawLabel: string): {
   client_name: string

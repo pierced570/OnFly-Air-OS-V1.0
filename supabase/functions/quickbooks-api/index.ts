@@ -51,6 +51,30 @@ Deno.serve(async (req) => {
     const action = String(body.action ?? '')
     const companyId = String(body.company_id ?? COMPANY_ID)
 
+    // Owner's switch (2026-12-28): the app does not talk to QuickBooks at all
+    // until he turns it back on. Nothing below reaches Intuit, and no stored
+    // sign-in is read or refreshed, unless the project has QB_LINK_ENABLED=true.
+    if (!linkEnabled()) {
+      if (action === 'connection_status') {
+        return json({
+          connected: false,
+          link_enabled: false,
+          environment: null,
+          desired_environment: desiredEnvironment(),
+          environment_mismatch: false,
+          realm_id: null,
+        })
+      }
+      return json(
+        {
+          error: 'QuickBooks is switched off for this app.',
+          disabled: true,
+          link_enabled: false,
+        },
+        423,
+      )
+    }
+
     if (action === 'connection_status') {
       const row = await loadConfig(companyId)
       const stored = row?.config?.environment ?? null
@@ -1276,6 +1300,11 @@ async function ledgerSnapshot(
 
 function round2(n: number) {
   return Math.round(n * 100) / 100
+}
+
+/** Off unless the project sets QB_LINK_ENABLED=true. See the switch at the top. */
+function linkEnabled(): boolean {
+  return Deno.env.get('QB_LINK_ENABLED') === 'true'
 }
 
 function json(body: unknown, status = 200) {
