@@ -3,10 +3,13 @@
  * carriers from the federal file plus the couriers already on the Ground tab —
  * comes back nearest first, with approved couriers and good first calls on top.
  *
+ * The same carriers can be seen on a map (List / Map switch), with the same
+ * filters.
+ *
  * The carrier file is loaded only when this screen opens. Internal only.
  */
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   GROUND_CARRIER_TYPES,
@@ -28,8 +31,11 @@ import {
   subscribeGroundDirectory,
 } from '@/lib/groundCarrierStore'
 import { GroundCarrierCard } from './GroundCarrierCard'
+import { GroundTypeDot } from './GroundTypeDot'
 import { VanIcon } from './groundUi'
 import '@/styles/ground.css'
+
+const GroundMap = lazy(() => import('./GroundMap'))
 
 const PAGE = 12
 const WIDE_RADIUS_MI = 300
@@ -46,7 +52,8 @@ export function GroundFinder(props: {
   /** Shown between the search and the list (drive time, forklifts at the pickup). */
   children?: ReactNode
 }) {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const onMap = params.get('view') === 'map'
   const [pickup, setPickup] = useState(() => (props.initialPickup ?? params.get('at') ?? '').trim())
   const [filters, setFilters] = useState<GroundFilters>(NO_GROUND_FILTERS)
   const [wide, setWide] = useState(false)
@@ -66,6 +73,13 @@ export function GroundFinder(props: {
     onOriginChange?.(origin)
   }, [origin, onOriginChange])
 
+  function setView(map: boolean) {
+    const p = new URLSearchParams(params)
+    if (map) p.set('view', 'map')
+    else p.delete('view')
+    setParams(p, { replace: true })
+  }
+
   const radius = wide ? WIDE_RADIUS_MI : GROUND_SEARCH_RADIUS_MI
   const base = useMemo(
     () =>
@@ -75,15 +89,25 @@ export function GroundFinder(props: {
       }),
     [listings, origin, filters, radius],
   )
+  // The map shows the whole country, so distance does not cut anyone.
+  const everywhere = useMemo(
+    () => (onMap ? rankGroundListings(listings, null, { ...filters, type: 'all' }, { airportPoint: groundAirportPoint }) : []),
+    [onMap, listings, filters],
+  )
   const typeCounts = useMemo(() => {
     const m = new Map<string, number>()
-    for (const r of base) m.set(r.listing.type, (m.get(r.listing.type) ?? 0) + 1)
+    for (const r of onMap ? everywhere : base) m.set(r.listing.type, (m.get(r.listing.type) ?? 0) + 1)
     return m
-  }, [base])
+  }, [base, onMap, everywhere])
   const ranked = useMemo(
     () => (filters.type === 'all' ? base : base.filter((r) => r.listing.type === filters.type)),
     [base, filters.type],
   )
+  const mapRows = useMemo(
+    () => (filters.type === 'all' ? everywhere : everywhere.filter((r) => r.listing.type === filters.type)),
+    [everywhere, filters.type],
+  )
+  const onFile = useMemo(() => listings.filter((l) => l.active || l.source !== 'file').length, [listings])
   const goodFirst = ranked.filter((r) => r.listing.goodFirstCall).length
   const visible = ranked.slice(0, shown)
   const typed = pickup.trim().length >= 3
@@ -136,7 +160,7 @@ export function GroundFinder(props: {
           </label>
         </div>
 
-        <div className="gnd-scroll" role="group" aria-label="Type of carrier">
+        <div className={onMap ? 'gnd-row' : 'gnd-scroll'} role="group" aria-label="Type of carrier">
           <button
             type="button"
             className={filters.type === 'all' ? 'gnd-chipbtn is-on' : 'gnd-chipbtn'}
@@ -144,7 +168,7 @@ export function GroundFinder(props: {
             onClick={() => patch({ type: 'all' })}
             data-testid="ground-type-all"
           >
-            All <span className="n">{base.length}</span>
+            All <span className="n">{onMap ? everywhere.length : base.length}</span>
           </button>
           {GROUND_CARRIER_TYPES.map((t) => (
             <button
@@ -155,6 +179,7 @@ export function GroundFinder(props: {
               onClick={() => patch({ type: filters.type === t ? 'all' : t })}
               data-testid="ground-type"
             >
+              <GroundTypeDot type={t} />
               {carrierTypeShort(t)} <span className="n">{typeCounts.get(t) ?? 0}</span>
             </button>
           ))}
@@ -194,13 +219,15 @@ export function GroundFinder(props: {
           <span className="gnd-body" data-testid="ground-finder-summary">
             {packState === 'loading' || packState === 'idle'
               ? 'Loading the carrier list…'
+              : onMap && (origin || !typed)
+                ? `${mapRows.length} on the map${origin ? `, ring is 50 miles round ${origin.label}` : ''}`
               : origin
                 ? `${ranked.length} within ${radius} mi of ${origin.label}${goodFirst ? ` · ${goodFirst} good first calls` : ''}`
                 : typed
                   ? `Cannot place "${pickup.trim()}" — try an airport code, or City, ST`
                   : `${ranked.length} on the list — type a pickup to sort by distance`}
           </span>
-          {origin ? (
+          {origin && !onMap ? (
             <button type="button" className="gnd-link" onClick={() => setWide((v) => !v)} data-testid="ground-finder-wide">
               {wide ? `Back to ${GROUND_SEARCH_RADIUS_MI} mi` : `Look wider (${WIDE_RADIUS_MI} mi)`}
             </button>
@@ -219,9 +246,28 @@ export function GroundFinder(props: {
         ) : null}
       </div>
 
-      {props.children}
+      <div className="gnd-seg gnd-viewseg" role="group" aria-label="List or map">
+        <button type="button" className={onMap ? '' : 'is-on'} aria-pressed={!onMap} onClick={() => setView(false)}>
+          List
+        </button>
+        <button type="button" className={onMap ? 'is-on' : ''} aria-pressed={onMap} onClick={() => setView(true)} data-testid="ground-view-map">
+          Map
+        </button>
+      </div>
 
-      {visible.length === 0 && packState === 'ready' ? (
+      {onMap ? null : props.children}
+
+      {onMap ? (
+        <Suspense fallback={<div className="gnd-sub">Loading the map…</div>}>
+          <GroundMap
+            rows={mapRows}
+            total={onFile}
+            origin={origin}
+            calls={calls}
+            onEditVendor={props.onEditVendor}
+          />
+        </Suspense>
+      ) : visible.length === 0 && packState === 'ready' ? (
         <div className="gnd-glass gnd-section" data-testid="ground-finder-empty">
           <div className="gnd-body">
             {origin
@@ -244,7 +290,7 @@ export function GroundFinder(props: {
         </div>
       )}
 
-      {ranked.length > shown ? (
+      {!onMap && ranked.length > shown ? (
         <button
           type="button"
           className="gnd-btn"

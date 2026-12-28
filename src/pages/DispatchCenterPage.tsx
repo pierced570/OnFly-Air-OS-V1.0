@@ -1094,6 +1094,18 @@ export default function DispatchCenterPage() {
     void deleteTrip(tripId)
   }
 
+  /** Completed & closed list: take a finished trip off the desk (test trips, mistakes). */
+  function removeFinishedTrip(tripId: string, title: string, code: string) {
+    if (
+      !window.confirm(
+        `Delete this finished trip?\n\n${title}\n${code}\n\nIt comes off the desk lists. Cannot be undone from here.`,
+      )
+    ) {
+      return
+    }
+    void deleteTrip(tripId)
+  }
+
   function removeOfferRow(tripId: string, offerId: string, name: string) {
     if (
       !window.confirm(
@@ -1560,10 +1572,10 @@ export default function DispatchCenterPage() {
                   ? finished
                   : finished.slice(0, FINISHED_PAGE)
                 ).map((r) => (
-                  <li key={r.id}>
+                  <li key={r.id} className="flex items-stretch gap-2">
                     <Link
                       to={r.href}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-surface-2 px-3 py-2.5 hover:border-gold/40"
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg border border-border/60 bg-surface-2 px-3 py-2.5 hover:border-gold/40"
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium text-cream">
@@ -1580,6 +1592,15 @@ export default function DispatchCenterPage() {
                       </span>
                       <span className="shrink-0 text-gold">→</span>
                     </Link>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-lg border border-border/60 px-3 text-xs text-muted hover:border-red-400/60 hover:text-red-300"
+                      aria-label={`Delete ${r.title}`}
+                      data-testid="finished-trip-delete"
+                      onClick={() => removeFinishedTrip(r.id, r.title, r.code)}
+                    >
+                      Delete
+                    </button>
                   </li>
                 ))}
               </ul>

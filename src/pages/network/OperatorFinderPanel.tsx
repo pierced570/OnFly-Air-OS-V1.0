@@ -22,6 +22,7 @@ import { liveHintsForPickup } from '@/domain/liveFleet'
 import { useLiveFleet } from '@/lib/liveFleetStore'
 import { lookupAirport } from '@/domain/airports'
 import { placeNm } from '@/domain/finderPlaces'
+import { buildMapCompanies } from '@/domain/fleetMap'
 import { groupTipsByOperator, TIP_RANGE_NM, viewTips } from '@/domain/operatorTips'
 import { localInputToUtc } from '@/domain/timeFmt'
 import {
@@ -365,6 +366,16 @@ export function OperatorFinderPanel() {
   // Ready-now: near the pickup first, then the rest.
   const readyNear = readyNow.filter((r) => r.nm != null && r.nm <= within).sort((a, b) => a.nm! - b.nm!)
   const readyElsewhere = readyNow.filter((r) => !(r.nm != null && r.nm <= within))
+  // The map: one pin per company, with our own operators that are not on the FAA list.
+  const mapCompanies = useMemo(
+    () => {
+      void version
+      return view === 'map'
+        ? buildMapCompanies(index, { showHidden, listPhones: getCallListInfo(null), apart: ourLinks.apart, places })
+        : []
+    },
+    [view, index, showHidden, ourLinks, places, version],
+  )
   // Lookup: tips about the operator that is open, wherever they are.
   const lookupTips = (key: string) => viewTips(getTips().filter((t) => t.operatorKey === key), { lookup: places, now, trackingTo: index.tracking?.to })
   const airportHit = view === 'lookup' && /^[A-Za-z0-9]{3,4}$/.test(q.trim()) ? places(q.trim().toUpperCase()) : null
@@ -421,42 +432,47 @@ export function OperatorFinderPanel() {
             allowUnknown
           />
         </div>
-        <label className="opf-field opf-wide">
-          <span title="In the pickup airport's local time">Ready time</span>
-          <input className="opf-input" type="datetime-local" value={ready} onChange={(e) => patch({ ready: e.target.value })} />
-        </label>
-        <div className="opf-field">
-          <span>People flying</span>
-          <div className="opf-stepper">
-            <button type="button" aria-label="One fewer person" onClick={() => patch({ pax: String(Math.max(0, people - 1)) })}>
-              −
-            </button>
-            <output aria-live="polite">{people}</output>
-            <button type="button" aria-label="One more person" onClick={() => patch({ pax: String(Math.min(12, people + 1)) })}>
-              +
-            </button>
-          </div>
-        </div>
-        <label className="opf-field">
-          <span>Weight lb</span>
-          <input
-            className="opf-input"
-            inputMode="numeric"
-            value={params.get('lb') ?? ''}
-            onChange={(e) => patch({ lb: e.target.value.replace(/[^0-9.]/g, '') })}
-            placeholder="150"
-          />
-        </label>
-        <label className="opf-field">
-          <span>Longest in</span>
-          <input
-            className="opf-input"
-            inputMode="numeric"
-            value={params.get('len') ?? ''}
-            onChange={(e) => patch({ len: e.target.value.replace(/[^0-9.]/g, '') })}
-            placeholder="40"
-          />
-        </label>
+        {/* The map only needs the two airports. */}
+        {view !== 'map' && (
+          <>
+            <label className="opf-field opf-wide">
+              <span title="In the pickup airport's local time">Ready time</span>
+              <input className="opf-input" type="datetime-local" value={ready} onChange={(e) => patch({ ready: e.target.value })} />
+            </label>
+            <div className="opf-field">
+              <span>People flying</span>
+              <div className="opf-stepper">
+                <button type="button" aria-label="One fewer person" onClick={() => patch({ pax: String(Math.max(0, people - 1)) })}>
+                  −
+                </button>
+                <output aria-live="polite">{people}</output>
+                <button type="button" aria-label="One more person" onClick={() => patch({ pax: String(Math.min(12, people + 1)) })}>
+                  +
+                </button>
+              </div>
+            </div>
+            <label className="opf-field">
+              <span>Weight lb</span>
+              <input
+                className="opf-input"
+                inputMode="numeric"
+                value={params.get('lb') ?? ''}
+                onChange={(e) => patch({ lb: e.target.value.replace(/[^0-9.]/g, '') })}
+                placeholder="150"
+              />
+            </label>
+            <label className="opf-field">
+              <span>Longest in</span>
+              <input
+                className="opf-input"
+                inputMode="numeric"
+                value={params.get('len') ?? ''}
+                onChange={(e) => patch({ len: e.target.value.replace(/[^0-9.]/g, '') })}
+                placeholder="40"
+              />
+            </label>
+          </>
+        )}
         <div className="opf-row opf-quick" aria-label="Usual pickups">
           <span className="opf-eyebrow" style={{ marginRight: 2 }}>
             Usual pickups
@@ -827,13 +843,21 @@ export function OperatorFinderPanel() {
       {view === 'map' && (
         <Suspense fallback={<p className="opf-sub">Loading the map…</p>}>
           <FinderMap
+            index={index}
             dots={getMapDots(showHidden)}
+            companies={mapCompanies}
+            showHidden={showHidden}
             pickup={pickup}
             dropoff={dropoff}
             onOpenTail={(tail) => {
               setOpenKey(null)
               setNoteTail(null)
-              patch({ view: 'lookup', q: tail, st: null })
+              patch({ view: 'lookup', q: tail, st: null, op: null })
+            }}
+            onOpenCompany={(c) => {
+              setOpenKey(c.ourId ? null : c.key)
+              setNoteTail(null)
+              patch({ view: 'lookup', q: c.name, st: null, op: c.ourId })
             }}
           />
         </Suspense>

@@ -126,11 +126,11 @@ describe('committed fixture', () => {
     const packText = read('src', 'fixtures', 'big_lift.json')
     const { pack, report } = buildBigLiftPack(read('data', 'big-lift', 'onfly_big_lift.csv'))
     expect(serializeBigLiftPack(pack)).toBe(packText)
-    expect(report.carriers).toBe(22)
+    expect(report.carriers).toBe(25)
     expect(report.skipped).toEqual([])
     expect(report.missingColumns).toEqual([])
     // The sheet marks no phone as confirmed; only a person on the screen can.
     expect(report.phoneConfirmed).toBe(0)
-    expect(new Set(pack.carriers.map((c) => c.key)).size).toBe(22)
+    expect(new Set(pack.carriers.map((c) => c.key)).size).toBe(25)
   })
 })

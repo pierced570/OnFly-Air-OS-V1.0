@@ -1,6 +1,7 @@
 /**
  * Call lists — the per-airport "who to call first" lists. UI calls the owners
- * of a list "groups" (clients or useful buckets like Heavy Cargo).
+ * of a list "groups" (clients or useful buckets). The Heavy Cargo Carriers
+ * list is still kept here, but staff see it on the Big lift tab.
  *
  * What staff see is three layers: the starting lists that ship with the app,
  * then the team's shared lists, then the lists this device changed and has

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NETWORK_HUB_TABS, finderHref, parseNetworkHubTab } from './networkHub'
+import { FINDER_MAP_HREF, NETWORK_HUB_TABS, finderHref, finderViewForOldTab, parseNetworkHubTab } from './networkHub'
 
 describe('networkHub', () => {
   it('opens on the finder; Add operator last', () => {
@@ -7,7 +7,6 @@ describe('networkHub', () => {
       'finder',
       'biglift',
       'operators',
-      'radar',
       'fbos',
       'couriers',
       'invite',
@@ -17,7 +16,6 @@ describe('networkHub', () => {
   })
 
   it('parses tab query; retired tabs land on the finder', () => {
-    expect(parseNetworkHubTab('radar')).toBe('radar')
     expect(parseNetworkHubTab('operators')).toBe('operators')
     expect(parseNetworkHubTab('invite')).toBe('invite')
     expect(parseNetworkHubTab('part135')).toBe('finder')
@@ -25,6 +23,15 @@ describe('networkHub', () => {
     expect(parseNetworkHubTab('recommend')).toBe('finder')
     expect(parseNetworkHubTab('nope')).toBe('finder')
     expect(parseNetworkHubTab(null)).toBe('finder')
+  })
+
+  it('an old Radar link opens Who to call on the map', () => {
+    expect(parseNetworkHubTab('radar')).toBe('finder')
+    expect(finderViewForOldTab(' Radar ')).toBe('map')
+    expect(finderViewForOldTab('part135')).toBe('lookup')
+    expect(finderViewForOldTab('finder')).toBeNull()
+    expect(finderViewForOldTab(null)).toBeNull()
+    expect(FINDER_MAP_HREF).toBe('/network?tab=finder&view=map')
   })
 
   it('builds a finder link with the trip filled in', () => {
