@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ALL_SECTION_IDS,
+  gateSection,
   hasSection,
   type StaffMember,
   type StaffSectionId,
@@ -342,7 +343,7 @@ describe('staffCanSection (the TypeScript copy of staff_can)', () => {
     expect(staffCanSection({ ...desk, sections: { financials: true } }, 'financials')).toBe(false)
   })
 
-  it('agrees with hasSection(), the rule the app already uses, for every section', () => {
+  it('agrees with hasSection(), the rule the app already uses, for every section with a box', () => {
     const members: StaffMember[] = [
       { id: 'a', name: 'A', phone: '', is_admin: true, sections: [], active: true },
       { id: 'b', name: 'B', phone: '', is_admin: true, sections: [], active: false },
@@ -355,7 +356,11 @@ describe('staffCanSection (the TypeScript copy of staff_can)', () => {
     let compared = 0
     for (const m of members) {
       for (const section of ALL_SECTION_IDS as readonly StaffSectionId[]) {
-        expect(staffCanSection(m, section), `${m.id} / ${section}`).toBe(hasSection(m, section))
+        // A tool inside another section (New job inside Dispatch center) has
+        // no box: the app answers with the box of the section it lives in.
+        expect(staffCanSection(m, gateSection(section)), `${m.id} / ${section}`).toBe(
+          hasSection(m, section),
+        )
         compared += 1
       }
     }

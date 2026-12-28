@@ -782,7 +782,7 @@ function AuthorityBanner() {
         <div className="gnd-banner gnd-banner--ok" data-testid="ground-authority-banner" data-allowed="yes">
           <CheckIcon />
           <span>
-            <b>Freight broker authority confirmed.</b> Ground can be quoted to customers.
+            <b>Freight broker authority confirmed.</b> Ground-only jobs can be quoted to customers.
           </span>
         </div>
       </div>

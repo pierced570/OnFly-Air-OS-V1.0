@@ -118,7 +118,7 @@ export function listAdapterDoorStatus(): AdapterDoorStatus[] {
       detail:
         isRealQbEnabled() && isSupabaseConfigured
           ? 'quickbooks-api · OAuth + branded Resend PDF'
-          : 'Set VITE_QB_ADAPTER=real + QB_CLIENT_ID/SECRET on edge',
+          : 'Switched off on purpose. Nothing in this app talks to QuickBooks until the owner says to start posting.',
     },
   ]
 }

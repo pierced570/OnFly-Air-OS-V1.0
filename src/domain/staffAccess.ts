@@ -44,9 +44,34 @@ export const OWNER_STAFF_ID = 'staff-pierce'
 
 export const ALL_SECTION_IDS: StaffSectionId[] = STAFF_SECTIONS.map((s) => s.id)
 
-/** Sections the owner may grant to others (Staff access stays owner-only). */
+/**
+ * Tools that open from inside another section, and one retired page. They have
+ * no box of their own on Staff access: each follows the box of the section it
+ * lives in, so every box the owner can tick or untick changes what a person
+ * can open.
+ *   Trip contacts and New job open from Dispatch center.
+ *   FBOs is a tab inside Network (Radar was one, and is retired).
+ *   Quotes was a page of its own; quotes now live on the trip.
+ */
+export const SECTION_FOLLOWS: Partial<Record<StaffSectionId, StaffSectionId>> = {
+  chat: 'board',
+  quick_dispatch: 'board',
+  fbos: 'network',
+  radar: 'network',
+  quotes: 'trips',
+}
+
+/** The box that decides a section: its own, or the one it follows. */
+export function gateSection(section: StaffSectionId): StaffSectionId {
+  return SECTION_FOLLOWS[section] ?? section
+}
+
+/**
+ * Sections the owner may grant to others: one box each. Staff access stays
+ * owner-only, and a section that follows another has no box.
+ */
 export const GRANTABLE_SECTIONS = STAFF_SECTIONS.filter(
-  (s) => s.id !== 'staff_access',
+  (s) => s.id !== 'staff_access' && !(s.id in SECTION_FOLLOWS),
 )
 
 export const GRANTABLE_SECTION_IDS: StaffSectionId[] = GRANTABLE_SECTIONS.map(
@@ -141,7 +166,7 @@ export function hasSection(
   // Staff access page: owner/admin only — never via a granted section toggle.
   if (section === 'staff_access') return member.is_admin
   if (member.is_admin) return true
-  return member.sections.includes(section)
+  return member.sections.includes(gateSection(section))
 }
 
 /** Map a pathname to the ACL section that gates it. */

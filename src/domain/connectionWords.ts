@@ -36,7 +36,7 @@ export function connectionStateNote(id: string, state: ConnectionState): string 
   if (id === 'supabase') return 'Changes stay in this browser until the team database is connected.'
   if (id === 'email') return 'Nothing is sent. Sends are kept in a practice outbox.'
   if (id === 'comms') return 'No texts or calls go out.'
-  if (id === 'qb') return 'Money screens use sample numbers. Nothing is sent to QuickBooks.'
+  if (id === 'qb') return 'Switched off on purpose. Nothing is sent to QuickBooks, and paid marks are set by hand in Financials.'
   if (id === 'adsb') return 'No live aircraft positions.'
   if (id === 'maps') return 'Drive times are estimates.'
   if (id === 'llm') return 'Documents are read with simple rules only.'

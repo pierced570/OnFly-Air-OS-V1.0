@@ -375,7 +375,7 @@ export async function hydrateStaffFromDb(): Promise<number> {
     if (!isSupabaseConfigured || !supabase) {
       lastSyncOk = false
       lastSyncMessage =
-        'Cloud roster unavailable — phones/grants only on this device until Supabase is configured.'
+        'Not connected to the shared staff list. Phones and access are kept on this device only.'
       bump()
       return 0
     }

@@ -44,7 +44,7 @@ describe('one source for the app address', () => {
   it('only appUrl.ts falls back to the page address', () => {
     // QuickBooks sign-in returns to the page the person is on, not a shared link.
     expect(
-      filesMatching(/location\??\.origin/, ['lib/appUrl.ts', 'lib/useQuickBooksDashboard.ts']),
+      filesMatching(/location\??\.origin/, ['lib/appUrl.ts']),
     ).toEqual([])
   })
 

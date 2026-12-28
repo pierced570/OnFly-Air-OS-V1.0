@@ -5,6 +5,8 @@ import {
   findStaffByLogin,
   firstOpenPath,
   formatPhoneDisplay,
+  gateSection,
+  GRANTABLE_SECTIONS,
   hasSection,
   normalizePhone,
   OWNER_STAFF_ID,
@@ -63,7 +65,34 @@ describe('staffAccess', () => {
   it('admins bypass section list; others need explicit grant', () => {
     expect(hasSection(pierce, 'vault_keys')).toBe(true)
     expect(hasSection(chris, 'vault_keys')).toBe(false)
-    expect(hasSection(chris, 'radar')).toBe(true)
+    expect(hasSection(chris, 'board')).toBe(true)
+    expect(hasSection(chris, 'network')).toBe(false)
+  })
+
+  it('a tool inside another section follows that section, and has no box of its own', () => {
+    // Trip contacts and New job open from Dispatch center.
+    expect(hasSection(chris, 'chat')).toBe(true)
+    expect(hasSection(chris, 'quick_dispatch')).toBe(true)
+    // FBOs is a tab inside Network. An old saved "radar" tick opens nothing.
+    expect(hasSection(chris, 'fbos')).toBe(false)
+    expect(hasSection(chris, 'radar')).toBe(false)
+    const withNetwork: StaffMember = { ...chris, sections: ['network'] }
+    expect(hasSection(withNetwork, 'fbos')).toBe(true)
+    expect(hasSection(withNetwork, 'chat')).toBe(false)
+    expect(gateSection('quotes')).toBe('trips')
+    expect(gateSection('financials')).toBe('financials')
+
+    // Every box on Staff access decides something a person can open.
+    const boxes = GRANTABLE_SECTIONS.map((s) => s.id)
+    for (const id of ['chat', 'quick_dispatch', 'fbos', 'radar', 'quotes', 'staff_access']) {
+      expect(boxes).not.toContain(id)
+    }
+    for (const id of boxes) {
+      const only: StaffMember = { ...chris, sections: [id] }
+      const none: StaffMember = { ...chris, sections: [] }
+      expect(hasSection(only, id)).toBe(true)
+      expect(hasSection(none, id)).toBe(false)
+    }
   })
 
   it('staff_access is owner/admin only — never via section grant', () => {

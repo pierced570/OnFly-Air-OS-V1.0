@@ -15,14 +15,19 @@ bootNativeClientShell()
 registerPortalServiceWorker()
 
 /**
- * Operator links (/op/…, /ask/…) read only that operator's own rows through
- * token-checked database functions. They must not pull the staff roster or
- * the desk's trips and clients into an operator's browser.
+ * Pages an outsider opens with no sign-in: operator links (/op/…, /ask/…)
+ * and the two public forms (/onboard, /ground/join). Operator links read
+ * only that operator's own rows through token-checked database functions,
+ * and the forms only add one row. None of them may pull the staff roster or
+ * the desk's trips and clients into an outsider's browser, or try to save
+ * sample clients from it.
  */
-const isOperatorLink = /^\/(op|ask)\//.test(window.location.pathname)
+const isOutsiderPage = /^\/(?:(?:op|ask)\/|onboard(?:\/|$)|ground\/join(?:\/|$))/.test(
+  window.location.pathname,
+)
 
 /** Staff roster must load before login — do not defer behind idle hydrate. */
-if (!isOperatorLink) {
+if (!isOutsiderPage) {
   void import('@/lib/staffStore').then((m) => {
     void m.ensureStaffHydrated()
   })
@@ -76,4 +81,4 @@ function scheduleHydrate() {
   }
 }
 
-if (!isOperatorLink) scheduleHydrate()
+if (!isOutsiderPage) scheduleHydrate()

@@ -56,14 +56,27 @@ export function createPortalTrackToken(opts: {
   email: string
 }): string {
   const email = opts.email.trim().toLowerCase()
-  const token = crypto.randomUUID().replace(/-/g, '')
-  const row: PortalTrackRow = {
-    token,
-    tripId: opts.tripId,
-    email,
-    createdAt: new Date().toISOString(),
+  hydrateFromStorage()
+  // One link per trip and recipient in this browser. Asking again gives the
+  // same link back, so opening a trip over and over does not store a new
+  // token each time. The save below is an upsert, so repeating it is safe
+  // and still covers a first save that did not get through.
+  let token = ''
+  for (const row of byToken.values()) {
+    if (row.tripId === opts.tripId && row.email === email) {
+      token = row.token
+      break
+    }
   }
-  remember(row)
+  if (!token) {
+    token = crypto.randomUUID().replace(/-/g, '')
+    remember({
+      token,
+      tripId: opts.tripId,
+      email,
+      createdAt: new Date().toISOString(),
+    })
+  }
   void import('@/lib/db/persistTrip').then((m) =>
     m.persistPortalTrackToken({
       token,

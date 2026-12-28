@@ -250,7 +250,10 @@ export function staffIdFromAuthUser(
 
 /**
  * May this roster row open the section? The same answer as
- * public.staff_can(section) in the database and hasSection() in staffAccess.
+ * public.staff_can(section) in the database, and as hasSection() in
+ * staffAccess for every section that has a box of its own. (A tool that lives
+ * inside another section follows that section's box there; see
+ * SECTION_FOLLOWS.)
  */
 export function staffCanSection(
   row: Pick<StaffLoginRow, 'is_admin' | 'sections' | 'active'> | null | undefined,

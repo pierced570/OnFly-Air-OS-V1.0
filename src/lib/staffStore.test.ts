@@ -96,12 +96,16 @@ describe('editing staff access changes what that person can open', () => {
     const { member } = await upsertStaff({
       name: 'Second Tester',
       phone: '5550100456',
-      // Trips on, Trip contacts off: nothing may quietly add it back.
+      // Trips on, Clients off: nothing may quietly add a box back.
       sections: ['board', 'trips'],
     })
     const saved = listStaff().find((s) => s.id === member.id)!
     expect(saved.sections).toEqual(['board', 'trips'])
-    expect(hasSection(saved, 'chat')).toBe(false)
+    expect(hasSection(saved, 'clients')).toBe(false)
+    // Trip contacts and New job have no box of their own: they open from
+    // Dispatch center, so they follow its box.
+    expect(hasSection(saved, 'chat')).toBe(true)
+    expect(hasSection(saved, 'quick_dispatch')).toBe(true)
     await removeStaff(member.id)
   })
 

@@ -5,7 +5,6 @@ import {
   GRANTABLE_SECTION_IDS,
   GRANTABLE_SECTIONS,
   OWNER_STAFF_ID,
-  STAFF_SECTIONS,
   type StaffMember,
   type StaffSectionId,
 } from '@/domain/staffAccess'
@@ -21,6 +20,13 @@ import {
 
 const field =
   'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold'
+
+/** The ticked boxes, by name. A saved section with no box is left out. */
+function grantedLabels(sections: StaffSectionId[]): string {
+  return GRANTABLE_SECTIONS.filter((s) => sections.includes(s.id))
+    .map((s) => s.label)
+    .join(' · ')
+}
 
 export default function StaffAccessPage() {
   const staff = useSyncExternalStore(subscribeStaff, listStaff, listStaff)
@@ -51,10 +57,10 @@ export default function StaffAccessPage() {
       <header>
         <h1 className="text-2xl font-semibold text-cream">Staff access</h1>
         <p className="mt-1 text-sm text-muted">
-          You&apos;re the only owner with full access. Set each person&apos;s
-          phone so they can log in, then toggle exactly which sections they can
-          see. Phones and grants sync to Supabase so they survive deploys.
-          Nobody else can open this page or change grants.
+          You are the only owner, with full access. Set each person&apos;s
+          phone so they can sign in, then tick the sections they can open.
+          New job and Trip contacts come with Dispatch center, and FBOs comes
+          with Network. Nobody else can open this page.
         </p>
       </header>
 
@@ -131,15 +137,8 @@ export default function StaffAccessPage() {
                 <div className="mt-1 text-[11px] text-muted">
                   {isOwner
                     ? 'All sections (cannot be limited)'
-                    : s.sections.length
-                      ? s.sections
-                          .map(
-                            (id) =>
-                              STAFF_SECTIONS.find((x) => x.id === id)?.label ??
-                              id,
-                          )
-                          .join(' · ')
-                      : 'No sections — cannot open the desk'}
+                    : grantedLabels(s.sections) ||
+                      'No sections ticked. They cannot open anything yet.'}
                 </div>
               </div>
               <div className="flex shrink-0 gap-2">

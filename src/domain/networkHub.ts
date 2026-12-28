@@ -29,7 +29,7 @@ export const NETWORK_HUB_TABS = [
   {
     id: 'invite',
     label: 'Add operator',
-    blurb: 'Email them a form for documents, tails and banking',
+    blurb: 'Send them a short form for insurance, D085 and phone numbers',
   },
 ] as const
 
