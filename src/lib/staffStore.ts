@@ -18,6 +18,7 @@ import {
   type StaffSectionId,
 } from '@/domain/staffAccess'
 import {
+  dropRetiredSections,
   mergeStaffFromDbAndLocal,
   staffMemberFromDbRow,
   staffRowsNeedingFlush,
@@ -28,6 +29,8 @@ const PIERCE_PHONE = '6105092031'
 
 const STAFF_KEY = 'onfly.staff.directory.v1'
 const SESSION_KEY = 'onfly.staff.session.v1'
+/** Edits and removals made on this device that have not reached the cloud. */
+const UNSYNCED_KEY = 'onfly.staff.unsynced.v1'
 
 export type StaffPersistResult = {
   member: StaffMember
@@ -44,8 +47,11 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
+/**
+ * Starter list for a browser that has nothing saved. It carries no edit time:
+ * it is not an edit, so it never beats what the owner saved to the cloud.
+ */
 function seedStaff(): StaffMember[] {
-  const stamped = nowIso()
   return [
     enforceOwnerRules({
       id: OWNER_STAFF_ID,
@@ -54,7 +60,6 @@ function seedStaff(): StaffMember[] {
       is_admin: true,
       sections: [...ALL_SECTION_IDS],
       active: true,
-      updated_at: stamped,
     }),
     enforceOwnerRules({
       id: 'staff-paige',
@@ -63,7 +68,6 @@ function seedStaff(): StaffMember[] {
       is_admin: false,
       sections: [...DISPATCH_DEFAULT_SECTIONS],
       active: true,
-      updated_at: stamped,
     }),
     enforceOwnerRules({
       id: 'staff-ben',
@@ -72,7 +76,6 @@ function seedStaff(): StaffMember[] {
       is_admin: false,
       sections: [...DISPATCH_DEFAULT_SECTIONS],
       active: true,
-      updated_at: stamped,
     }),
     enforceOwnerRules({
       id: 'staff-chris',
@@ -81,7 +84,6 @@ function seedStaff(): StaffMember[] {
       is_admin: false,
       sections: [...DISPATCH_DEFAULT_SECTIONS],
       active: true,
-      updated_at: stamped,
     }),
     enforceOwnerRules({
       id: 'staff-austin',
@@ -90,7 +92,6 @@ function seedStaff(): StaffMember[] {
       is_admin: false,
       sections: ['board', 'clients', 'network', 'trips', 'quotes'],
       active: true,
-      updated_at: stamped,
     }),
   ]
 }
@@ -100,21 +101,14 @@ function seedStaff(): StaffMember[] {
  * Demotes anyone else who was seeded as admin (e.g. Paige).
  */
 function migrateStaff(list: StaffMember[]): StaffMember[] {
-  const known = new Set<string>(ALL_SECTION_IDS)
   const next = list.map((s) => {
     let row = s
     if (s.id === OWNER_STAFF_ID) {
       row = { ...s, phone: PIERCE_PHONE }
     }
-    // Drop retired section ids (e.g. tasks, briefing) from cached/DB grants
-    const cleaned = row.sections.filter((id) => known.has(id))
-    if (cleaned.length !== row.sections.length) {
-      row = { ...row, sections: cleaned }
-    }
-    // Grant Chat alongside Trips for existing dispatch seats
-    if (row.sections.includes('trips') && !row.sections.includes('chat')) {
-      row = { ...row, sections: [...row.sections, 'chat'] }
-    }
+    // Drop retired section ids (e.g. tasks, briefing) from cached/DB grants.
+    // Nothing is added here: a section the owner switched off stays off.
+    row = dropRetiredSections(row)
     return enforceOwnerRules(row)
   })
 
@@ -152,6 +146,59 @@ function loadStaff(): StaffMember[] {
     /* ignore */
   }
   return seeded
+}
+
+type Unsynced = { edits: string[]; removals: string[] }
+
+function loadUnsynced(): Unsynced {
+  if (!storageAvailable()) return { edits: [], removals: [] }
+  try {
+    const raw = localStorage.getItem(UNSYNCED_KEY)
+    const parsed = raw ? (JSON.parse(raw) as Partial<Unsynced>) : null
+    return {
+      edits: Array.isArray(parsed?.edits) ? parsed.edits.map(String) : [],
+      removals: Array.isArray(parsed?.removals) ? parsed.removals.map(String) : [],
+    }
+  } catch {
+    return { edits: [], removals: [] }
+  }
+}
+
+let unsynced: Unsynced = loadUnsynced()
+
+function persistUnsynced() {
+  if (!storageAvailable()) return
+  try {
+    if (unsynced.edits.length || unsynced.removals.length) {
+      localStorage.setItem(UNSYNCED_KEY, JSON.stringify(unsynced))
+    } else {
+      localStorage.removeItem(UNSYNCED_KEY)
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** This person was edited here and the cloud does not have it yet. */
+function markEditPending(id: string, pending: boolean) {
+  const has = unsynced.edits.includes(id)
+  if (pending === has && !unsynced.removals.includes(id)) return
+  unsynced = {
+    edits: pending ? [...new Set([...unsynced.edits, id])] : unsynced.edits.filter((x) => x !== id),
+    removals: pending ? unsynced.removals.filter((x) => x !== id) : unsynced.removals,
+  }
+  persistUnsynced()
+}
+
+/** This person was removed here and the cloud still has them. */
+function markRemovalPending(id: string, pending: boolean) {
+  unsynced = {
+    edits: unsynced.edits.filter((x) => x !== id),
+    removals: pending
+      ? [...new Set([...unsynced.removals, id])]
+      : unsynced.removals.filter((x) => x !== id),
+  }
+  persistUnsynced()
 }
 
 let staff: StaffMember[] = loadStaff()
@@ -304,11 +351,23 @@ async function deleteStaffFromDb(
   }
 }
 
+// Another tab on this device changed the roster or signed someone in or out:
+// follow it straight away instead of waiting for a reload.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STAFF_KEY && e.key !== SESSION_KEY && e.key !== UNSYNCED_KEY) return
+    staff = loadStaff()
+    session = loadSession()
+    unsynced = loadUnsynced()
+    bump()
+  })
+}
+
 let hydratePromise: Promise<number> | null = null
 
 /**
- * Pull roster from Supabase. Rescues phones still sitting in this browser's
- * localStorage when DB rows are empty (one-time after this feature ships).
+ * Pull the roster from the cloud. The cloud wins; only an edit or removal
+ * made on this device that never reached it is pushed back up.
  */
 export async function hydrateStaffFromDb(): Promise<number> {
   try {
@@ -335,7 +394,12 @@ export async function hydrateStaffFromDb(): Promise<number> {
       staffMemberFromDbRow(r as Parameters<typeof staffMemberFromDbRow>[0]),
     )
     const local = staff
-    const merged = migrateStaff(mergeStaffFromDbAndLocal(fromDb, local))
+    const merged = migrateStaff(
+      mergeStaffFromDbAndLocal(fromDb, local, {
+        unsyncedIds: unsynced.edits,
+        removedIds: unsynced.removals,
+      }),
+    )
     staff = merged
     if (session) {
       session =
@@ -344,6 +408,17 @@ export async function hydrateStaffFromDb(): Promise<number> {
     }
     persistStaffLocal()
 
+    // A removal that did not reach the cloud last time: try it again.
+    // (marking makes a new list each time, so the one being walked never changes)
+    for (const id of unsynced.removals) {
+      if (!fromDb.some((r) => r.id === id)) {
+        markRemovalPending(id, false)
+        continue
+      }
+      const gone = await deleteStaffFromDb(id)
+      if (gone.ok) markRemovalPending(id, false)
+    }
+
     const toFlush = staffRowsNeedingFlush(fromDb, merged)
     if (toFlush.length) {
       const flush = await flushStaffRowsToDb(toFlush)
@@ -351,10 +426,13 @@ export async function hydrateStaffFromDb(): Promise<number> {
         lastSyncOk = false
         lastSyncMessage = `Roster loaded, but pushing local phones/grants failed: ${flush.error}`
       } else {
+        for (const row of toFlush) markEditPending(row.id, false)
         lastSyncOk = true
         lastSyncMessage = `Cloud roster synced (${staff.length} people).`
       }
     } else {
+      // Nothing differs from the cloud, so nothing is waiting any more.
+      for (const id of unsynced.edits) markEditPending(id, false)
       lastSyncOk = true
       lastSyncMessage = fromDb.length
         ? `Cloud roster synced (${staff.length} people).`
@@ -530,10 +608,12 @@ export async function upsertStaff(input: {
     session = next
     persistSession()
   }
+  markEditPending(id, true)
   bump()
 
   const { isSupabaseConfigured } = await import('@/lib/supabase')
   const sync = await flushStaffRowToDb(next)
+  if (sync.ok) markEditPending(id, false)
   if (!isSupabaseConfigured) {
     lastSyncOk = false
     lastSyncMessage =
@@ -588,8 +668,10 @@ export async function setStaffSections(
     session = { ...s, sections: [...s.sections] }
     persistSession()
   }
+  markEditPending(id, true)
   bump()
   const sync = await flushStaffRowToDb({ ...s, sections: [...s.sections] })
+  if (sync.ok) markEditPending(id, false)
   return {
     member: { ...s, sections: [...s.sections] },
     synced: sync.ok,
@@ -612,8 +694,10 @@ export async function removeStaff(id: string): Promise<StaffPersistResult> {
     session = null
     persistSession()
   }
+  markRemovalPending(id, true)
   bump()
   const sync = await deleteStaffFromDb(id)
+  if (sync.ok) markRemovalPending(id, false)
   if (!sync.ok) {
     lastSyncOk = false
     lastSyncMessage = `Removed locally — cloud delete failed: ${sync.error}`

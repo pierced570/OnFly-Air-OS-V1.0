@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  accessForPath,
   enforceOwnerRules,
   findStaffByLogin,
+  firstOpenPath,
   formatPhoneDisplay,
   hasSection,
   normalizePhone,
@@ -9,6 +11,7 @@ import {
   phoneDigitsInput,
   phonesMatch,
   sectionForPath,
+  sectionLabel,
   type StaffMember,
 } from './staffAccess'
 
@@ -113,5 +116,80 @@ describe('staffAccess', () => {
     expect(sectionForPath('/radar')).toBe('network')
     expect(sectionForPath('/fbos')).toBe('network')
     expect(sectionForPath('/')).toBe(null)
+  })
+
+  it('guards the aircraft guide and airport pages with Network, like the menu', () => {
+    expect(sectionForPath('/aircraft')).toBe('network')
+    expect(sectionForPath('/airports/KCVG')).toBe('network')
+  })
+
+  describe('accessForPath', () => {
+    const member: StaffMember = {
+      id: 'staff-test-a',
+      name: 'Test Dispatcher',
+      phone: '5550100123',
+      is_admin: false,
+      sections: ['board', 'financials', 'clients'],
+      active: true,
+    }
+
+    it('lets a person into the pages they have', () => {
+      expect(accessForPath(member, '/financials')).toEqual({ allowed: true })
+      expect(accessForPath(member, '/dispatch')).toEqual({ allowed: true })
+      expect(accessForPath(member, '/clients')).toEqual({ allowed: true })
+    })
+
+    it('blocks a page once its section is removed, and names it', () => {
+      const edited = { ...member, sections: ['board', 'clients'] as StaffMember['sections'] }
+      expect(accessForPath(edited, '/financials')).toEqual({
+        allowed: false,
+        section: 'financials',
+        label: 'Financials',
+        back: { path: '/dispatch', label: 'Dispatch center' },
+      })
+      expect(accessForPath(edited, '/financials/sheet')).toMatchObject({ allowed: false })
+    })
+
+    it('lets them back in once the section is given back', () => {
+      const edited = { ...member, sections: ['board', 'clients'] as StaffMember['sections'] }
+      const restored = { ...edited, sections: [...edited.sections, 'financials'] as StaffMember['sections'] }
+      expect(accessForPath(edited, '/financials').allowed).toBe(false)
+      expect(accessForPath(restored, '/financials').allowed).toBe(true)
+    })
+
+    it('sends someone without Dispatch to the first page they do have', () => {
+      const noBoard = { ...member, sections: ['clients', 'leads'] as StaffMember['sections'] }
+      expect(accessForPath(noBoard, '/dispatch')).toMatchObject({
+        allowed: false,
+        label: 'Dispatch center',
+        back: { path: '/clients', label: 'Clients' },
+      })
+      expect(firstOpenPath(noBoard)?.path).toBe('/clients')
+    })
+
+    it('says so when a person has no pages at all, instead of bouncing them', () => {
+      const none = { ...member, sections: [] as StaffMember['sections'] }
+      expect(accessForPath(none, '/dispatch')).toMatchObject({ allowed: false, back: null })
+      expect(firstOpenPath(none)).toBe(null)
+    })
+
+    it('blocks someone who was switched off', () => {
+      expect(accessForPath({ ...member, active: false }, '/dispatch')).toMatchObject({
+        allowed: false,
+        back: null,
+      })
+    })
+
+    it('never lets a granted box open Staff access, and the owner opens everything', () => {
+      const sneaky = { ...member, sections: ['board', 'staff_access'] as StaffMember['sections'] }
+      expect(accessForPath(sneaky, '/admin/staff')).toMatchObject({ allowed: false, label: 'Staff access' })
+      expect(accessForPath(pierce, '/admin/staff')).toEqual({ allowed: true })
+      expect(accessForPath(pierce, '/financials')).toEqual({ allowed: true })
+    })
+
+    it('uses plain section names', () => {
+      expect(sectionLabel('fbos')).toBe('FBOs')
+      expect(sectionLabel('vault_keys')).toBe('Logins & keys')
+    })
   })
 })
