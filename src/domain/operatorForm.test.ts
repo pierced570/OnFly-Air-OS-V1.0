@@ -471,6 +471,10 @@ describe('operator form: stored rows', () => {
     expect(
       operatorFormInsuranceLine(answers({ insuranceCarrier: '', insuranceLiability: '', insuranceExpiry: '' })),
     ).toBe('')
+    // The expiry on its own starts the line.
+    expect(operatorFormInsuranceLine(answers({ insuranceCarrier: '', insuranceLiability: '' }))).toBe(
+      'Expires 14 Mar 2027',
+    )
   })
 })
 

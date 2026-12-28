@@ -642,7 +642,9 @@ export function operatorFormInsuranceLine(form: OperatorFormAnswers): string {
     amount,
     form.insuranceExpiry ? `expires ${formatDay(form.insuranceExpiry)}` : '',
   ].filter(Boolean)
-  return parts.join(' · ')
+  const line = parts.join(' · ')
+  // When the expiry is all they gave, it leads the line.
+  return line.startsWith('expires ') ? 'Expires ' + line.slice(8) : line
 }
 
 // ---------------------------------------------------------------------------
