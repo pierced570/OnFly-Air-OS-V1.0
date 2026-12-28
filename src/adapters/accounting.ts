@@ -553,12 +553,25 @@ export class QuickBooksAccountingAdapter implements AccountingAdapter {
   }
 }
 
-export function createAccountingAdapter(): AccountingAdapter {
-  const mode =
+/**
+ * Owner's switch (2026-12-28): the app does not talk to QuickBooks at all for
+ * now. While this is false every accounting call uses the built-in stand-in,
+ * whatever the build settings say, so nothing is read from or sent to
+ * QuickBooks: no invoices, no customers, no paid checks. The server function
+ * is switched off as well (QB_LINK_ENABLED). Turn both on together, and only
+ * when he says so.
+ */
+export const QUICKBOOKS_LINK_ON: boolean = false
+
+function buildAsksForRealQb(): boolean {
+  return (
     adapterMode('VITE_QB_ADAPTER', 'mock') === 'real' ||
     adapterMode('VITE_ACCOUNTING_PROVIDER', 'mock') === 'real'
-      ? 'real'
-      : 'mock'
+  )
+}
+
+export function createAccountingAdapter(): AccountingAdapter {
+  const mode = QUICKBOOKS_LINK_ON && buildAsksForRealQb() ? 'real' : 'mock'
   if (mode === 'real' && isSupabaseConfigured) {
     return new QuickBooksAccountingAdapter()
   }
@@ -569,8 +582,5 @@ export function createAccountingAdapter(): AccountingAdapter {
 }
 
 export function isRealQbEnabled(): boolean {
-  return (
-    adapterMode('VITE_QB_ADAPTER', 'mock') === 'real' ||
-    adapterMode('VITE_ACCOUNTING_PROVIDER', 'mock') === 'real'
-  )
+  return QUICKBOOKS_LINK_ON && buildAsksForRealQb()
 }
