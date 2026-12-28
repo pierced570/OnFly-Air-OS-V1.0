@@ -83,12 +83,12 @@ export const CLUSTER_MAX_ZOOM = 9
  * A pin source that merges into count bubbles when zoomed out. `known` on a
  * pin (1 or 0) turns a bubble's rim gold when anyone inside it has it set.
  */
-export function addClusteredSource(map: maplibregl.Map, id: string): void {
+export function addClusteredSource(map: maplibregl.Map, id: string, radiusPx = CLUSTER_RADIUS_PX): void {
   map.addSource(id, {
     type: 'geojson',
     data: EMPTY_FEATURES,
     cluster: true,
-    clusterRadius: CLUSTER_RADIUS_PX,
+    clusterRadius: radiusPx,
     clusterMaxZoom: CLUSTER_MAX_ZOOM,
     clusterProperties: { known: ['+', ['get', 'known']] },
   })

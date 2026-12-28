@@ -14,7 +14,7 @@ export const US_BOUNDS: [[number, number], [number, number]] = [
   [-66.5, 49.6],
 ]
 
-const MILES_PER_DEG_LAT = 69.05
+export const MILES_PER_DEG_LAT = 69.05
 const GOLDEN_ANGLE = 2.399963229728653
 
 export const EMPTY_FEATURES: FeatureCollection = { type: 'FeatureCollection', features: [] }

@@ -1,0 +1,810 @@
+/* Network → Map: one map that fills the page, a card beside it, a sheet on a
+   phone. Colours are the desk's own tokens, so dark and light both follow. */
+
+.tmap {
+  --tm-font: var(--ofa-font);
+  --tm-card: var(--surface);
+  --tm-line: color-mix(in srgb, var(--cream) 14%, transparent);
+  --tm-soft: color-mix(in srgb, var(--cream) 7%, transparent);
+  --tm-land: #1d1d21;
+  --tm-lead: #d8d3c6;
+  --tm-known: #e3b341;
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--cream);
+  font-family: var(--tm-font);
+  background: var(--tm-land);
+}
+html[data-appearance='light'] .tmap {
+  --tm-land: #f7f3e9;
+  --tm-lead: #4a4439;
+  --tm-known: #d3a21a;
+}
+.tmap button,
+.tmap input,
+.tmap select {
+  font-family: inherit;
+}
+.tmap :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.tmap-canvas {
+  position: absolute !important;
+  inset: 0;
+  background: var(--tm-land);
+}
+
+/* ---- The card ---- */
+.tmap-card {
+  background: var(--tm-card);
+  border: 1px solid var(--tm-line);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+html[data-appearance='light'] .tmap-card {
+  box-shadow: 0 12px 28px rgba(60, 45, 10, 0.16), 0 1px 2px rgba(60, 45, 10, 0.12);
+}
+.tmap-top {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  padding: 8px;
+}
+
+/* From and To */
+.tmap-places {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+  align-items: center;
+}
+.tmap-place {
+  position: static;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--tm-soft);
+  border: 1px solid transparent;
+}
+.tmap-place:focus-within {
+  border-color: var(--gold);
+  background: var(--ink);
+}
+.tmap-end {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-left: 11px;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  box-sizing: border-box;
+}
+.tmap-end.is-to {
+  background: var(--gold);
+}
+.tmap-place input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 9px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--cream);
+  font-size: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.tmap .tmap-place input:focus-visible {
+  outline: none;
+}
+.tmap-place input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+.tmap-clear {
+  flex: none;
+  width: 30px;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+}
+.tmap-clear:hover {
+  color: var(--cream);
+}
+.tmap-swap {
+  display: flex;
+  grid-area: 1 / 2;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  border: 0;
+  background: none;
+  color: var(--cream);
+}
+.tmap-swap svg {
+  transform: rotate(90deg);
+}
+.tmap-place:not(:focus-within) .tmap-clear {
+  display: none;
+}
+.tmap-swap:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tmap-hits {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  max-height: 330px;
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid var(--tm-line);
+  background: var(--surface);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
+}
+.tmap-hits li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.tmap-hits li.is-on {
+  background: var(--tm-soft);
+}
+.tmap-hits li.is-lost {
+  color: var(--muted);
+  cursor: default;
+}
+.tmap-hits b {
+  flex: none;
+  width: 44px;
+  font-family: var(--font-avionic);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold);
+}
+.tmap-hits span {
+  min-width: 0;
+}
+.tmap-hits small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Air | Trucks, and where to look */
+.tmap-toprow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.tmap-seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--tm-soft);
+}
+.tmap-seg button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.tmap-seg button:hover {
+  color: var(--cream);
+}
+.tmap-seg button.is-on {
+  background: var(--gold-fill);
+  color: var(--on-gold);
+  font-weight: 600;
+}
+.tmap-seg.is-small button {
+  padding: 0 8px;
+  font-size: 13px;
+}
+.tmap-seg.is-small button.is-on {
+  background: color-mix(in srgb, var(--cream) 17%, var(--surface));
+  color: var(--cream);
+}
+.tmap-times {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+.tmap-times dt {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.tmap-times dd {
+  margin: 1px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-appearance='light'] .tmap-seg.is-small button.is-on {
+  background: var(--surface-2);
+}
+
+/* ---- Who is around: a sheet on a phone ---- */
+.tmap-near {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  height: 44cqh;
+  border-width: 1px 0 0;
+  border-radius: 18px 18px 0 0;
+  overflow: hidden;
+  transition: height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tmap-near.is-low {
+  height: 116px;
+}
+.tmap-near.is-full {
+  height: calc(100cqh - 24px);
+  z-index: 5;
+}
+.tmap-grip {
+  flex: none;
+  padding: 0 14px 9px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tmap-grip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  border: 0;
+  background: none;
+  cursor: inherit;
+}
+.tmap-grip i {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--cream) 32%, transparent);
+}
+.tmap-nearhead {
+  flex: none;
+  padding: 0 12px 10px;
+}
+.tmap-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tmap-filter .tmap-seg {
+  flex: 1;
+}
+.tmap-radius {
+  appearance: none;
+  min-height: 44px;
+  padding: 0 27px 0 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238f8b84' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E") right 9px center / 12px no-repeat var(--surface);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tmap-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.tmap-count b {
+  color: var(--cream);
+  font-weight: 600;
+}
+.tmap-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tmap-note {
+  margin: 0;
+  padding: 0 14px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tmap-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One row: the whole of it opens the card, the number dials. */
+.tmap-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  column-gap: 11px;
+  align-items: baseline;
+  min-height: 62px;
+  padding: 10px 14px 9px 13px;
+  border-top: 1px solid var(--tm-line);
+}
+.tmap-row:hover {
+  background: var(--tm-soft);
+}
+.tmap-row.is-open {
+  background: color-mix(in srgb, var(--gold-fill) 13%, transparent);
+  box-shadow: inset 3px 0 0 var(--gold-fill);
+}
+.tmap-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tm-lead);
+}
+.tmap-dot.is-known {
+  background: var(--tm-known);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-known) 26%, transparent);
+}
+.tmap-row .name {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tmap-row .name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.tmap-row .name:focus-visible {
+  outline: none;
+}
+.tmap-row .name:focus-visible::after {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.tmap-row .miles {
+  justify-self: end;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.tmap-row .what,
+.tmap-row .seen,
+.tmap-row .where {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.tmap-row .what {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tmap-row .seen,
+.tmap-row .where {
+  grid-column: 2 / -1;
+}
+.tmap-row .seen {
+  color: var(--gold);
+}
+.tmap-row .seen b {
+  font-family: var(--font-avionic);
+  font-weight: 600;
+}
+.tmap-row .tel {
+  grid-column: 3 / 5;
+  justify-self: end;
+  position: relative;
+  z-index: 1;
+  margin: -13px -8px;
+  padding: 13px 8px;
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.tmap-row a.tel:hover {
+  color: var(--gold);
+}
+.tmap-row .tel.is-none {
+  z-index: auto;
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: none;
+}
+.tmap-row.is-open .name,
+.tmap-row.is-open .what {
+  white-space: normal;
+}
+.tmap-row.is-open .what {
+  grid-column: 2 / -1;
+}
+.tmap-row .act {
+  position: relative;
+  z-index: 1;
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 9px 0 4px;
+  font-size: 13.5px;
+}
+.tmap-row .act a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--gold);
+  font-weight: 500;
+}
+.tmap-row .act .call {
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--gold-fill);
+  color: var(--on-gold);
+  font-weight: 600;
+}
+.tmap-moreRows,
+.tmap-empty button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-top: 1px solid var(--tm-line);
+  background: none;
+  color: var(--gold);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.tmap-empty {
+  padding: 14px;
+  border-top: 1px solid var(--tm-line);
+  font-size: 14px;
+}
+.tmap-empty p {
+  margin: 0 0 10px;
+}
+.tmap-empty button {
+  width: auto;
+  padding: 0 16px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+}
+.tmap-go {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 14px;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--tm-line);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+.tmap-go::after {
+  content: '\2192';
+}
+.tmap-go:hover {
+  background: var(--tm-soft);
+}
+.tmap-near.is-low .tmap-go,
+.tmap-near.is-low .tmap-scroll {
+  display: none;
+}
+
+/* ---- On the map ---- */
+.tmap-flag {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.tmap-flag b {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1.5px solid var(--gold);
+  color: var(--cream);
+  font: 700 13px/1 var(--tm-font);
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.tmap-flag::after {
+  content: '';
+  width: 2px;
+  height: 5px;
+  background: var(--gold);
+}
+.tmap-flag.is-to b {
+  background: var(--gold-fill);
+  border-color: var(--gold-fill);
+  color: var(--on-gold);
+}
+.tmap-miles {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--tm-line);
+  color: var(--cream);
+  font: 600 12.5px/1 var(--tm-font);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+.tmap-miles.is-in {
+  opacity: 1;
+}
+.tmap-miles.is-tight {
+  opacity: 0;
+}
+.tmap .maplibregl-popup {
+  z-index: 2;
+  pointer-events: none;
+}
+.tmap .opf-maptip .maplibregl-popup-content {
+  padding: 8px 11px;
+  border: 1px solid var(--tm-line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--cream);
+  font: 400 12px/1.4 var(--tm-font);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+.tmap .opf-maptip b,
+.tmap .opf-maptip span {
+  display: block;
+}
+.tmap .opf-maptip b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.tmap .opf-maptip span {
+  color: var(--muted);
+}
+.tmap .opf-maptip .maplibregl-popup-tip {
+  display: none;
+}
+
+/* Legend and credits */
+.tmap-key {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  bottom: 12px;
+  display: none;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--tm-card);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.tmap:not(:has(.tmap-near)) .tmap-key {
+  display: flex;
+}
+.tmap-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.tmap-key .credit small {
+  display: none;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.tmap .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  margin: 0;
+  padding: 1px 8px;
+  border-radius: 6px 0 0;
+  background: var(--tm-card);
+  color: var(--muted);
+  font: 400 11px/1.6 var(--tm-font);
+}
+.tmap .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+/* The credit stays clear of the sheet. */
+@container (max-width: 719.98px) {
+  .tmap:has(.tmap-near.is-half) .maplibregl-ctrl-bottom-right {
+    bottom: 44cqh;
+  }
+  .tmap:has(.tmap-near.is-low) .maplibregl-ctrl-bottom-right {
+    bottom: 116px;
+  }
+}
+
+/* ---- Room for the list beside the map ---- */
+@container (min-width: 720px) {
+  .tmap-panel {
+    position: absolute;
+    z-index: 3;
+    top: 16px;
+    left: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 368px;
+    pointer-events: none;
+  }
+  .tmap-panel > * {
+    pointer-events: auto;
+  }
+  .tmap-top,
+  .tmap-near,
+  .tmap-near.is-low,
+  .tmap-near.is-full {
+    position: relative;
+    inset: auto;
+    height: auto;
+    border-width: 1px;
+    border-radius: 16px;
+  }
+  .tmap-top {
+    flex: none;
+    z-index: 2;
+    padding: 12px;
+  }
+  .tmap-near,
+  .tmap-near.is-full {
+    flex: 0 1 auto;
+    min-height: 0;
+    z-index: 1;
+    padding-top: 12px;
+  }
+  .tmap-near.is-low .tmap-go {
+    display: flex;
+  }
+  .tmap-near.is-low .tmap-scroll {
+    display: block;
+  }
+  .tmap-grip {
+    order: 1;
+    padding: 0 14px 10px;
+    cursor: auto;
+    user-select: auto;
+    -webkit-user-select: auto;
+  }
+  .tmap-grip button {
+    display: none;
+  }
+  .tmap-scroll,
+  .tmap-go {
+    order: 2;
+  }
+  .tmap-places {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding-right: 48px;
+  }
+  .tmap-place input {
+    font-size: 15px;
+  }
+  .tmap-place:not(:focus-within) .tmap-clear {
+    display: block;
+  }
+  .tmap-swap {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 40px;
+    height: 40px;
+    transform: translateY(-50%);
+    border: 1px solid var(--tm-line);
+    border-radius: 50%;
+  }
+  .tmap-swap svg {
+    transform: none;
+  }
+  .tmap-swap:hover:not(:disabled) {
+    border-color: var(--gold);
+  }
+  .tmap-toprow {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .tmap-toprow .tmap-seg {
+    flex: 1 0 100%;
+  }
+  .tmap-times {
+    padding: 0 2px 2px;
+  }
+  .tmap-times dt {
+    font-size: 12px;
+  }
+  .tmap-times dd {
+    font-size: 16px;
+  }
+  .tmap-seg button {
+    min-height: 38px;
+  }
+  .tmap-filter .tmap-seg button {
+    min-height: 34px;
+  }
+  .tmap-radius {
+    min-height: 40px;
+  }
+  .tmap-note .credit {
+    display: none;
+  }
+  .tmap .tmap-key {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px 14px;
+    max-width: calc(100cqw - 416px);
+    border-radius: 14px;
+    left: auto;
+    right: 12px;
+    bottom: 28px;
+    display: flex;
+  }
+  .tmap-key .credit small {
+    display: inline;
+  }
+}

@@ -104,9 +104,9 @@ export function fleetSummary(op: FinderOperator, cls?: AircraftClass | null, max
 }
 
 /** "2 twin piston · 1 light jet" across the classes an operator holds. */
-export function classSummary(op: FinderOperator): string {
+export function classSummary(op: Pick<FinderOperator, 'classCounts'>): string {
   return AIRCRAFT_CLASSES.filter((c) => op.classCounts[c])
-    .map((c) => `${op.classCounts[c]} ${CLASS_SHORT[c].toLowerCase()}`)
+    .map((c) => `${op.classCounts[c]} ${CLASS_SHORT[c].toLowerCase().replace(/^se /, 'single ')}`)
     .join(' · ')
 }
 
