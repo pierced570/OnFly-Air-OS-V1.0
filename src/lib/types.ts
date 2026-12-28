@@ -13,6 +13,8 @@ export type OperatorRow = {
   contact_email?: string | null
   ops_email?: string | null
   notes?: string | null
+  /** Air carrier certificate number, when the record holds one. */
+  certificate_no?: string | null
   /**
    * Where quote / availability links go: sms | email | both.
    * Default both when unset.
@@ -24,6 +26,10 @@ export type OperatorRow = {
    */
   /** Insurance cover in whole US cents. */
   insurance_amount_cents?: number | null
+  /** Who insures them (database update 0059). */
+  insurance_carrier?: string | null
+  /** The day their insurance runs out, YYYY-MM-DD (database update 0059). */
+  insurance_expires_on?: string | null
   insurance_notes?: string | null
   verified_address?: string | null
   billing_address?: string | null

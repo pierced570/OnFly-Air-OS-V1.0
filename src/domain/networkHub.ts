@@ -1,6 +1,6 @@
 /**
- * Network hub — vertical tabs: who to call (operator finder), call lists,
- * radar, FBOs, ground, add operator.
+ * Network hub — vertical tabs: who to call (operator finder, with the map),
+ * big lift, call lists, FBOs, ground, add operator.
  * Pure TypeScript.
  */
 
@@ -15,11 +15,6 @@ export const NETWORK_HUB_TABS = [
     id: 'operators',
     label: 'Call lists',
     blurb: 'Your call order by airport',
-  },
-  {
-    id: 'radar',
-    label: 'Radar',
-    blurb: 'Where the aircraft you watch are now',
   },
   {
     id: 'fbos',
@@ -45,13 +40,24 @@ export function parseNetworkHubTab(
 ): NetworkHubTabId {
   const id = (raw ?? '').trim().toLowerCase()
   // Old bookmarks: the Part 135 directory, Recommend and the matrix all
-  // became the finder.
-  if (id === 'part135' || id === 'matrix' || id === 'recommend') return 'finder'
+  // became the finder, and Radar became the finder's map.
+  if (id === 'part135' || id === 'matrix' || id === 'recommend' || id === 'radar') return 'finder'
   if (NETWORK_HUB_TABS.some((t) => t.id === id)) {
     return id as NetworkHubTabId
   }
   return 'finder'
 }
+
+/** Which finder view an old tab link should open on; null = the usual one. */
+export function finderViewForOldTab(raw: string | null | undefined): 'lookup' | 'map' | null {
+  const id = (raw ?? '').trim().toLowerCase()
+  if (id === 'part135') return 'lookup'
+  if (id === 'radar') return 'map'
+  return null
+}
+
+/** Where /radar lands now that the map covers it. */
+export const FINDER_MAP_HREF = '/network?tab=finder&view=map'
 
 /**
  * Link to the finder with a trip filled in — for "Who to call" buttons on

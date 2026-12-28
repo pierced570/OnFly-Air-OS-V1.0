@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import {
-  isLiveEmailConfigured,
-  isRealEmailEnabled,
-} from '@/adapters/email'
+import { isLiveEmailConfigured } from '@/adapters/email'
 import {
   buildClientInviteTemplate,
   sendClientOnboardInvite,
 } from '@/lib/clientInviteEmail'
-import { renderClientInviteEmailHtml } from '@/domain/clientInviteEmail'
+import {
+  clientInviteEmailSubject,
+  renderClientInviteEmailHtml,
+} from '@/domain/clientInviteEmail'
 
 const field =
   'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold'
@@ -21,7 +21,6 @@ export function ClientInvitePanel(props?: {
   compact?: boolean
 }) {
   const live = isLiveEmailConfigured()
-  const realFlag = isRealEmailEnabled()
   const [to, setTo] = useState(props?.defaultEmail ?? '')
   const [company, setCompany] = useState(props?.defaultCompany ?? '')
   const [name, setName] = useState(props?.defaultName ?? '')
@@ -41,6 +40,7 @@ export function ClientInvitePanel(props?: {
     () => renderClientInviteEmailHtml(template),
     [template],
   )
+  const subject = clientInviteEmailSubject({ companyName: company || undefined })
 
   async function send() {
     setBusy(true)
@@ -52,7 +52,11 @@ export function ClientInvitePanel(props?: {
         recipientName: name || undefined,
         template,
       })
-      setStatus(`Welcome email sent to ${result.to}.`)
+      setStatus(
+        live
+          ? `Welcome email sent to ${result.to}.`
+          : `Practice mode: nothing was sent to ${result.to}.`,
+      )
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e))
     } finally {
@@ -78,14 +82,14 @@ export function ClientInvitePanel(props?: {
           Invite client
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Enter an email — we send a professional welcome with the setup form
-          link (
-          <span className="avionic text-cream">/client</span>
-          ).
-          {!live && realFlag
-            ? ' Email delivery needs Supabase keys configured.'
-            : ''}
+          Sends a welcome email with a button that opens the client setup form.
         </p>
+        {!live && (
+          <p className="mt-1 text-sm text-muted" data-testid="invite-practice-note">
+            Practice mode: email is not set up here, so nothing leaves this
+            computer. Preview still shows the real email.
+          </p>
+        )}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -146,12 +150,17 @@ export function ClientInvitePanel(props?: {
           aria-modal="true"
           aria-label="Client invite email preview"
         >
-          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-xl border border-border bg-cream sm:rounded-xl">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h3 className="text-sm font-semibold text-ink">Email preview</h3>
+          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-xl border border-border bg-surface sm:rounded-xl">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-cream">Email preview</h3>
+                <p className="truncate text-xs text-muted" data-testid="invite-preview-subject">
+                  {subject}
+                </p>
+              </div>
               <button
                 type="button"
-                className="text-sm text-muted"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-md border border-border px-3 text-sm text-cream hover:border-gold/40"
                 onClick={() => setPreviewOpen(false)}
               >
                 Close
@@ -159,7 +168,7 @@ export function ClientInvitePanel(props?: {
             </div>
             <iframe
               title="Client invite preview"
-              className="min-h-[70vh] w-full flex-1 bg-white"
+              className="min-h-[70vh] w-full flex-1 bg-[#08080a]"
               srcDoc={html}
             />
           </div>

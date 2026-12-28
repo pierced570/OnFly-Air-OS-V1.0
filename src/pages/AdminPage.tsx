@@ -33,12 +33,112 @@ import {
   setEtaDefault,
   subscribeEtaDefaults,
 } from '@/lib/etaDefaultsStore'
-import { formatDurationMin, parseDurationInput } from '@/domain/timeFmt'
+import { formatMinutesPlain, parseDurationInput } from '@/domain/timeFmt'
+import {
+  connectionName,
+  connectionStateNote,
+  connectionStateWords,
+  connectionSummary,
+} from '@/domain/connectionWords'
 import type { EtaDefaults } from '@/domain/etaChain'
 
-type WizardKind = 'invite' | 'operator' | 'client' | 'fbo'
+type WizardKind = 'operator' | 'client' | 'fbo'
+type InviteAudience = 'client' | 'operator' | 'vendor'
 
-function EtaDefaultsPanel() {
+/** Admin's own wording for each step: what happens, not the field name. */
+const TIMING_LABELS: Record<keyof EtaDefaults, string> = {
+  driver_ttp: 'Driver gets to pickup',
+  driver_load: 'Loading at pickup',
+  driver_unload: 'Unloading at delivery',
+  fbo_transfer: 'Van to aircraft',
+  acft_ttp: 'Aircraft gets into position',
+  acft_turn: 'Aircraft turnaround',
+  taxi_pad: 'Taxi, each flight',
+  slip_threshold: 'Warn when late by',
+}
+
+/** Plus and minus move to the next round number: 5 min steps, 15 from 2 hr up. */
+function stepMinutes(current: number, dir: 1 | -1): number {
+  const step = current >= 120 ? 15 : 5
+  const next = dir > 0 ? Math.floor(current / step) * step + step : Math.ceil(current / step) * step - step
+  return Math.max(0, next)
+}
+
+function MinutesField({
+  label,
+  minutes,
+  onChange,
+}: {
+  label: string
+  minutes: number
+  onChange: (minutes: number) => void
+}) {
+  const shown = formatMinutesPlain(minutes)
+  const [text, setText] = useState(shown)
+  useEffect(() => setText(shown), [shown])
+
+  function commit() {
+    const parsed = parseDurationInput(text)
+    if (parsed == null || parsed === minutes) {
+      setText(shown)
+      return
+    }
+    onChange(parsed)
+  }
+
+  const stepBtn =
+    'flex h-11 w-11 shrink-0 items-center justify-center text-cream hover:bg-surface-2'
+
+  return (
+    <div className="min-w-0" data-testid="admin-timing-field">
+      <label className="block text-sm text-muted">
+        {label}
+        <span className="mt-1.5 flex items-stretch overflow-hidden rounded-md border border-border bg-surface focus-within:border-gold">
+          <button
+            type="button"
+            className={stepBtn}
+            aria-label={`Less time: ${label}`}
+            onClick={(e) => {
+              e.preventDefault()
+              onChange(stepMinutes(minutes, -1))
+            }}
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
+              <path d="M3 9h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+          <input
+            className="h-11 min-w-0 flex-1 border-x border-border bg-transparent px-2 text-center text-base font-medium text-cream outline-none"
+            value={text}
+            inputMode="text"
+            aria-label={`${label}, in minutes`}
+            onChange={(e) => setText(e.target.value)}
+            onFocus={(e) => e.target.select()}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+            }}
+          />
+          <button
+            type="button"
+            className={stepBtn}
+            aria-label={`More time: ${label}`}
+            onClick={(e) => {
+              e.preventDefault()
+              onChange(stepMinutes(minutes, 1))
+            }}
+          >
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
+              <path d="M3 9h12M9 3v12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </span>
+      </label>
+    </div>
+  )
+}
+
+function TripTimingPanel() {
   const defaults = useSyncExternalStore(
     subscribeEtaDefaults,
     getEtaDefaults,
@@ -47,41 +147,80 @@ function EtaDefaultsPanel() {
   const keys = Object.keys(ETA_DEFAULT_LABELS) as (keyof EtaDefaults)[]
 
   return (
-    <section className="rounded-lg border border-gold/30 bg-gold/5 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-medium text-cream">ETA defaults</h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Per-leg overridable on the dispatcher sheet. Source tags:
-            assumed → quoted → manual → actual.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="text-xs text-gold underline"
-          onClick={() => resetEtaDefaults()}
-        >
-          Reset all
-        </button>
-      </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="rounded-lg border border-border bg-surface/60 p-4 sm:p-5">
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
         {keys.map((key) => (
-          <label key={key} className="block text-xs text-muted">
-            {ETA_DEFAULT_LABELS[key]}
-            <input
-              className="avionic mt-1 w-full rounded border border-border bg-black/30 px-2 py-1.5 text-sm text-cream"
-              defaultValue={formatDurationMin(defaults[key])}
-              key={`${key}-${defaults[key]}`}
-              onBlur={(e) => {
-                const min = parseDurationInput(e.target.value)
-                if (min == null) return
-                setEtaDefault(key, min)
-              }}
-            />
-          </label>
+          <MinutesField
+            key={key}
+            label={TIMING_LABELS[key]}
+            minutes={defaults[key]}
+            onChange={(min) => setEtaDefault(key, min)}
+          />
         ))}
       </div>
-    </section>
+      <p className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>Type minutes, or tap minus and plus. Saved as you go.</span>
+        <button
+          type="button"
+          className="min-h-11 text-sm text-gold underline underline-offset-2 sm:min-h-0"
+          onClick={() => resetEtaDefaults()}
+        >
+          Put back the usual times
+        </button>
+      </p>
+    </div>
+  )
+}
+
+function ConnectionsPanel() {
+  const doors = useMemo(() => listAdapterDoorStatus(), [])
+  return (
+    <details className="group rounded-lg border border-border bg-surface/60" data-testid="admin-connections">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <span>
+          <span className="text-lg font-semibold text-cream">Connections</span>
+          <span className="ml-3 text-sm text-muted">
+            {connectionSummary(doors.map((d) => d.state))}
+          </span>
+        </span>
+        <span className="text-sm text-gold group-open:hidden">Show</span>
+        <span className="hidden text-sm text-gold group-open:inline">Hide</span>
+      </summary>
+      <ul className="divide-y divide-border/60 border-t border-border/60">
+        {doors.map((d) => {
+          const note = connectionStateNote(d.id, d.state)
+          return (
+            <li key={d.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 sm:px-5">
+              <span className="flex items-center gap-2 text-sm text-cream">
+                <span
+                  aria-hidden="true"
+                  className={[
+                    'inline-block h-2.5 w-2.5 rounded-full',
+                    d.state === 'live' ? 'bg-onplan' : 'border border-muted',
+                  ].join(' ')}
+                />
+                {connectionName(d.id, d.label)}:{' '}
+                <span className={d.state === 'live' ? 'font-medium text-onplan' : 'font-medium text-cream'}>
+                  {connectionStateWords(d.state)}
+                </span>
+              </span>
+              {note ? <span className="text-xs text-muted">{note}</span> : null}
+            </li>
+          )
+        })}
+      </ul>
+    </details>
+  )
+}
+
+function SectionHeading({ id, title, hint }: { id: string; title: string; hint?: string }) {
+  return (
+    <div className="mb-3">
+      <h2 id={id} className="text-lg font-semibold text-cream">
+        {title}
+      </h2>
+      {hint ? <p className="mt-0.5 text-sm text-muted">{hint}</p> : null}
+    </div>
   )
 }
 
@@ -107,122 +246,139 @@ const CLIENT_STEPS = [
 const FBO_STEPS = ['Airport', 'Hours', 'Forklift', 'Fees', 'Summary']
 
 function wizardKindFromQuery(raw: string | null): WizardKind | null {
-  if (raw === 'operator' || raw === 'client' || raw === 'fbo' || raw === 'invite') {
-    return raw
-  }
+  if (raw === 'operator' || raw === 'client' || raw === 'fbo') return raw
   return null
 }
 
 export default function AdminPage() {
   const [searchParams] = useSearchParams()
-  const [kind, setKind] = useState<WizardKind>(
-    () => wizardKindFromQuery(searchParams.get('wizard')) ?? 'invite',
+  const [kind, setKind] = useState<WizardKind | null>(() =>
+    wizardKindFromQuery(searchParams.get('wizard')),
   )
-  const [inviteAudience, setInviteAudience] = useState<
-    'client' | 'operator' | 'vendor'
-  >('client')
-  const doors = useMemo(() => listAdapterDoorStatus(), [])
+  const [inviteAudience, setInviteAudience] = useState<InviteAudience>('client')
+  const [moreInvites, setMoreInvites] = useState(false)
 
   useEffect(() => {
     const next = wizardKindFromQuery(searchParams.get('wizard'))
     if (next) setKind(next)
   }, [searchParams])
 
+  const inviteTabs: [InviteAudience, string][] = [
+    ['client', 'Client welcome'],
+    ['operator', 'Operator network'],
+  ]
+  // The W-9 packet is not part of the usual invites. It stays one tap away.
+  if (moreInvites || inviteAudience === 'vendor') inviteTabs.push(['vendor', 'W-9 packet'])
+
   return (
-    <div className="flex flex-col gap-4 p-4 sm:gap-6 sm:p-6 lg:p-8">
+    <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-10 p-4 pb-16 sm:p-6 sm:pb-16 lg:p-8 lg:pb-20">
       <header>
         <h1 className="text-2xl font-semibold text-cream">Admin</h1>
-        <p className="mt-1 text-sm text-muted">
-          Settings, invites, and what the app is connected to. Skipped answers are
-          saved as "still needed", never as blanks.
-        </p>
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {doors.map((d) => (
-            <li
-              key={d.id}
-              title={d.detail}
-              className={[
-                'rounded border px-2 py-0.5 text-[10px] uppercase tracking-wide',
-                d.state === 'live'
-                  ? 'border-onplan/40 text-onplan'
-                  : d.state === 'blocked'
-                    ? 'border-late/40 text-late'
-                    : 'border-border text-muted',
-              ].join(' ')}
-            >
-              {d.label}
-              <span className="ml-1 opacity-70">
-                {d.state === 'live' ? 'connected' : d.state === 'blocked' ? 'not connected' : 'sample data'}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <p className="mt-1 text-sm text-muted">Timing, rules and invites for the whole team.</p>
       </header>
 
-      <EtaDefaultsPanel />
-      <BrokerAuthoritySetting />
-      <FinderStatusRuleSetting />
+      <section aria-labelledby="admin-timing">
+        <SectionHeading
+          id="admin-timing"
+          title="Trip timing"
+          hint="How long each step usually takes. A trip can change any of them on its own sheet."
+        />
+        <TripTimingPanel />
+      </section>
 
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ['invite', 'Invite email'],
-            ['operator', 'Add operator'],
-            ['client', 'Add client'],
-            ['fbo', 'Add FBO'],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setKind(k)}
-            className={[
-              'rounded-md px-3 py-1.5 text-sm',
-              kind === k ? 'bg-gold text-ink' : 'bg-surface text-muted',
-            ].join(' ')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {kind === 'invite' && (
+      <section aria-labelledby="admin-rules">
+        <SectionHeading id="admin-rules" title="Rules" />
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ['client', 'Client welcome'],
-                ['operator', 'Operator network'],
-                ['vendor', 'W-9 / vendor packet'],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setInviteAudience(k)}
-                className={[
-                  'rounded-md px-3 py-1.5 text-xs',
-                  inviteAudience === k
-                    ? 'bg-gold/20 text-gold ring-1 ring-gold/40'
-                    : 'bg-surface text-muted',
-                ].join(' ')}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {inviteAudience === 'client' ? (
-            <ClientInvitePanel key="client-inv" />
-          ) : inviteAudience === 'operator' ? (
-            <OperatorInvitePanel key="op-inv" />
-          ) : (
-            <VendorInvitePanel key="vendor-inv" />
-          )}
+          <BrokerAuthoritySetting />
+          <FinderStatusRuleSetting />
         </div>
-      )}
-      {kind === 'operator' && <OperatorWizard key="op" />}
-      {kind === 'client' && <ClientWizard key="cl" />}
-      {kind === 'fbo' && <FboWizard key="fbo" />}
+      </section>
+
+      <section aria-labelledby="admin-invites">
+        <SectionHeading
+          id="admin-invites"
+          title="Invites"
+          hint="Send a welcome email with a setup link. You see the email before it goes."
+        />
+        <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="admin-invite-tabs">
+          {inviteTabs.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={inviteAudience === k}
+              onClick={() => setInviteAudience(k)}
+              className={[
+                'min-h-11 rounded-md border px-4 text-sm',
+                inviteAudience === k
+                  ? 'border-gold bg-gold/15 font-medium text-gold'
+                  : 'border-border bg-surface text-muted hover:text-cream',
+              ].join(' ')}
+            >
+              {label}
+            </button>
+          ))}
+          {!moreInvites && inviteAudience !== 'vendor' ? (
+            <button
+              type="button"
+              className="min-h-11 px-2 text-sm text-muted underline underline-offset-2 hover:text-cream"
+              onClick={() => setMoreInvites(true)}
+              data-testid="admin-invites-more"
+            >
+              More
+            </button>
+          ) : null}
+        </div>
+        {inviteAudience === 'client' ? (
+          <ClientInvitePanel key="client-inv" />
+        ) : inviteAudience === 'operator' ? (
+          <OperatorInvitePanel key="op-inv" />
+        ) : (
+          <VendorInvitePanel key="vendor-inv" />
+        )}
+      </section>
+
+      <section aria-labelledby="admin-add">
+        <SectionHeading
+          id="admin-add"
+          title="Add by hand"
+          hint="Type one in yourself. Anything you skip is saved as still needed, never as a blank."
+        />
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['operator', 'Add operator'],
+              ['client', 'Add client'],
+              ['fbo', 'Add FBO'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => setKind(kind === k ? null : k)}
+              className={[
+                'min-h-11 rounded-md border px-4 text-sm',
+                kind === k
+                  ? 'border-gold bg-gold/15 font-medium text-gold'
+                  : 'border-border bg-surface text-muted hover:text-cream',
+              ].join(' ')}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {kind ? (
+          <div className="mt-4">
+            {kind === 'operator' && <OperatorWizard key="op" />}
+            {kind === 'client' && <ClientWizard key="cl" />}
+            {kind === 'fbo' && <FboWizard key="fbo" />}
+          </div>
+        ) : null}
+      </section>
+
+      <section aria-label="Connections">
+        <ConnectionsPanel />
+      </section>
     </div>
   )
 }

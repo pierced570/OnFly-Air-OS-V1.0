@@ -218,7 +218,7 @@ export async function sendBookedEtaSheetToTrackers(opts: {
   recipients: string[]
   cc?: string[]
 }): Promise<{ sentTo: string[] }> {
-  // Nothing about a ground job goes to a customer until authority is confirmed.
+  // Nothing about a ground-only job goes to a customer until authority is confirmed.
   if (customerSendsHeld(serviceTypeOfTrip(opts.trip), groundQuotesAllowedNow())) {
     throw new Error(GROUND_HELD_SEND_REASON)
   }
@@ -270,7 +270,7 @@ export async function sendClientTrackingUpdate(
 ): Promise<{ sentTo: string[]; subject: string }> {
   const trip = getTrip(input.tripId)
   if (!trip) throw new Error('Trip not loaded in this session')
-  // Nothing about a ground job goes to a customer until authority is confirmed.
+  // Nothing about a ground-only job goes to a customer until authority is confirmed.
   if (customerSendsHeld(serviceTypeOfTrip(trip), groundQuotesAllowedNow())) {
     throw new Error(GROUND_HELD_SEND_REASON)
   }

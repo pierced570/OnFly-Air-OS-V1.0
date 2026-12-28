@@ -1,8 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import {
-  isLiveEmailConfigured,
-  isRealEmailEnabled,
-} from '@/adapters/email'
+import { isLiveEmailConfigured } from '@/adapters/email'
 import {
   defaultVendorPacketTemplate,
   renderVendorPacketEmailHtml,
@@ -21,7 +18,6 @@ const label = 'block text-xs text-muted'
 
 export function VendorInvitePanel() {
   const live = isLiveEmailConfigured()
-  const realFlag = isRealEmailEnabled()
   const [to, setTo] = useState('')
   const [company, setCompany] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -54,7 +50,11 @@ export function VendorInvitePanel() {
         companyName: company || undefined,
         template,
       })
-      setStatus(`Sent to ${result.to}.`)
+      setStatus(
+        live
+          ? `Sent to ${result.to}.`
+          : `Practice mode: nothing was sent to ${result.to}.`,
+      )
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e))
     } finally {
@@ -65,17 +65,17 @@ export function VendorInvitePanel() {
   return (
     <div className="space-y-4 rounded-lg border border-border bg-surface p-4 sm:p-5">
       <div>
-        <h2 className="text-lg font-semibold text-cream">
-          Invite W-9 / vendor packet
-        </h2>
+        <h2 className="text-lg font-semibold text-cream">W-9 packet</h2>
         <p className="mt-1 text-sm text-muted">
-          Sends the payee packet link (
-          <span className="avionic text-cream">/vendor</span>
-          ) — W-9 fields, banking, certification.
-          {!live && realFlag
-            ? ' Email delivery needs Supabase keys configured.'
-            : ''}
+          Sends a link to the W-9 and bank details form. Only for someone you
+          pay who asks for it.
         </p>
+        {!live && (
+          <p className="mt-1 text-sm text-muted">
+            Practice mode: email is not set up here, so nothing leaves this
+            computer. Preview still shows the real email.
+          </p>
+        )}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -108,7 +108,7 @@ export function VendorInvitePanel() {
           onClick={() => void send()}
           className="rounded-md bg-gold px-4 py-2 text-sm font-medium text-ink hover:bg-gold-lt disabled:opacity-50"
         >
-          {busy ? 'Sending…' : 'Send packet link'}
+          {busy ? 'Sending…' : 'Send W-9 link'}
         </button>
         <button
           type="button"
@@ -174,12 +174,12 @@ export function VendorInvitePanel() {
           aria-modal="true"
           aria-label="Vendor packet email preview"
         >
-          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-xl border border-border bg-cream sm:rounded-xl">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h3 className="text-sm font-semibold text-ink">Email preview</h3>
+          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-xl border border-border bg-surface sm:rounded-xl">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <h3 className="text-sm font-semibold text-cream">Email preview</h3>
               <button
                 type="button"
-                className="text-sm text-muted"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-md border border-border px-3 text-sm text-cream hover:border-gold/40"
                 onClick={() => setPreviewOpen(false)}
               >
                 Close
@@ -187,7 +187,7 @@ export function VendorInvitePanel() {
             </div>
             <iframe
               title="Vendor packet invite preview"
-              className="min-h-[50vh] w-full flex-1 bg-white"
+              className="min-h-[60vh] w-full flex-1 bg-[#08080a]"
               srcDoc={html}
             />
           </div>

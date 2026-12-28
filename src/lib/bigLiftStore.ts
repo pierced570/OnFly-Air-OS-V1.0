@@ -18,6 +18,7 @@ import {
   BIG_LIFT_CARRIERS,
   EMPTY_LOAD,
   EMPTY_PIECE,
+  heavyCargoNotInBigLift,
   MAX_PIECES,
   type BigLiftCallEntry,
   type BigLiftCard,
@@ -28,6 +29,7 @@ import {
 } from '@/domain/bigLift'
 import { summarizeCalls, type CallResult, type CallSummary } from '@/domain/operatorFinder'
 import { bigLiftCallNote, bigLiftCallNoteId, callsFromNotes } from '@/domain/teamNoteEntries'
+import { listBasePriorityLists, subscribeBasePriority } from '@/lib/basePriorityStore'
 import { getSession } from '@/lib/staffStore'
 import {
   __dropTeamNotesForTests,
@@ -110,8 +112,15 @@ onTeamNotesChange(({ kinds, subjects }) => {
 export function subscribeBigLift(fn: () => void): () => void {
   listeners.add(fn)
   startTeamNotesSync()
+  // The team's heavy cargo list feeds this tab too.
+  const offLists = subscribeBasePriority(() => {
+    cardsCache = null
+    version++
+    fn()
+  })
   return () => {
     listeners.delete(fn)
+    offLists()
   }
 }
 
@@ -126,9 +135,15 @@ const who = () => getSession()?.name ?? 'Dispatch'
 // Carriers
 // ---------------------------------------------------------------------------
 
-/** The pack with staff's own fields laid over it. */
+/**
+ * The pack, plus anyone on the team's heavy cargo list the pack does not hold,
+ * with staff's own fields laid over it.
+ */
 export function getBigLiftCards(): BigLiftCard[] {
-  if (!cardsCache) cardsCache = applyBigLiftOverlay(carriers, overlay)
+  if (!cardsCache) {
+    const extra = heavyCargoNotInBigLift(listBasePriorityLists(), carriers)
+    cardsCache = applyBigLiftOverlay([...carriers, ...extra], overlay)
+  }
   return cardsCache
 }
 

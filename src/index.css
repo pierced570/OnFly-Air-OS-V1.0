@@ -6,25 +6,40 @@
 /* Dispatcher dark (default). --ink / --cream are semantic page/text so
    existing bg-ink + text-cream utilities flip under light appearance.
    Re-bind --color-* on each theme root so Tailwind utilities resolve against
-   that island (nested client previews must not inherit flipped desk tokens). */
+   that island (nested client previews must not inherit flipped desk tokens).
+
+   Contrast is checked by `npx tsx scripts/theme-contrast.ts` (and a test):
+   body text 7:1, secondary text 4.5:1, gold text 4.5:1, borders 3:1.
+
+   Dark = soft charcoal, not black: the page, the card and the raised surface
+   are three visible steps, and a border can be seen against all of them.
+   Glass cards on the light desk (.g-panel) are dark islands with these same
+   colours inside. */
 [data-theme="dispatcher"],
-[data-theme="dispatcher"][data-appearance="dark"] {
-  --ink: #0c0c0e;
-  --surface: #141414;
-  --surface-2: #1c1c1f;
-  --border: #2a2a2e;
+[data-theme="dispatcher"][data-appearance="dark"],
+html[data-appearance="light"][data-theme="dispatcher"] .g-panel,
+html[data-appearance="light"] [data-theme="dispatcher"] .g-panel {
+  --ink: #18181b;
+  --surface: #26262b;
+  --surface-2: #33333a;
+  --border: #727279;
   --gold: #c9a227;
   --gold-lt: #e3b341;
+  /* Filled gold (buttons, switches) and the label that sits on it. */
+  --gold-fill: #c9a227;
+  --gold-fill-hover: #e3b341;
+  --on-gold: #0c0c0e;
   --cream: #f7f2e3;
-  --muted: #8a8680;
+  --muted: #ada89f;
   --attn: var(--gold);
-  --late: #c0392b;
-  --onplan: #2e7d32;
+  /* Status colours are lifted so they read as text on charcoal. */
+  --late: #ea6e5f;
+  --onplan: #62b56d;
   /* Flight categories (FAA METAR/TAF chips) */
-  --vfr: #2e7d32;
-  --mvfr: #1e88e5;
-  --ifr: #c0392b;
-  --lifr: #8e24aa;
+  --vfr: #62b56d;
+  --mvfr: #4aa3f0;
+  --ifr: #ea6e5f;
+  --lifr: #c77ddb;
   --brand-ink: #0c0c0e;
   --text: var(--cream);
   --bg: var(--ink);
@@ -46,28 +61,34 @@
   --color-lifr: var(--lifr);
 }
 
-/* Dispatcher light — warm cream desk, same gold accents.
+/* Dispatcher light — warm cream paper with dark ink.
+   Cards are a lighter cream than the page and every edge is a visible line.
+   --gold here is the deep gold for TEXT and thin lines (brand gold is too
+   faint on cream); filled buttons keep the brand gold through --gold-fill.
    Match html[data-appearance] so nested data-theme="dispatcher" shells inherit. */
 html[data-appearance="light"][data-theme="dispatcher"],
 html[data-appearance="light"] [data-theme="dispatcher"] {
-  --ink: #f4efe6;
-  --surface: #fffdf8;
-  --surface-2: #ebe4d4;
-  --border: #d4ccb8;
-  --gold: #c9a227;
-  --gold-lt: #b8921f;
-  --cream: #141414;
-  --muted: #6b6560;
+  --ink: #efe8d8;
+  --surface: #fbf8f0;
+  --surface-2: #e1d7c2;
+  --border: #897e67;
+  --gold: #775000;
+  --gold-lt: #5a3d00;
+  --gold-fill: #c9a227;
+  --gold-fill-hover: #b8921f;
+  --on-gold: #0c0c0e;
+  --cream: #17140f;
+  --muted: #554e44;
   --attn: var(--gold);
-  --late: #c0392b;
-  --onplan: #2e7d32;
-  --vfr: #2e7d32;
-  --mvfr: #1e88e5;
-  --ifr: #c0392b;
+  --late: #a52f24;
+  --onplan: #236627;
+  --vfr: #236627;
+  --mvfr: #1460b8;
+  --ifr: #a52f24;
   --lifr: #8e24aa;
   --brand-ink: #0c0c0e;
-  --text: #141414;
-  --bg: #f4efe6;
+  --text: #17140f;
+  --bg: #efe8d8;
   color-scheme: light;
   --color-ink: var(--ink);
   --color-surface: var(--surface);
@@ -86,37 +107,24 @@ html[data-appearance="light"] [data-theme="dispatcher"] {
   --color-lifr: var(--lifr);
 }
 
-/* Gold CTAs need near-black labels even when --ink is the light page color */
-html[data-appearance="light"][data-theme="dispatcher"] .bg-gold,
-html[data-appearance="light"] [data-theme="dispatcher"] .bg-gold {
-  color: var(--brand-ink);
+/* Filled gold keeps the brand gold and a near-black label in both modes,
+   whatever --gold and --ink mean for text and the page. */
+[data-theme="dispatcher"] .bg-gold {
+  background-color: var(--gold-fill);
+  color: var(--on-gold);
+}
+[data-theme="dispatcher"] .hover\:bg-gold-lt:hover {
+  background-color: var(--gold-fill-hover);
 }
 
 /* Light desk: glass cards were drawn for the dark desk. They stay dark cards
-   on the cream page, with the dark-desk colours inside, so every label and
-   field in them keeps its contrast. */
+   on the cream page, with the dark-desk colours inside (set above), so every
+   label and field in them keeps its contrast. */
 html[data-appearance="light"][data-theme="dispatcher"] .g-panel,
 html[data-appearance="light"] [data-theme="dispatcher"] .g-panel {
-  --ink: #0c0c0e;
-  --surface: #141414;
-  --surface-2: #1c1c1f;
-  --border: #2a2a2e;
-  --gold-lt: #e3b341;
-  --cream: #f7f2e3;
-  --muted: #8a8680;
-  --text: var(--cream);
-  --bg: var(--ink);
-  --color-ink: var(--ink);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-border: var(--border);
-  --color-gold-lt: var(--gold-lt);
-  --color-cream: var(--cream);
-  --color-muted: var(--muted);
   color: var(--cream);
-  color-scheme: dark;
-  background: linear-gradient(165deg, rgba(26, 26, 30, 0.97), rgba(10, 10, 12, 0.98));
-  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(165deg, rgba(42, 42, 47, 0.97), rgba(24, 24, 27, 0.98));
+  border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 14px 34px rgba(40, 30, 10, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
@@ -131,6 +139,61 @@ html[data-appearance="light"] [data-theme="dispatcher"] .bg-black\/40 {
 html[data-appearance="light"] [data-theme="dispatcher"] .g-panel .bg-black\/30,
 html[data-appearance="light"] [data-theme="dispatcher"] .g-panel .bg-black\/40 {
   background-color: rgba(0, 0, 0, 0.35);
+}
+
+/* ── Staff glass screens (Who to call, Money, Ground, Team notes, Aircraft) ──
+   Each of those screens carries its own small token set in its own stylesheet
+   (src/styles/*.css). They were drawn for the black desk and for a white
+   light mode, so they are retuned here, in one place, to follow the desk:
+   dark = cards that step UP from the charcoal page with a line you can see;
+   light = cream cards with a visible warm edge instead of white on white.
+   The selectors only add the html attributes so they win over those files. */
+html[data-theme="dispatcher"][data-appearance="dark"] .opf,
+html[data-theme="dispatcher"][data-appearance="dark"] .lgr,
+html[data-theme="dispatcher"][data-appearance="dark"] .gnd,
+html[data-theme="dispatcher"][data-appearance="dark"] .tn,
+html[data-theme="dispatcher"][data-appearance="dark"] .acv {
+  --opf-mute: #ada89f; --lgr-mute: #ada89f; --gnd-mute: #ada89f; --tn-mute: #ada89f; --acv-mute: #ada89f;
+  --lgr-dim: #8f8b84; --acv-dim: #8f8b84;
+  --opf-line: rgba(255, 255, 255, 0.34); --lgr-line: rgba(255, 255, 255, 0.34);
+  --gnd-line: rgba(255, 255, 255, 0.34); --tn-line: rgba(255, 255, 255, 0.34); --acv-line: rgba(255, 255, 255, 0.34);
+  --opf-line-soft: rgba(255, 255, 255, 0.16); --lgr-line-soft: rgba(255, 255, 255, 0.16);
+  --gnd-line-soft: rgba(255, 255, 255, 0.16); --tn-line-soft: rgba(255, 255, 255, 0.16); --acv-line-soft: rgba(255, 255, 255, 0.16);
+  --opf-line-strong: rgba(255, 255, 255, 0.5); --lgr-line-strong: rgba(255, 255, 255, 0.5);
+  --gnd-line-strong: rgba(255, 255, 255, 0.5); --acv-line-strong: rgba(255, 255, 255, 0.5);
+  --opf-glass: linear-gradient(165deg, #2c2c32, #25252a); --lgr-glass: linear-gradient(165deg, #2c2c32, #25252a);
+  --gnd-glass: linear-gradient(165deg, #2c2c32, #25252a); --tn-glass: linear-gradient(165deg, #2c2c32, #25252a);
+  --acv-glass: linear-gradient(165deg, #2c2c32, #25252a);
+  --lgr-sheet: linear-gradient(165deg, #2a2a2f, #1f1f23);
+  --opf-input: #1b1b1f; --lgr-input: #1b1b1f; --gnd-input: #1b1b1f; --tn-input: #1b1b1f; --acv-input: #1b1b1f;
+}
+html[data-appearance="light"][data-theme="dispatcher"] .opf,
+html[data-appearance="light"][data-theme="dispatcher"] .lgr,
+html[data-appearance="light"][data-theme="dispatcher"] .gnd,
+html[data-appearance="light"][data-theme="dispatcher"] .tn,
+html[data-appearance="light"][data-theme="dispatcher"] .acv:not(.acv--dark) {
+  --opf-ink: #17140f; --lgr-ink: #17140f; --gnd-ink: #17140f; --tn-ink: #17140f; --acv-ink: #17140f;
+  --opf-mute: #554e44; --lgr-mute: #554e44; --gnd-mute: #554e44; --tn-mute: #554e44; --acv-mute: #554e44;
+  --lgr-dim: #6b6357; --acv-dim: #6b6357;
+  --opf-gold-text: #775000; --lgr-gold-text: #775000; --gnd-gold-text: #775000; --tn-gold: #775000; --acv-gold-text: #775000;
+  --opf-line: rgba(74, 60, 28, 0.6); --lgr-line: rgba(74, 60, 28, 0.6);
+  --gnd-line: rgba(74, 60, 28, 0.6); --tn-line: rgba(74, 60, 28, 0.6); --acv-line: rgba(74, 60, 28, 0.6);
+  --opf-line-soft: rgba(74, 60, 28, 0.28); --lgr-line-soft: rgba(74, 60, 28, 0.28);
+  --gnd-line-soft: rgba(74, 60, 28, 0.28); --tn-line-soft: rgba(74, 60, 28, 0.28); --acv-line-soft: rgba(74, 60, 28, 0.28);
+  --opf-line-strong: rgba(74, 60, 28, 0.85); --lgr-line-strong: rgba(74, 60, 28, 0.85);
+  --gnd-line-strong: rgba(74, 60, 28, 0.85); --acv-line-strong: rgba(74, 60, 28, 0.85);
+  --opf-fill: rgba(74, 60, 28, 0.07); --lgr-fill: rgba(74, 60, 28, 0.07); --gnd-fill: rgba(74, 60, 28, 0.07);
+  --tn-fill: rgba(74, 60, 28, 0.07); --acv-fill: rgba(74, 60, 28, 0.07);
+  --opf-fill-2: rgba(74, 60, 28, 0.14); --lgr-fill-2: rgba(74, 60, 28, 0.14); --gnd-fill-2: rgba(74, 60, 28, 0.14);
+  --acv-fill-2: rgba(74, 60, 28, 0.14);
+  --opf-glass: linear-gradient(165deg, #fbf8f0, #f6f1e4); --lgr-glass: linear-gradient(165deg, #fbf8f0, #f6f1e4);
+  --gnd-glass: linear-gradient(165deg, #fbf8f0, #f6f1e4); --tn-glass: linear-gradient(165deg, #fbf8f0, #f6f1e4);
+  --acv-glass: linear-gradient(165deg, #fbf8f0, #f6f1e4);
+  --lgr-sheet: linear-gradient(165deg, #fbf8f0, #f1ebdc);
+  --opf-input: #fffdf8; --lgr-input: #fffdf8; --gnd-input: #fffdf8; --tn-input: #fffdf8; --acv-input: #fffdf8;
+  --opf-shadow: 0 8px 22px rgba(60, 45, 10, 0.1); --lgr-shadow: 0 8px 22px rgba(60, 45, 10, 0.1);
+  --gnd-shadow: 0 8px 22px rgba(60, 45, 10, 0.1); --tn-shadow: 0 8px 22px rgba(60, 45, 10, 0.1);
+  --acv-shadow: 0 8px 22px rgba(60, 45, 10, 0.1);
 }
 
 /* Client surfaces stay cream + near-black even when nested in light desk. */

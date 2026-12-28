@@ -3,7 +3,7 @@
  * (portal requests land here): Request quotes, or Award now.
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   AircraftTailFleetSelect,
@@ -46,7 +46,20 @@ function tripEnds(tripId: string): { from: string; to: string } {
   return { from: route[0] ?? '', to: route[route.length - 1] ?? '' }
 }
 
-export function NewWorkActions({ tripId }: { tripId: string }) {
+export function NewWorkActions({
+  tripId,
+  showFinder = true,
+  flush = false,
+  trailing,
+}: {
+  tripId: string
+  /** Shown at the end of the button row (the card's "More" control). */
+  trailing?: ReactNode
+  /** The "Who to call" link. Off when the caller shows that link elsewhere. */
+  showFinder?: boolean
+  /** No gap above — the caller places the buttons in its own row. */
+  flush?: boolean
+}) {
   const nav = useNavigate()
   const [awarding, setAwarding] = useState(false)
   const [busy, setBusy] = useState<'quotes' | 'award' | null>(null)
@@ -110,7 +123,7 @@ export function NewWorkActions({ tripId }: { tripId: string }) {
       : null
 
   return (
-    <div className="mt-3 space-y-3" data-testid={`new-work-${tripId}`}>
+    <div className={flush ? 'min-w-0 space-y-3' : 'mt-3 space-y-3'} data-testid={`new-work-${tripId}`}>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -129,12 +142,15 @@ export function NewWorkActions({ tripId }: { tripId: string }) {
         >
           Award now
         </button>
-        <Link
-          to={whoToCall}
-          className="text-sm font-medium text-gold hover:text-gold-lt"
-        >
-          Who to call →
-        </Link>
+        {showFinder ? (
+          <Link
+            to={whoToCall}
+            className="text-sm font-medium text-gold hover:text-gold-lt"
+          >
+            Who to call →
+          </Link>
+        ) : null}
+        {trailing ? <div className="ml-auto shrink-0">{trailing}</div> : null}
       </div>
 
       {awarding ? (
