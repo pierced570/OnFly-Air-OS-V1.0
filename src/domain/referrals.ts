@@ -1,104 +1,41 @@
 /**
- * Referral partners — people who send OnFly work (profit share).
- * Pure TS; amounts owed are tracked on financial_records, not a parallel spine.
+ * Referrers — people who send OnFly work and earn a share of it.
+ * Pure TypeScript. No React, no storage, no network.
  *
- * Payout cadence: entire calendar months (flight date). August 1–31 is one tab,
- * typically remitted in September with a statement of margin math.
+ * What a referrer earns: their negotiated percentage of the margin (client
+ * price minus operator cost) on each trip they brought that was booked. A trip
+ * that was only quoted, or was lost, cancelled or deleted, earns nothing.
+ *
+ * Money is worked out in whole cents. A percentage of a margin rarely lands on
+ * a whole cent, so it is rounded to the nearest cent and exactly half a cent
+ * rounds up.
+ *
+ * A trip counts in the month it flies (the booked date when no flight date is
+ * known), so a whole calendar month is one tab.
  */
 
 export type ReferralShareMode = 'flat' | 'percent_margin'
-
-export type ReferralBanking = {
-  bank_name: string
-  routing_number: string
-  account_number: string
-  account_type: 'checking' | 'savings' | ''
-}
 
 export type ReferralPerson = {
   id: string
   name: string
   email: string
+  /** Phone number. */
   cell: string
-  /** flat = fixed $ per trip; percent_margin = % of trip gross margin */
+  /**
+   * percent_margin = a percentage of each trip's margin (how every referrer is
+   * set up now). flat = a fixed dollar amount per trip, kept only so a
+   * referrer saved that way before still adds up.
+   */
   share_mode: ReferralShareMode
-  /** Dollars when flat; percent points when percent_margin (e.g. 10 = 10%). */
+  /** Percent points when percent_margin (8 = 8%); dollars when flat. */
   share_value: number
   notes: string
-  /** W-9 on file for 1099 / remittance. */
-  w9_on_file: boolean
-  w9_filename: string
-  w9_received_at: string | null
-  banking: ReferralBanking
+  /** Switched off referrers stay on past trips but cannot be picked on a new job. */
   active: boolean
   created_at: string
-}
-
-export type ReferralPayoutRow = {
-  referral_id: string | null
-  referral_name: string
-  trip_count: number
-  total_share: number
-  unpaid_share: number
-  paid_share: number
-}
-
-/** One calendar month of trips for a referral partner. */
-export type ReferralMonthTab = {
-  /** YYYY-MM */
-  month_key: string
-  /** Human label e.g. August 2026 */
-  label: string
-  trip_count: number
-  /** Sum of trip gross margins (client − vendor) */
-  gross_margin_total: number
-  share_total: number
-  unpaid_share: number
-  paid_share: number
-  /** All trips in the month are marked paid_out */
-  fully_paid: boolean
-  /** Any unpaid share remains */
-  has_unpaid: boolean
-  trip_ids: string[]
-}
-
-export type ReferralMonthTripLine = {
-  id: string
-  date_of_flight: string | null
-  client_name: string | null
-  route_text: string | null
-  operator_po: string | null
-  client_invoiced_amount: number
-  vendor_amount: number
-  margin: number
-  referral_share_amount: number
-  referral_paid_out: boolean
-}
-
-export type ReferralMonthStatement = {
-  partner_name: string
-  partner_email: string
-  month_key: string
-  label: string
-  share_mode: ReferralShareMode
-  share_value: number
-  share_label: string
-  lines: ReferralMonthTripLine[]
-  gross_margin_total: number
-  share_total: number
-  unpaid_share: number
-  paid_share: number
-  /** Plain-text remittance statement for email / print. */
-  body_text: string
-}
-
-export function emptyReferralBanking(): ReferralBanking {
-  return {
-    bank_name: '',
-    routing_number: '',
-    account_number: '',
-    account_type: '',
-  }
+  /** Last change, for keeping devices in step. */
+  updated_at?: string
 }
 
 export function emptyReferralPerson(): Omit<ReferralPerson, 'id' | 'created_at'> {
@@ -109,79 +46,65 @@ export function emptyReferralPerson(): Omit<ReferralPerson, 'id' | 'created_at'>
     share_mode: 'percent_margin',
     share_value: 10,
     notes: '',
-    w9_on_file: false,
-    w9_filename: '',
-    w9_received_at: null,
-    banking: emptyReferralBanking(),
     active: true,
   }
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100
+/** Dollars to whole cents. */
+export function toCents(dollars: number | null | undefined): number {
+  const n = Number(dollars)
+  return Number.isFinite(n) ? Math.round(n * 100) : 0
 }
 
-/** Resolve $ share for a trip from person defaults + trip margin. */
+/** "$1,234.50" from whole cents. */
+export function centsToUsd(cents: number): string {
+  return (cents / 100).toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+/**
+ * What one trip earns a referrer, in whole cents.
+ *
+ * Percentage: margin x percent, rounded to the nearest cent, half a cent
+ * rounds up. A trip that lost money earns nothing (never a negative amount).
+ * The percentage itself is read to two decimal places (7.25%).
+ * Flat: the fixed amount, whatever the margin.
+ */
+export function referralEarnedCents(opts: {
+  share_mode: ReferralShareMode
+  share_value: number
+  margin_cents: number
+}): number {
+  const value = Math.max(0, Number(opts.share_value) || 0)
+  if (opts.share_mode === 'flat') return Math.round(value * 100)
+  const margin = Math.max(0, Math.round(Number(opts.margin_cents) || 0))
+  if (!margin || !value) return 0
+  // Hundredths of a percent, so the sum stays in whole numbers.
+  const hundredths = Math.round(value * 100)
+  return Math.floor((margin * hundredths + 5000) / 10000)
+}
+
+/** Dollar share for a trip from the referrer's terms and the trip margin. */
 export function computeReferralShareAmount(opts: {
   share_mode: ReferralShareMode
   share_value: number
   margin: number
-  /** Explicit override when dispatcher sets a one-off amount. */
+  /** A one-off amount saved on an older trip. */
   override_amount?: number | null
 }): number {
   if (opts.override_amount != null && Number.isFinite(opts.override_amount)) {
-    return round2(Math.max(0, opts.override_amount))
+    return Math.max(0, toCents(opts.override_amount)) / 100
   }
-  const v = Math.max(0, opts.share_value || 0)
-  if (opts.share_mode === 'percent_margin') {
-    return round2(Math.max(0, opts.margin) * (v / 100))
-  }
-  return round2(v)
-}
-
-export function summarizeReferralPayouts(
-  rows: Array<{
-    referral_name: string | null
-    referral_share_amount?: number | null
-    referral_paid_out: boolean
-  }>,
-  people: Array<{ id: string; name: string }>,
-): ReferralPayoutRow[] {
-  const byKey = new Map<string, ReferralPayoutRow>()
-  const idByName = new Map(
-    people.map((p) => [p.name.trim().toLowerCase(), p.id] as const),
-  )
-
-  for (const r of rows) {
-    const name = (r.referral_name ?? '').trim()
-    if (!name) continue
-    const key = name.toLowerCase()
-    const share = Math.max(0, Number(r.referral_share_amount) || 0)
-    let row = byKey.get(key)
-    if (!row) {
-      row = {
-        referral_id: idByName.get(key) ?? null,
-        referral_name: name,
-        trip_count: 0,
-        total_share: 0,
-        unpaid_share: 0,
-        paid_share: 0,
-      }
-      byKey.set(key, row)
-    }
-    row.trip_count += 1
-    row.total_share = round2(row.total_share + share)
-    if (r.referral_paid_out) {
-      row.paid_share = round2(row.paid_share + share)
-    } else {
-      row.unpaid_share = round2(row.unpaid_share + share)
-    }
-  }
-
-  return [...byKey.values()].sort((a, b) =>
-    b.unpaid_share !== a.unpaid_share
-      ? b.unpaid_share - a.unpaid_share
-      : a.referral_name.localeCompare(b.referral_name),
+  return (
+    referralEarnedCents({
+      share_mode: opts.share_mode,
+      share_value: opts.share_value,
+      margin_cents: toCents(opts.margin),
+    }) / 100
   )
 }
 
@@ -228,7 +151,7 @@ export function shareTermsLabel(
   mode: ReferralShareMode,
   value: number,
 ): string {
-  if (mode === 'percent_margin') return `${value}% of gross margin`
+  if (mode === 'percent_margin') return `${value}% of the margin`
   return `${usdPlain(value)} flat per trip`
 }
 
@@ -241,187 +164,292 @@ function usdPlain(n: number): string {
   })
 }
 
-type Financialish = {
-  id: string
-  date_of_flight: string | null
-  client_name: string | null
-  route_text: string | null
-  operator_po: string | null
-  client_invoiced_amount: number
-  vendor_amount: number
-  margin: number
-  referral_name: string | null
-  referral_share_amount: number
-  referral_paid_out: boolean
+
+/* ------------------------------------------------------------------ */
+/* The monthly view                                                    */
+/* ------------------------------------------------------------------ */
+
+/** The terms in plain words, as shown on screen. */
+export function referrerTerms(person: Pick<ReferralPerson, 'share_mode' | 'share_value'>): string {
+  if (person.share_mode === 'flat') {
+    return `${usdPlain(person.share_value)} flat per trip they brought (older setting)`
+  }
+  return `${percentText(person.share_value)} of the margin on each trip they brought`
 }
 
-/** Monthly running tabs for one partner (newest month first). */
-export function buildReferralMonthTabs(
-  rows: Financialish[],
-  partnerName: string,
-): ReferralMonthTab[] {
-  const needle = partnerName.trim().toLowerCase()
-  if (!needle) return []
-  const byMonth = new Map<
-    string,
-    {
-      trip_ids: string[]
-      gross_margin_total: number
-      share_total: number
-      unpaid_share: number
-      paid_share: number
-    }
-  >()
+/** "8%" / "7.5%" — no trailing zeros. */
+export function percentText(value: number): string {
+  const n = Math.round((Number(value) || 0) * 100) / 100
+  return `${n}%`
+}
 
-  for (const r of rows) {
-    if ((r.referral_name ?? '').trim().toLowerCase() !== needle) continue
-    const key = referralFlightMonthKey(r.date_of_flight)
-    let bucket = byMonth.get(key)
-    if (!bucket) {
-      bucket = {
-        trip_ids: [],
-        gross_margin_total: 0,
-        share_total: 0,
-        unpaid_share: 0,
-        paid_share: 0,
+/** The parts of an All Time Info row the monthly view reads. */
+export type ReferralTripRow = {
+  trip_id: string
+  trip: string
+  /** yyyy-mm-dd the trip flies (or was booked). */
+  trip_date: string
+  client: string
+  from: string
+  to: string
+  outcome: string
+  client_price: number | null
+  operator_cost: number | null
+  margin: number | null
+  referral: string
+  referral_id: string
+  /** The percentage agreed when the trip was booked, when it was saved. */
+  referral_percent: number | null
+}
+
+/** "Paid" for one referrer for one month. A record in the app only — it moves no money. */
+export type ReferralPaidMark = {
+  /** The referrer's id, or their name in lower case when they are not in the list. */
+  referrer_key: string
+  referrer_name: string
+  /** YYYY-MM */
+  month: string
+  /** What the month came to when it was marked. */
+  amount_cents: number
+  /** Null = not paid (a mark that was undone). */
+  paid_at: string | null
+  paid_by: string
+  updated_at: string
+}
+
+export type ReferrerMonthLine = {
+  trip_id: string
+  trip: string
+  trip_date: string
+  client: string
+  from: string
+  to: string
+  client_price_cents: number | null
+  operator_cost_cents: number | null
+  margin_cents: number | null
+  /** The terms used for this trip, e.g. "8%". */
+  terms: string
+  earned_cents: number
+  /** Why a line earned nothing when you might expect it to. */
+  note: string
+}
+
+export type ReferrerMonth = {
+  referrer_key: string
+  /** '' when the name on the trip is not in the referrer list. */
+  referrer_id: string
+  name: string
+  terms: string
+  active: boolean
+  in_list: boolean
+  lines: ReferrerMonthLine[]
+  month_cents: number
+  year_to_date_cents: number
+  paid: boolean
+  paid_at: string | null
+  /** The month came to something different when it was marked paid. */
+  paid_amount_changed: boolean
+}
+
+export type ReferralMonthView = {
+  /** YYYY-MM */
+  month: string
+  label: string
+  referrers: ReferrerMonth[]
+  month_cents: number
+  year_to_date_cents: number
+}
+
+/** Only a trip that was booked earns a referral: booked, flown or delivered. */
+export function referralCounts(outcome: string): boolean {
+  return outcome === 'booked' || outcome === 'flown' || outcome === 'delivered'
+}
+
+export function referrerKey(id: string | null | undefined, name: string): string {
+  const key = (id ?? '').trim()
+  return key || name.trim().toLowerCase()
+}
+
+function lineFor(row: ReferralTripRow, person: ReferralPerson | null): ReferrerMonthLine {
+  const marginKnown = row.margin != null
+  const marginCents = marginKnown ? toCents(row.margin) : null
+  const saved = row.referral_percent
+  let mode: ReferralShareMode = 'percent_margin'
+  let value = 0
+  let terms = ''
+  if (saved != null && Number.isFinite(saved)) {
+    value = saved
+    terms = percentText(saved)
+  } else if (person) {
+    mode = person.share_mode
+    value = person.share_value
+    terms = mode === 'flat' ? `${usdPlain(value)} flat` : percentText(value)
+  }
+  const earned = terms
+    ? referralEarnedCents({ share_mode: mode, share_value: value, margin_cents: marginCents ?? 0 })
+    : 0
+  let note = ''
+  if (!terms) note = 'No percentage on file'
+  else if (mode === 'percent_margin' && !marginKnown) note = 'Price or cost not recorded yet'
+  else if (mode === 'percent_margin' && (marginCents ?? 0) <= 0) note = 'No margin on this trip'
+  return {
+    trip_id: row.trip_id,
+    trip: row.trip,
+    trip_date: row.trip_date,
+    client: row.client,
+    from: row.from,
+    to: row.to,
+    client_price_cents: row.client_price != null ? toCents(row.client_price) : null,
+    operator_cost_cents: row.operator_cost != null ? toCents(row.operator_cost) : null,
+    margin_cents: marginCents,
+    terms,
+    earned_cents: earned,
+    note,
+  }
+}
+
+/**
+ * One month for every referrer: the trips they brought, what each earned
+ * them, the month total and the year to date (January through this month).
+ * Every referrer in the list appears, so a quiet month shows as $0.00.
+ */
+export function buildReferralMonth(opts: {
+  people: readonly ReferralPerson[]
+  rows: readonly ReferralTripRow[]
+  /** YYYY-MM */
+  month: string
+  paid: readonly ReferralPaidMark[]
+}): ReferralMonthView {
+  const byId = new Map(opts.people.map((p) => [p.id, p]))
+  const byName = new Map(opts.people.map((p) => [p.name.trim().toLowerCase(), p]))
+  const year = opts.month.slice(0, 4)
+
+  const groups = new Map<string, ReferrerMonth>()
+  const ensure = (key: string, person: ReferralPerson | null, name: string): ReferrerMonth => {
+    let g = groups.get(key)
+    if (!g) {
+      g = {
+        referrer_key: key,
+        referrer_id: person?.id ?? '',
+        name: person?.name ?? name,
+        terms: person ? referrerTerms(person) : 'Not in the referrer list',
+        active: person?.active ?? false,
+        in_list: Boolean(person),
+        lines: [],
+        month_cents: 0,
+        year_to_date_cents: 0,
+        paid: false,
+        paid_at: null,
+        paid_amount_changed: false,
       }
-      byMonth.set(key, bucket)
+      groups.set(key, g)
     }
-    const share = Math.max(0, Number(r.referral_share_amount) || 0)
-    const margin = Number(r.margin) || 0
-    bucket.trip_ids.push(r.id)
-    bucket.gross_margin_total = round2(bucket.gross_margin_total + margin)
-    bucket.share_total = round2(bucket.share_total + share)
-    if (r.referral_paid_out) {
-      bucket.paid_share = round2(bucket.paid_share + share)
-    } else {
-      bucket.unpaid_share = round2(bucket.unpaid_share + share)
+    return g
+  }
+
+  for (const p of opts.people) ensure(referrerKey(p.id, p.name), p, p.name)
+
+  for (const row of opts.rows) {
+    const name = row.referral.trim()
+    if (!name && !row.referral_id) continue
+    if (!referralCounts(row.outcome)) continue
+    const rowMonth = referralFlightMonthKey(row.trip_date)
+    if (rowMonth.slice(0, 4) !== year || rowMonth > opts.month) continue
+    const person =
+      (row.referral_id ? byId.get(row.referral_id) : undefined) ??
+      byName.get(name.toLowerCase()) ??
+      null
+    const group = ensure(person ? referrerKey(person.id, person.name) : referrerKey('', name), person, name)
+    const line = lineFor(row, person)
+    group.year_to_date_cents += line.earned_cents
+    if (rowMonth === opts.month) {
+      group.lines.push(line)
+      group.month_cents += line.earned_cents
     }
   }
 
-  return [...byMonth.entries()]
-    .map(([month_key, b]) => ({
-      month_key,
-      label: referralMonthLabel(month_key),
-      trip_count: b.trip_ids.length,
-      gross_margin_total: b.gross_margin_total,
-      share_total: b.share_total,
-      unpaid_share: b.unpaid_share,
-      paid_share: b.paid_share,
-      fully_paid: b.unpaid_share <= 0 && b.share_total > 0,
-      has_unpaid: b.unpaid_share > 0,
-      trip_ids: b.trip_ids,
-    }))
-    .sort((a, b) => b.month_key.localeCompare(a.month_key))
-}
-
-/** Statement with trip-level margin math for remittance to the partner. */
-export function buildReferralMonthStatement(opts: {
-  person: Pick<
-    ReferralPerson,
-    'name' | 'email' | 'share_mode' | 'share_value'
-  >
-  monthKey: string
-  rows: Financialish[]
-}): ReferralMonthStatement {
-  const needle = opts.person.name.trim().toLowerCase()
-  const lines: ReferralMonthTripLine[] = opts.rows
-    .filter(
-      (r) =>
-        (r.referral_name ?? '').trim().toLowerCase() === needle &&
-        referralFlightMonthKey(r.date_of_flight) === opts.monthKey,
+  for (const g of groups.values()) {
+    g.lines.sort((a, b) => a.trip_date.localeCompare(b.trip_date) || a.trip.localeCompare(b.trip))
+    const mark = opts.paid.find(
+      (m) => m.month === opts.month && m.referrer_key === g.referrer_key && m.paid_at,
     )
-    .sort((a, b) =>
-      (a.date_of_flight ?? '').localeCompare(b.date_of_flight ?? ''),
-    )
-    .map((r) => ({
-      id: r.id,
-      date_of_flight: r.date_of_flight,
-      client_name: r.client_name,
-      route_text: r.route_text,
-      operator_po: r.operator_po,
-      client_invoiced_amount: Number(r.client_invoiced_amount) || 0,
-      vendor_amount: Number(r.vendor_amount) || 0,
-      margin: Number(r.margin) || 0,
-      referral_share_amount: Math.max(0, Number(r.referral_share_amount) || 0),
-      referral_paid_out: Boolean(r.referral_paid_out),
-    }))
+    if (mark) {
+      g.paid = true
+      g.paid_at = mark.paid_at
+      g.paid_amount_changed = mark.amount_cents !== g.month_cents
+    }
+  }
 
-  const gross_margin_total = round2(
-    lines.reduce((s, l) => s + l.margin, 0),
-  )
-  const share_total = round2(
-    lines.reduce((s, l) => s + l.referral_share_amount, 0),
-  )
-  const unpaid_share = round2(
-    lines
-      .filter((l) => !l.referral_paid_out)
-      .reduce((s, l) => s + l.referral_share_amount, 0),
-  )
-  const paid_share = round2(share_total - unpaid_share)
-  const share_label = shareTermsLabel(
-    opts.person.share_mode,
-    opts.person.share_value,
-  )
-  const label = referralMonthLabel(opts.monthKey)
-
-  const lineBits = lines.map((l) => {
-    const math =
-      opts.person.share_mode === 'percent_margin'
-        ? `margin ${usdPlain(l.margin)} × ${opts.person.share_value}% = ${usdPlain(l.referral_share_amount)}`
-        : `flat share ${usdPlain(l.referral_share_amount)}`
-    return [
-      `${l.date_of_flight ?? '—'}  ${l.client_name ?? '—'}  ${l.route_text ?? '—'}`,
-      `  Client ${usdPlain(l.client_invoiced_amount)} − Vendor ${usdPlain(l.vendor_amount)} = Gross margin ${usdPlain(l.margin)}`,
-      `  ${math}${l.referral_paid_out ? '  [PAID]' : ''}`,
-    ].join('\n')
+  const referrers = [...groups.values()].sort((a, b) => {
+    if (a.active !== b.active) return a.active ? -1 : 1
+    return a.name.localeCompare(b.name)
   })
 
-  const body_text = [
-    `OnFly Air — Referral payout statement`,
-    `Partner: ${opts.person.name}`,
-    opts.person.email ? `Email: ${opts.person.email}` : null,
-    `Period: ${label} (${opts.monthKey === 'unknown' ? 'dates TBD' : opts.monthKey})`,
-    `Terms: ${share_label}`,
-    ``,
-    ...lineBits,
-    ``,
-    `Gross margin total: ${usdPlain(gross_margin_total)}`,
-    `Share total: ${usdPlain(share_total)}`,
-    unpaid_share > 0 ? `Amount due: ${usdPlain(unpaid_share)}` : `Amount due: $0.00 (paid)`,
-    paid_share > 0 && unpaid_share > 0
-      ? `Already paid within period: ${usdPlain(paid_share)}`
-      : null,
-  ]
-    .filter((x) => x != null)
-    .join('\n')
-
   return {
-    partner_name: opts.person.name,
-    partner_email: opts.person.email,
-    month_key: opts.monthKey,
-    label,
-    share_mode: opts.person.share_mode,
-    share_value: opts.person.share_value,
-    share_label,
-    lines,
-    gross_margin_total,
-    share_total,
-    unpaid_share,
-    paid_share,
-    body_text,
+    month: opts.month,
+    label: referralMonthLabel(opts.month),
+    referrers,
+    month_cents: referrers.reduce((s, r) => s + r.month_cents, 0),
+    year_to_date_cents: referrers.reduce((s, r) => s + r.year_to_date_cents, 0),
   }
 }
 
-/** Partner profile readiness for payout (W-9 + email + banking). */
-export function referralPayoutReady(person: ReferralPerson): {
-  ready: boolean
-  missing: string[]
-} {
-  const missing: string[] = []
-  if (!person.email.trim()) missing.push('email')
-  if (!person.w9_on_file) missing.push('W-9')
-  if (!person.banking.routing_number.trim()) missing.push('routing number')
-  if (!person.banking.account_number.trim()) missing.push('account number')
-  return { ready: missing.length === 0, missing }
+function csvCell(value: string): string {
+  const safe = /^[=+\-@]/.test(value) && !/^-?\d+(\.\d+)?$/.test(value) ? `'${value}` : value
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+
+function centsPlain(cents: number | null): string {
+  return cents == null ? '' : (cents / 100).toFixed(2)
+}
+
+export const REFERRAL_CSV_HEADERS: readonly string[] = [
+  'Referrer',
+  'Terms',
+  'Month',
+  'Trip',
+  'Trip date',
+  'Client',
+  'From',
+  'To',
+  'Client price (USD)',
+  'Operator cost (USD)',
+  'Margin (USD)',
+  'Percentage used',
+  'Earned (USD)',
+  'Note',
+  'Marked paid',
+]
+
+/** The month as a spreadsheet: one line per trip, then each referrer's month total and year to date. */
+export function referralMonthCsv(view: ReferralMonthView): string {
+  const lines = [REFERRAL_CSV_HEADERS.map(csvCell).join(',')]
+  const push = (cells: string[]) => lines.push(cells.map(csvCell).join(','))
+  for (const r of view.referrers) {
+    const paid = r.paid ? `Paid ${(r.paid_at ?? '').slice(0, 10)}`.trim() : 'Not paid'
+    for (const l of r.lines) {
+      push([
+        r.name,
+        r.terms,
+        view.label,
+        l.trip,
+        l.trip_date,
+        l.client,
+        l.from,
+        l.to,
+        centsPlain(l.client_price_cents),
+        centsPlain(l.operator_cost_cents),
+        centsPlain(l.margin_cents),
+        l.terms,
+        centsPlain(l.earned_cents),
+        l.note,
+        paid,
+      ])
+    }
+    push([r.name, r.terms, view.label, 'Month total', '', '', '', '', '', '', '', '', centsPlain(r.month_cents), '', paid])
+    push([r.name, r.terms, view.label, 'Year to date', '', '', '', '', '', '', '', '', centsPlain(r.year_to_date_cents), '', ''])
+  }
+  push(['All referrers', '', view.label, 'Month total', '', '', '', '', '', '', '', '', centsPlain(view.month_cents), '', ''])
+  push(['All referrers', '', view.label, 'Year to date', '', '', '', '', '', '', '', '', centsPlain(view.year_to_date_cents), '', ''])
+  return lines.join('\r\n') + '\r\n'
 }
