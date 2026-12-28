@@ -17,10 +17,13 @@
 import { DateTime } from 'luxon'
 import packJson from '@/fixtures/big_lift.json'
 import type { AircraftProfile } from '@/domain/aircraftProfiles'
+import { isHeavyCargoGroup, normalizeOperatorName, type BasePriorityList } from '@/domain/basePriority'
 import { checkFit, DOOR_CLEARANCE_IN, type DoorPass, type FitStatus } from '@/domain/cargoFit'
 import type { CallLogEntry } from '@/domain/operatorFinder'
 import {
+  bigLiftKey,
   bigLiftShortName,
+  parseBigLiftEmails,
   parseBigLiftPhone,
   type BigLiftCarrier,
   type BigLiftLimits,
@@ -700,4 +703,59 @@ export function bigLiftMailto(email: BigLiftEmail): string {
 export type BigLiftCallEntry = CallLogEntry & {
   /** The load it was about, e.g. "3 pieces, 12,400 lb, longest 312 in". */
   load?: string
+}
+
+// ---------------------------------------------------------------------------
+// The old "Heavy Cargo Carriers" call list, now part of Big lift
+// ---------------------------------------------------------------------------
+
+const sameCarrier = (a: string, b: string) =>
+  normalizeOperatorName(bigLiftShortName(a)) === normalizeOperatorName(bigLiftShortName(b))
+
+/**
+ * Operators on the heavy cargo list that Big lift does not hold, as Big lift
+ * carriers. The list is shared by the team and can hold someone the carrier
+ * sheet has never heard of, so nobody goes missing when the group is not shown.
+ */
+export function heavyCargoNotInBigLift(
+  lists: readonly Pick<BasePriorityList, 'client_name' | 'entries'>[],
+  carriers: readonly BigLiftCarrier[],
+): BigLiftCarrier[] {
+  const out: BigLiftCarrier[] = []
+  const used = new Set(carriers.map((c) => c.key))
+  for (const e of lists.filter((l) => isHeavyCargoGroup(l.client_name)).flatMap((l) => l.entries)) {
+    const name = e.company_name.trim()
+    if (!name || [...carriers, ...out].some((c) => sameCarrier(c.operator, name))) continue
+    const base = bigLiftKey(name) || 'call-list-carrier'
+    let key = base
+    for (let n = 2; used.has(key); n++) key = `${base}-${n}`
+    used.add(key)
+    const lines = [
+      ...e.call_lines.map((c) => (c.label.trim() ? `${c.phone} (${c.label.trim()})` : c.phone)),
+      e.phone_24hr,
+      e.company_phone,
+      e.contact_phone,
+    ]
+    const phones: BigLiftPhone[] = []
+    for (const line of lines) {
+      const p = parseBigLiftPhone(line)
+      if (p && !phones.some((x) => digitsOf(x.number) === digitsOf(p.number))) phones.push(p)
+    }
+    out.push({
+      key,
+      operator: name,
+      aircraft: e.fleet_types_csv.split('|').map((t) => t.trim()).filter(Boolean).join(', '),
+      whoToCall: '',
+      phones,
+      emails: parseBigLiftEmails(e.general_email),
+      seenFlying30d: '',
+      limitText: '',
+      limits: null,
+      lastResult: e.notes.trim(),
+      lastContact: '',
+      contactSource: 'Your heavy cargo call list',
+      phoneConfirmed: false,
+    })
+  }
+  return out
 }

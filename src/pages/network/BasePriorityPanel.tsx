@@ -1,9 +1,11 @@
 /**
  * Network → Operators we work with — group + base priority call lists.
+ * The heavy cargo group is not shown here: Big lift has those carriers.
  * Dense cards: aircraft first, compact dial lines. Fuzzy matches need confirm.
  */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
 import { AirportSelect } from '@/components/AirportSelect'
 import { OperatorSelect } from '@/components/OperatorSelect'
 import { formatAirportShort, lookupAirport } from '@/domain/airports'
@@ -29,6 +31,7 @@ import {
   listDeskOperators,
 } from '@/lib/deskOperatorSearch'
 import { getCachedNetwork, loadNetwork } from '@/lib/networkData'
+import { isHeavyCargoGroup } from '@/domain/basePriority'
 import type {
   BasePriorityEntry,
   BasePriorityList,
@@ -90,7 +93,7 @@ export function BasePriorityPanel() {
   // Also redraws when only the "saved here / shared" line changes.
   useSyncExternalStore(subscribeBasePriority, basePriorityVersion, basePriorityVersion)
   const shareLine = basePriorityStatus().line
-  const groups = useMemo(() => listBasePriorityGroups(), [lists])
+  const groups = useMemo(() => listBasePriorityGroups().filter((g) => !isHeavyCargoGroup(g)), [lists])
   const [group, setGroup] = useState<string | null>(null)
   const [listId, setListId] = useState<string | null>(null)
   const [addName, setAddName] = useState('')
@@ -218,7 +221,7 @@ export function BasePriorityPanel() {
                 className="w-full rounded-md border border-border bg-ink px-2 py-1.5 text-sm text-cream outline-none focus:border-gold"
                 value={newGroup}
                 onChange={(e) => setNewGroup(e.target.value)}
-                placeholder="e.g. Breeze, Heavy Cargo…"
+                placeholder="e.g. Breeze"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') createGroup()
                 }}
@@ -269,6 +272,12 @@ export function BasePriorityPanel() {
               {c}
             </button>
           ))}
+          <Link
+            to="/network?tab=biglift"
+            className="block px-2.5 py-1.5 text-xs text-gold hover:text-gold-lt"
+          >
+            Heavy cargo is in Big lift →
+          </Link>
         </div>
 
         <div className="space-y-1">
