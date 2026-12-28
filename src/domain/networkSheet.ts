@@ -40,6 +40,8 @@ export type NetworkSheetOperatorPatch = {
   quote_link_channel?: string | null
   /** What the office holds on the operator. Staff pages only. */
   insurance_amount_cents?: number | null
+  insurance_carrier?: string | null
+  insurance_expires_on?: string | null
   insurance_notes?: string | null
   verified_address?: string | null
   billing_address?: string | null

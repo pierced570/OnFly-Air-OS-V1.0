@@ -2,8 +2,9 @@
  * The two ground rules, checked through the real trip store:
  *  1. A heavy piece needs a loading plan at both ends before a booked job
  *     goes out (booked -> in_progress).
- *  2. Nothing about a ground job is emailed to a customer until freight
- *     broker authority is confirmed.
+ *  2. Nothing about a ground-only job is emailed to a customer until freight
+ *     broker authority is confirmed. A van that is part of an air shipment
+ *     shows either way.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -253,13 +254,13 @@ describe('freight broker authority — ground stays out of customer email while 
     expect(message).not.toBe(GROUND_HELD_SEND_REASON)
   })
 
-  it('leaves the courier pickup row and door wording off a customer itinerary while off', () => {
+  /** A booked air job with a courier collecting the part first. */
+  function airJobWithCourierPickup() {
     const trip = bookedJob('24x18x12 @ 100ea')
     const booked = getTrip(trip.id)!
     const first = booked.eta_chain[0]
     if (!first) throw new Error('booked job has no itinerary chain')
-    // The same job with a courier collecting the part first.
-    const withTruck = {
+    return {
       ...booked,
       service_pattern: 'D2D' as const,
       eta_chain: [
@@ -274,17 +275,43 @@ describe('freight broker authority — ground stays out of customer email while 
         ...booked.eta_chain,
       ],
     }
+  }
+
+  it('shows the van that is part of an air shipment on a customer itinerary while off', () => {
+    const withTruck = airJobWithCourierPickup()
     const sheet = computeEtaSheetFromBookedTrip(withTruck, new Date(), {
       clientFacing: true,
     })
     if (!sheet) throw new Error('no sheet for the booked job')
     const off = buildEtaSheetEmailTemplate({ trip: withTruck, sheet, portalUrl: '/x' })
+    expect(off.patternLabel).toMatch(/door/i)
+    expect(off.milestones.some((m) => m.label === 'Ground pickup')).toBe(true)
+    // The customer still never sees who drives it.
+    expect(JSON.stringify(off)).not.toMatch(/Echo Trucking|Lakeshore Air/)
+
+    setBrokerAuthorityConfirmed(true, 'Pierce')
+    const on = buildEtaSheetEmailTemplate({ trip: withTruck, sheet, portalUrl: '/x' })
+    expect(on.patternLabel).toBe(off.patternLabel)
+    expect(on.milestones.map((m) => m.label)).toEqual(off.milestones.map((m) => m.label))
+  })
+
+  it('keeps a van with no flight off a customer itinerary while off', () => {
+    const air = airJobWithCourierPickup()
+    // The same legs with the flight taken out and the job marked ground-only.
+    const groundOnly = {
+      ...air,
+      service_type: 'ground' as const,
+      eta_chain: air.eta_chain.filter((l) => l.type !== 'air_leg'),
+    }
+    const sheet = computeEtaSheetFromBookedTrip(air, new Date(), { clientFacing: true })
+    if (!sheet) throw new Error('no sheet for the booked job')
+    const off = buildEtaSheetEmailTemplate({ trip: groundOnly, sheet, portalUrl: '/x' })
     expect(off.patternLabel).not.toMatch(/door/i)
     expect(off.milestones.some((m) => m.label === 'Ground pickup')).toBe(false)
     expect(JSON.stringify(off.milestones)).not.toMatch(/courier/i)
 
     setBrokerAuthorityConfirmed(true, 'Pierce')
-    const on = buildEtaSheetEmailTemplate({ trip: withTruck, sheet, portalUrl: '/x' })
+    const on = buildEtaSheetEmailTemplate({ trip: groundOnly, sheet, portalUrl: '/x' })
     expect(on.patternLabel).toMatch(/door/i)
     expect(on.milestones.some((m) => m.label === 'Ground pickup')).toBe(true)
   })

@@ -4,9 +4,18 @@
  * What the office holds on each operator beyond who to call: insurance,
  * addresses, billing, FAA office, best use, fleet size, and the class of
  * each aircraft. Shown on staff pages only, never in the client portal.
+ *
+ * It is also where the forms operators send in from the public page
+ * (/onboard) wait for a person, and where a filed form shows on the record.
  */
 
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useState, useSyncExternalStore } from 'react'
+import {
+  insuranceExpiryFlag,
+  operatorFormsFor,
+  tailsNotOnFile,
+  type OperatorFormSubmission,
+} from '@/domain/operatorForm'
 import {
   OPERATOR_ON_FILE_FIELDS,
   onFileProblem,
@@ -18,6 +27,7 @@ import {
   type OperatorOnFileField,
 } from '@/domain/operatorOnFile'
 import { getCachedNetwork, subscribeNetworkCache } from '@/lib/networkData'
+import { getOperatorForms, subscribeOperatorForms } from '@/lib/operatorFormStore'
 import {
   ensureNetworkSheetLoaded,
   saveAircraftClass,
@@ -25,6 +35,7 @@ import {
   type SheetSaveResult,
 } from '@/lib/networkSheetStore'
 import type { AircraftRow, OperatorRow } from '@/lib/types'
+import { FormAnswers, InsuranceFlag, OperatorFormInbox, sentWhen } from './OperatorFormInbox'
 
 /** How many operators are listed before staff are asked to narrow the search. */
 const SHOW = 50
@@ -46,6 +57,11 @@ const INPUT_MODE: Record<
   web: 'url',
   line: undefined,
   lines: undefined,
+  date: undefined,
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10)
 }
 
 function savedWords(where: SheetSaveResult): string {
@@ -58,6 +74,7 @@ export function OperatorRecordsPanel() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved | null>(null)
   const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const forms = useSyncExternalStore(subscribeOperatorForms, getOperatorForms, getOperatorForms)
 
   useEffect(() => subscribeNetworkCache(redraw), [])
   useEffect(() => {
@@ -85,7 +102,9 @@ export function OperatorRecordsPanel() {
     Boolean(net.on_file_live?.operators) &&
     Boolean(net.on_file_live?.aircraft)
   const whereNote = shared
-    ? null
+    ? net.form_fields_live === false
+      ? 'The database is waiting on update 0059, so the insurance carrier and expiry you type here are kept in this browser only for now.'
+      : null
     : net.source === 'live'
       ? 'The database is waiting on update 0056, so what you type here is kept in this browser only for now.'
       : 'The operator list on this page is the one built into the app, not the shared database, so what you type here stays in this browser.'
@@ -103,6 +122,14 @@ export function OperatorRecordsPanel() {
           client portal.
         </p>
       </div>
+
+      <OperatorFormInbox
+        operators={net.operators}
+        onFiled={(id, name) => {
+          setQuery(name)
+          setOpenId(id)
+        }}
+      />
 
       {whereNote && (
         <p className="rounded-md border border-gold/40 bg-gold/10 px-3 py-2 text-xs text-cream">
@@ -141,6 +168,7 @@ export function OperatorRecordsPanel() {
               key={op.id}
               op={op}
               fleet={net.aircraft.filter((a) => a.operator_id === op.id)}
+              forms={operatorFormsFor(forms.forms, op.id)}
               open={openId === op.id}
               onToggle={() => setOpenId(openId === op.id ? null : op.id)}
               saved={saved}
@@ -156,6 +184,7 @@ export function OperatorRecordsPanel() {
 function RecordCard({
   op,
   fleet,
+  forms,
   open,
   onToggle,
   saved,
@@ -163,14 +192,21 @@ function RecordCard({
 }: {
   op: OperatorRow
   fleet: AircraftRow[]
+  /** The forms this operator sent in that staff put on this record, newest first. */
+  forms: OperatorFormSubmission[]
   open: boolean
   onToggle: () => void
   saved: Saved | null
   onSaved: (s: Saved) => void
 }) {
   const summary = operatorOnFileSummary(op)
+  // Flagged when past or within 30 days. The operator is never hidden because of it.
+  const flag = insuranceExpiryFlag(op.insurance_expires_on, todayIso())
+  const checks = (op.needs_info ?? []).filter((n) =>
+    ['insurance_check', 'insurance_certificate', 'd085_check', 'd085'].includes(n.field),
+  )
   return (
-    <li className="rounded-lg border border-border bg-surface">
+    <li className="rounded-lg border border-border bg-surface" data-testid="operator-record" data-operator={op.id}>
       <button
         type="button"
         className="flex min-h-11 w-full items-start justify-between gap-3 px-3 py-2.5 text-left"
@@ -186,7 +222,18 @@ function RecordCard({
               <span className="font-mono">{op.base_icao} · </span>
             ) : null}
             {summary || 'Nothing on file yet'}
+            {flag.state === 'ok' ? ` · ${flag.label}` : ''}
           </span>
+          {flag.state === 'expired' || flag.state === 'soon' || forms.length ? (
+            <span className="mt-1 flex flex-wrap items-center gap-1.5">
+              <InsuranceFlag flag={flag} />
+              {forms.length ? (
+                <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted">
+                  Form on file
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </span>
         <span className="shrink-0 pt-0.5 text-xs text-gold">
           {open ? 'Close' : 'Open'}
@@ -195,6 +242,19 @@ function RecordCard({
 
       {open && (
         <div className="space-y-4 border-t border-border px-3 py-3">
+          {checks.length ? (
+            <ul
+              className="space-y-1 rounded-md border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-cream"
+              data-testid="operator-record-checks"
+            >
+              {checks.map((n) => (
+                <li key={n.field}>{n.note}</li>
+              ))}
+              <li className="text-xs text-muted">
+                Not approved by the form. Insurance and certificate are still checked before any booking.
+              </li>
+            </ul>
+          ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {OPERATOR_ON_FILE_FIELDS.map((field) => {
               const text = onFileText(op, field)
@@ -254,6 +314,39 @@ function RecordCard({
               </ul>
             )}
           </div>
+
+          {forms.map((form) => {
+            const extra = tailsNotOnFile(
+              form,
+              fleet.map((a) => a.tail),
+            )
+            return (
+              <details
+                key={form.id}
+                className="rounded-md border border-border/70 bg-ink/40 px-3 py-2"
+                data-testid="operator-record-form"
+              >
+                <summary className="min-h-11 cursor-pointer py-2 text-sm text-cream">
+                  Their form, sent {sentWhen(form.sentAt)}
+                  {form.reviewedByName ? (
+                    <span className="text-muted"> · filed by {form.reviewedByName}</span>
+                  ) : null}
+                </summary>
+                <div className="space-y-3 pb-2">
+                  <FormAnswers form={form} flag={insuranceExpiryFlag(form.insuranceExpiry, todayIso())} />
+                  {extra.length ? (
+                    <p className="text-sm text-cream" data-testid="operator-record-tails">
+                      <span className="text-muted">Typed on the form but not among the aircraft above: </span>
+                      <span className="font-mono">{extra.join(', ')}</span>
+                      <span className="block text-xs text-muted">
+                        Nothing was added. Add aircraft from the D085 once it has been read.
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              </details>
+            )
+          })}
         </div>
       )}
     </li>
@@ -311,6 +404,7 @@ function OnFileInput({
             className={`${control} normal-case tracking-normal`}
             value={draft}
             placeholder={field.placeholder}
+            type={field.kind === 'date' ? 'date' : undefined}
             inputMode={INPUT_MODE[field.kind]}
             autoCapitalize={
               field.kind === 'email' || field.kind === 'web' ? 'none' : undefined

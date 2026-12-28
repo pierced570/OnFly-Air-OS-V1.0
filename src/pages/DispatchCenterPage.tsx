@@ -14,12 +14,17 @@ import {
 } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AirportSelect } from '@/components/AirportSelect'
-import { BookedTripActionsPanel } from '@/components/BookedTripActionsPanel'
-import { LiveTrackingCardActions } from '@/components/LiveTrackingCardActions'
 import { DeskOfferQuoteWorkbench } from '@/components/DeskOfferQuoteWorkbench'
 import { OfferAddOperatorPanel } from '@/components/OfferAddOperatorPanel'
 import { OfferQuoteFactsBlock } from '@/components/OfferQuoteFactsBlock'
-import { SubmittedQuotesHistory } from '@/components/SubmittedQuotesHistory'
+import { MorePanel, StageTripCard, TripCardTop } from '@/components/trip/DispatchTripCard'
+import {
+  MoreToggle,
+  STEP_QUIET,
+  TripStandingAndMoney,
+  TripStepRow,
+  stepPrimaryClass,
+} from '@/components/trip/TripGlance'
 import {
   DISPATCH_DRAWERS,
   buildDispatchDrawers,
@@ -32,7 +37,7 @@ import {
 } from '@/domain/dispatchCenter'
 import { isRetiredDispatchTool } from '@/domain/newJob'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
-import { NewWorkActions } from '@/components/NewWorkActions'
+import type { TripStepKind } from '@/domain/tripGlance'
 import { absoluteAppUrl } from '@/lib/appUrl'
 import { takeDeskFlash, type DeskFlash } from '@/lib/deskFlash'
 import {
@@ -53,6 +58,8 @@ import {
 } from '@/lib/offerFlow'
 import { startLiveTripRefresh } from '@/lib/liveTripRefresh'
 import { resolveTripClientName } from '@/lib/resolveTripClientName'
+import { tripGlanceView } from '@/lib/tripGlanceView'
+import { useGroundQuotesAllowed } from '@/lib/useBrokerAuthority'
 import {
   deleteTrip,
   getTrip,
@@ -204,111 +211,72 @@ function CardList({
   /** Live tracking — portal, trip contacts, Log as complete. */
   showTrackingActions?: boolean
 }) {
+  const groundOk = useGroundQuotesAllowed()
   if (!cards.length) {
     return <p className="px-1 py-3 text-sm text-muted">Nothing here right now.</p>
   }
+  const stage = showBookedActions
+    ? 'approved'
+    : showTrackingActions
+      ? 'tracking'
+      : 'requests'
   return (
     <ul className="space-y-3">
       {cards.map((c) => {
         const tripId = c.trip_id ?? (c.kind === 'trip' ? c.id : undefined)
-        const stayOnCard = Boolean(
-          showBookedActions || showTrackingActions || showNewWorkActions,
-        )
+        const trip = tripId ? getTrip(tripId) : null
         return (
           <li
             key={`${c.kind}-${c.id}`}
             id={tripId ? `offer-trip-${tripId}` : undefined}
-            className="rounded-xl border border-border/70 bg-surface-2 px-3.5 py-3.5"
+            className="min-w-0 rounded-xl border border-border/70 bg-surface-2 px-3.5 py-3.5"
           >
-            <WaterfallCardHeader
-              title={c.title}
-              code={c.code}
-              meta={c.meta}
-              subtitle={c.subtitle}
-              chips={
-                c.chips?.length && !showTrackingActions ? c.chips : undefined
-              }
-              deletable={c.deletable}
-              onDelete={() => onDeleteCard(c)}
-              titleHref={stayOnCard ? undefined : c.href}
-              recordHref={tripId ? `/trips/${tripId}` : undefined}
-            />
-            {showBookedActions && c.booking ? (
-              <dl className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
-                {c.booking.operator_name ? (
-                  <div>
-                    <dt className="text-[11px] uppercase tracking-wider text-muted">
-                      Operator
-                    </dt>
-                    <dd className="font-medium text-gold">
-                      {c.booking.operator_name}
-                    </dd>
-                  </div>
-                ) : null}
-                {c.booking.type_name ? (
-                  <div>
-                    <dt className="text-[11px] uppercase tracking-wider text-muted">
-                      Aircraft
-                    </dt>
-                    <dd className="text-cream">{c.booking.type_name}</dd>
-                  </div>
-                ) : null}
-                {c.booking.tail ? (
-                  <div>
-                    <dt className="text-[11px] uppercase tracking-wider text-muted">
-                      Tail
-                    </dt>
-                    <dd className="avionic text-cream">{c.booking.tail}</dd>
-                  </div>
-                ) : null}
-                {c.booking.client_total != null ? (
-                  <div>
-                    <dt className="text-[11px] uppercase tracking-wider text-muted">
-                      Client total
-                    </dt>
-                    <dd className="avionic text-gold">
-                      $
-                      {Math.round(c.booking.client_total).toLocaleString(
-                        'en-US',
-                      )}
-                    </dd>
-                  </div>
-                ) : null}
-                {c.booking.po ? (
-                  <div>
-                    <dt className="text-[11px] uppercase tracking-wider text-muted">
-                      PO
-                    </dt>
-                    <dd className="avionic text-cream">{c.booking.po}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            ) : null}
-            {(showBookedActions || showTrackingActions) &&
-            c.quote_history &&
-            c.quote_history.length > 0 ? (
-              <SubmittedQuotesHistory
-                rows={c.quote_history}
-                className="mt-3 border-t border-border/40 pt-3"
+            {trip ? (
+              // Folded to header, facts and the one next step; "More" opens the rest.
+              <StageTripCard
+                trip={trip}
+                view={tripGlanceView(trip, { groundQuotesAllowed: groundOk })}
+                stage={stage}
+                title={c.title}
+                chips={
+                  c.chips?.length && !showTrackingActions
+                    ? c.chips.map((chip) => (
+                        <Chip key={chip} tone={chipTone(chip)}>
+                          {chip}
+                        </Chip>
+                      ))
+                    : undefined
+                }
+                deletable={c.deletable}
+                onDelete={() => onDeleteCard(c)}
+                quoteHistory={
+                  showBookedActions || showTrackingActions
+                    ? c.quote_history
+                    : undefined
+                }
               />
-            ) : null}
-            {showBookedActions && tripId ? (
-              <BookedTripActionsPanel tripId={tripId} />
-            ) : null}
-            {showTrackingActions && tripId ? (
-              <LiveTrackingCardActions tripId={tripId} />
-            ) : null}
-            {showNewWorkActions && c.kind === 'trip' && tripId ? (
-              <NewWorkActions tripId={tripId} />
-            ) : null}
-            {showNewWorkActions && c.kind === 'request' ? (
-              <Link
-                to={c.href}
-                className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-gold px-4 text-sm font-semibold text-ink hover:bg-gold-lt"
-              >
-                Open in New job →
-              </Link>
-            ) : null}
+            ) : (
+              <>
+                <WaterfallCardHeader
+                  title={c.title}
+                  code={c.code}
+                  meta={c.meta}
+                  subtitle={c.subtitle}
+                  chips={c.chips?.length ? c.chips : undefined}
+                  deletable={c.deletable}
+                  onDelete={() => onDeleteCard(c)}
+                  titleHref={showNewWorkActions ? undefined : c.href}
+                />
+                {showNewWorkActions && c.kind === 'request' ? (
+                  <Link
+                    to={c.href}
+                    className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-gold px-4 text-sm font-semibold text-ink hover:bg-gold-lt"
+                  >
+                    Open in New job →
+                  </Link>
+                ) : null}
+              </>
+            )}
           </li>
         )
       })}
@@ -443,6 +411,47 @@ function OfferUpdateForm({
   )
 }
 
+/** One tool on an offers / quotes card: a button that opens it or does it. */
+type CardTool = {
+  kind: TripStepKind | 'update'
+  label: string
+  /** The tool is open on this card right now. */
+  active?: boolean
+  disabled?: boolean
+  onClick: () => void
+}
+
+function CardToolButton({
+  tool,
+  rank,
+  paired,
+}: {
+  tool: CardTool
+  rank: 'primary' | 'secondary'
+  /** The primary button has a quiet action beside it. */
+  paired?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      disabled={tool.disabled}
+      aria-pressed={tool.active ? true : undefined}
+      data-testid={`trip-step-${rank}`}
+      data-step={tool.kind}
+      onClick={tool.onClick}
+      className={
+        rank === 'primary' && !tool.active
+          ? stepPrimaryClass(Boolean(paired))
+          : tool.active
+            ? `${STEP_QUIET} border-gold/50 text-gold${rank === 'primary' && paired ? ' max-sm:basis-full' : ''}`
+            : STEP_QUIET
+      }
+    >
+      {tool.label}
+    </button>
+  )
+}
+
 function OfferTripList({
   cards,
   focusTripId,
@@ -471,18 +480,20 @@ function OfferTripList({
   const [updatingTripId, setUpdatingTripId] = useState<string | null>(null)
   const [addingTripId, setAddingTripId] = useState<string | null>(null)
   const [searchParams] = useSearchParams()
-  const [quotingTripId, setQuotingTripId] = useState<string | null>(
-    () => (isQuotes || isSubmitted ? (focusTripId ?? null) : null),
-  )
+  const [quotingTripId, setQuotingTripId] = useState<string | null>(null)
   const [manualQuoteOfferId, setManualQuoteOfferId] = useState<string | null>(
     null,
   )
   const [updateError, setUpdateError] = useState<string | null>(null)
+  // Cards whose "More" is open.
+  const [moreIds, setMoreIds] = useState<ReadonlySet<string>>(() => new Set())
+  const groundOk = useGroundQuotesAllowed()
   const expandOfferId = searchParams.get('expandOffer')
 
+  // A card opens folded. A link that asks for a tool (?add=1, ?update=1,
+  // ?manualQuote=, ?expandOffer=, ?compare=1) opens that tool on the card.
   useEffect(() => {
     if (!focusTripId) return
-    if (isQuotes || isSubmitted) setQuotingTripId(focusTripId)
     if (isOffers && searchParams.get('update') === '1') {
       setUpdatingTripId(focusTripId)
       setAddingTripId(null)
@@ -501,7 +512,10 @@ function OfferTripList({
       setQuotingTripId(focusTripId)
       setAddingTripId(null)
       setUpdatingTripId(null)
-    } else if ((isSubmitted || isQuotes) && expandOfferId) {
+    } else if (
+      ((isSubmitted || isQuotes) && expandOfferId) ||
+      searchParams.get('compare') === '1'
+    ) {
       setQuotingTripId(focusTripId)
       setAddingTripId(null)
       setUpdatingTripId(null)
@@ -540,30 +554,174 @@ function OfferTripList({
         const editing = Boolean(c.trip_id && updatingTripId === c.trip_id)
         const adding = Boolean(c.trip_id && addingTripId === c.trip_id)
         const quoting = Boolean(c.trip_id && quotingTripId === c.trip_id)
+        const trip = c.trip_id ? getTrip(c.trip_id) : null
+        const view = trip
+          ? tripGlanceView(trip, { groundQuotesAllowed: groundOk })
+          : null
+        const more = moreIds.has(c.id)
+        const toggleMore = () =>
+          setMoreIds((prev) => {
+            const next = new Set(prev)
+            if (next.has(c.id)) next.delete(c.id)
+            else next.add(c.id)
+            return next
+          })
+
+        // Every tool this stage offers. The trip's next step picks the main
+        // button and the one beside it; the others wait under "More".
+        const tools: CardTool[] = []
+        if (isQuotes && c.approvable && onApproveCard) {
+          tools.push({
+            kind: 'approve',
+            label: approvingId === c.id ? 'Approving…' : 'Approve trip',
+            disabled: approvingId === c.id,
+            onClick: () => onApproveCard(c),
+          })
+        }
+        if ((isQuotes || isSubmitted) && c.trip_id) {
+          tools.push({
+            kind: 'price_quotes',
+            label: quoting
+              ? 'Close compare'
+              : isSubmitted
+                ? 'Compare & price for client'
+                : 'Compare & price quotes',
+            active: quoting,
+            onClick: () => {
+              setUpdatingTripId(null)
+              setAddingTripId(null)
+              setUpdateError(null)
+              setManualQuoteOfferId(null)
+              setQuotingTripId(quoting ? null : c.trip_id!)
+            },
+          })
+        }
+        if (isOffers && c.trip_id && c.recipients && c.recipients.length > 0) {
+          tools.push({
+            kind: 'add_quote',
+            label: quoting ? 'Close quotes' : 'Add a quote',
+            active: quoting,
+            onClick: () => {
+              setUpdatingTripId(null)
+              setAddingTripId(null)
+              setUpdateError(null)
+              if (quoting) {
+                setQuotingTripId(null)
+                setManualQuoteOfferId(null)
+              } else {
+                setManualQuoteOfferId(null)
+                setQuotingTripId(c.trip_id!)
+              }
+            },
+          })
+        }
+        if (isOffers && c.trip_id) {
+          tools.push({
+            kind: 'send_offers',
+            label: adding
+              ? 'Close send'
+              : c.recipients && c.recipients.length > 0
+                ? 'Send to more operators'
+                : 'Send to operators',
+            active: adding,
+            onClick: () => {
+              setUpdatingTripId(null)
+              setQuotingTripId(null)
+              setManualQuoteOfferId(null)
+              setUpdateError(null)
+              setAddingTripId(adding ? null : c.trip_id!)
+            },
+          })
+          tools.push({
+            kind: 'update',
+            label: editing ? 'Close update' : 'Update request',
+            active: editing,
+            onClick: () => {
+              setAddingTripId(null)
+              setQuotingTripId(null)
+              setManualQuoteOfferId(null)
+              setUpdateError(null)
+              setUpdatingTripId(editing ? null : c.trip_id!)
+            },
+          })
+        }
+        const primaryTool =
+          tools.find((t) => t.kind === view?.next.primary?.kind) ?? tools[0]
+        const secondaryTool =
+          tools.find(
+            (t) => t !== primaryTool && t.kind === view?.next.secondary?.kind,
+          ) ?? null
+        const otherTools = tools.filter(
+          (t) => t !== primaryTool && t !== secondaryTool,
+        )
+        // An open tool keeps its "Close …" button in reach.
+        const openOtherTools = otherTools.filter((t) => t.active)
+
         return (
           <li
             key={`${c.kind}-${c.id}`}
             id={c.trip_id ? `offer-trip-${c.trip_id}` : undefined}
             className={[
-              'rounded-xl border bg-surface-2 px-3.5 py-3.5',
+              'min-w-0 space-y-3 rounded-xl border bg-surface-2 px-3.5 py-3.5',
               focused || editing || adding || quoting
                 ? 'border-gold/55 ring-1 ring-gold/20'
                 : 'border-border/70',
             ].join(' ')}
           >
-            <WaterfallCardHeader
-              title={c.title}
-              code={c.code}
-              meta={c.meta}
-              chips={c.chips}
-              deletable={c.deletable}
-              onDelete={() => onDeleteCard(c)}
-              recordHref={c.trip_id ? `/trips/${c.trip_id}` : undefined}
-            />
+            {view ? (
+              <TripCardTop
+                view={view}
+                title={c.title}
+                chips={
+                  <>
+                    {c.meta ? <Chip>{c.meta}</Chip> : null}
+                    {c.chips?.map((chip) => (
+                      <Chip key={chip} tone={chipTone(chip)}>
+                        {chip}
+                      </Chip>
+                    ))}
+                  </>
+                }
+                recordHref={c.trip_id ? `/trips/${c.trip_id}` : undefined}
+                deletable={c.deletable}
+                onDelete={() => onDeleteCard(c)}
+              />
+            ) : (
+              <WaterfallCardHeader
+                title={c.title}
+                code={c.code}
+                meta={c.meta}
+                chips={c.chips}
+                deletable={c.deletable}
+                onDelete={() => onDeleteCard(c)}
+                recordHref={c.trip_id ? `/trips/${c.trip_id}` : undefined}
+              />
+            )}
+            <TripStepRow
+              more={<MoreToggle open={more} onToggle={toggleMore} />}
+            >
+              {primaryTool ? (
+                <CardToolButton
+                  tool={primaryTool}
+                  rank="primary"
+                  paired={secondaryTool != null}
+                />
+              ) : null}
+              {secondaryTool ? (
+                <CardToolButton tool={secondaryTool} rank="secondary" />
+              ) : null}
+              {more
+                ? null
+                : openOtherTools.map((t) => (
+                    <CardToolButton key={t.kind} tool={t} rank="secondary" />
+                  ))}
+            </TripStepRow>
+            <MorePanel open={more}>
+            {view ? <TripStandingAndMoney view={view} /> : null}
             {c.recipients &&
             c.recipients.length > 0 &&
             !((isQuotes || isSubmitted || isOffers) && quoting) ? (
-              <ul className="mt-3 space-y-3 border-t border-border/40 pt-3">
+              <ul className="space-y-3 pt-1">
                 {isOffers ? (
                   <>
                     <li className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -719,10 +877,18 @@ function OfferTripList({
                 )}
               </ul>
             ) : isOffers && !quoting ? (
-              <p className="mt-3 text-sm text-muted">
-                Not sent to any operators yet — use Send to more operators.
+              <p className="text-sm text-muted">
+                Not sent to any operators yet — use Send to operators.
               </p>
             ) : null}
+            {otherTools.length > 0 ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {otherTools.map((t) => (
+                  <CardToolButton key={t.kind} tool={t} rank="secondary" />
+                ))}
+              </div>
+            ) : null}
+            </MorePanel>
             {editing && c.trip_id ? (
               <>
                 {updateError ? (
@@ -760,109 +926,6 @@ function OfferTripList({
                 }}
               />
             ) : null}
-            <div className="mt-3.5 flex flex-wrap gap-2">
-              {isQuotes && c.approvable && onApproveCard ? (
-                <button
-                  type="button"
-                  disabled={approvingId === c.id}
-                  className="rounded-lg bg-gold px-3.5 py-2.5 text-sm font-semibold text-ink hover:bg-gold-lt disabled:opacity-40"
-                  onClick={() => onApproveCard(c)}
-                >
-                  {approvingId === c.id ? 'Approving…' : 'Approve trip'}
-                </button>
-              ) : null}
-              {(isQuotes || isSubmitted) && c.trip_id ? (
-                <button
-                  type="button"
-                  className={[
-                    'rounded-lg px-3.5 py-2.5 text-sm font-semibold',
-                    quoting
-                      ? 'border border-gold/50 bg-transparent text-gold hover:bg-gold/10'
-                      : isQuotes && c.approvable
-                        ? 'border border-gold/50 bg-transparent text-gold hover:bg-gold/10'
-                        : 'bg-gold text-ink hover:bg-gold-lt',
-                  ].join(' ')}
-                  onClick={() => {
-                    setUpdatingTripId(null)
-                    setAddingTripId(null)
-                    setUpdateError(null)
-                    setManualQuoteOfferId(null)
-                    setQuotingTripId(quoting ? null : c.trip_id!)
-                  }}
-                >
-                  {quoting
-                    ? 'Close compare'
-                    : isSubmitted
-                      ? 'Compare & price for client'
-                      : 'Compare & price quotes'}
-                </button>
-              ) : null}
-              {isOffers && c.trip_id && c.recipients && c.recipients.length > 0 ? (
-                <button
-                  type="button"
-                  className={[
-                    'rounded-lg px-3.5 py-2.5 text-sm font-semibold',
-                    quoting
-                      ? 'border border-gold/50 bg-transparent text-gold hover:bg-gold/10'
-                      : 'border border-gold/50 bg-gold/10 text-gold hover:bg-gold/20',
-                  ].join(' ')}
-                  onClick={() => {
-                    setUpdatingTripId(null)
-                    setAddingTripId(null)
-                    setUpdateError(null)
-                    if (quoting) {
-                      setQuotingTripId(null)
-                      setManualQuoteOfferId(null)
-                    } else {
-                      setManualQuoteOfferId(null)
-                      setQuotingTripId(c.trip_id!)
-                    }
-                  }}
-                >
-                  {quoting ? 'Close quotes' : 'Add quote manually'}
-                </button>
-              ) : null}
-              {isOffers && c.trip_id ? (
-                <button
-                  type="button"
-                  className={[
-                    'rounded-lg px-3.5 py-2.5 text-sm font-semibold',
-                    adding
-                      ? 'border border-gold/50 bg-transparent text-gold hover:bg-gold/10'
-                      : 'bg-gold text-ink hover:bg-gold-lt',
-                  ].join(' ')}
-                  onClick={() => {
-                    setUpdatingTripId(null)
-                    setQuotingTripId(null)
-                    setManualQuoteOfferId(null)
-                    setUpdateError(null)
-                    setAddingTripId(adding ? null : c.trip_id!)
-                  }}
-                >
-                  {adding ? 'Close send' : 'Send to more operators'}
-                </button>
-              ) : null}
-              {isOffers && c.trip_id ? (
-                <button
-                  type="button"
-                  className={[
-                    'rounded-lg border px-3.5 py-2.5 text-sm font-semibold',
-                    editing
-                      ? 'border-gold/50 bg-gold/10 text-gold'
-                      : 'border-gold/50 bg-transparent text-gold hover:bg-gold/10',
-                  ].join(' ')}
-                  onClick={() => {
-                    setAddingTripId(null)
-                    setQuotingTripId(null)
-                    setManualQuoteOfferId(null)
-                    setUpdateError(null)
-                    setUpdatingTripId(editing ? null : c.trip_id!)
-                  }}
-                >
-                  {editing ? 'Close update' : 'Update request'}
-                </button>
-              ) : null}
-            </div>
           </li>
         )
       })}
@@ -1233,7 +1296,7 @@ export default function DispatchCenterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 p-4 md:p-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-cream">
           Dispatch

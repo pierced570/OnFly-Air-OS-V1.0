@@ -1,517 +1,491 @@
 /**
- * Public operator onboarding form.
- * Mirrors operations.onflyair.com/onboard — without "Amount Insured Up To"
- * (insured amount comes from the uploaded COI).
+ * The operator form: /onboard.
+ *
+ * One short page an air charter operator fills in on a phone, with no
+ * account. It asks for phone numbers, insurance and the D085 (the page of an
+ * operator's FAA operations specifications that lists its aircraft). It does
+ * not ask for a W-9 or for banking.
+ *
+ * Staff copy the link and send it themselves. What is sent is kept on file
+ * for staff under Operator records. Sending the form approves nothing.
+ *
+ * The page never says "sent" for a form that did not reach OnFly.
  */
 
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { BrandLockup } from '@/components/BrandLockup'
-import { AirportSelect } from '@/components/AirportSelect'
-import { submitOperatorOnboard } from '@/lib/operatorOnboardStore'
+import { BRAND_EMAIL, BRAND_PHONE, BRAND_PHONE_E164 } from '@/domain/brand'
 import {
-  ensureOperatorCompliance,
-  setOperatorDocFile,
-} from '@/lib/operatorComplianceStore'
-import { saveOperatorDraft } from '@/lib/operatorDraftStore'
-import { addNeedsInfoTask } from '@/lib/needsInfoStore'
+  OPERATOR_FORM_FILE_ACCEPT,
+  OPERATOR_FORM_FILE_LABELS,
+  OPERATOR_FORM_LIMITS,
+  emptyOperatorFormDraft,
+  isBotTrapSprung,
+  operatorFormFileProblem,
+  validateOperatorForm,
+  type OperatorFormDraft,
+  type OperatorFormErrors,
+  type OperatorFormFile,
+  type OperatorFormFileKind,
+} from '@/domain/operatorForm'
+import { sendOperatorForm, type PickedFile } from '@/lib/operatorFormSend'
+import '@/styles/ground-join.css'
+import '@/styles/operator-form.css'
 
-const inputCls =
-  'mt-1 w-full rounded-md border border-border bg-surface-2 px-3 py-2.5 text-sm text-ink outline-none focus:border-gold'
-const labelCls = 'block text-xs font-medium text-muted'
+const DRAFT_KEY = 'onfly.operatorForm.draft.v1'
+
+type Done = {
+  company: string
+  where: 'database' | 'browser'
+  missing: OperatorFormFile[]
+}
+
+function Shell(props: { children: ReactNode }) {
+  return (
+    <div className="ofa-glass gj" data-theme="dispatcher">
+      <div className="gj-col">{props.children}</div>
+    </div>
+  )
+}
+
+function Header(props: { kicker: string; title: string; sub?: string }) {
+  return (
+    <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
+      <BrandLockup variant="mark" className="!h-11 !w-11" />
+      <div style={{ minWidth: 0 }}>
+        <div className="g-kicker">{props.kicker}</div>
+        <h1 className="g-title" style={{ margin: '2px 0 0', fontSize: 22 }}>
+          {props.title}
+        </h1>
+        {props.sub ? (
+          <p className="g-body" style={{ margin: '6px 0 0', fontSize: 14 }}>
+            {props.sub}
+          </p>
+        ) : null}
+      </div>
+    </header>
+  )
+}
+
+function fileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+/** What was typed, kept for this tab only, so a slip of the thumb does not lose it. */
+function loadDraft(): OperatorFormDraft {
+  const empty = emptyOperatorFormDraft()
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? 'null')
+    if (!saved || typeof saved !== 'object') return empty
+    const out = { ...empty }
+    for (const key of Object.keys(empty) as Array<keyof OperatorFormDraft>) {
+      const v = (saved as Record<string, unknown>)[key]
+      if (typeof v === 'string' && key !== 'website') out[key] = v.slice(0, 2000)
+    }
+    return out
+  } catch {
+    return empty
+  }
+}
 
 export default function OnboardPage() {
-  const [doneId, setDoneId] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<OperatorFormDraft>(loadDraft)
+  const [files, setFiles] = useState<PickedFile[]>([])
+  const [fileNote, setFileNote] = useState<Partial<Record<OperatorFormFileKind, string>>>({})
+  const [errors, setErrors] = useState<OperatorFormErrors>({})
+  const [sending, setSending] = useState<string | null>(null)
+  const [failed, setFailed] = useState<'full' | 'failed' | null>(null)
+  const [done, setDone] = useState<Done | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
-  const [company, setCompany] = useState('')
-  const [base, setBase] = useState('')
-  const [phone, setPhone] = useState('')
-  const [afterHours, setAfterHours] = useState('')
-  const [email, setEmail] = useState('')
-  const [callout, setCallout] = useState('')
-  const [pName, setPName] = useState('')
-  const [pEmail, setPEmail] = useState('')
-  const [pPhone, setPPhone] = useState('')
-  const [bName, setBName] = useState('')
-  const [bEmail, setBEmail] = useState('')
-  const [bPhone, setBPhone] = useState('')
-  const [pax, setPax] = useState(false)
-  const [cargo, setCargo] = useState(true)
-  const [hazmat, setHazmat] = useState(false)
-  const [medivac, setMedivac] = useState(false)
-  const [ops24, setOps24] = useState(false)
-  const [sameDay, setSameDay] = useState(true)
-  const [argus, setArgus] = useState('')
-  const [wyvern, setWyvern] = useState('')
-  const [street, setStreet] = useState('')
-  const [city, setCity] = useState('')
-  const [state, setState] = useState('')
-  const [zip, setZip] = useState('')
-  const [routing, setRouting] = useState('')
-  const [account, setAccount] = useState('')
-  const [notes, setNotes] = useState('')
-  const [d085, setD085] = useState<File | null>(null)
-  const [coi, setCoi] = useState<File | null>(null)
-  const [charter, setCharter] = useState<File | null>(null)
+  useEffect(() => {
+    document.title = 'Operator details · OnFly Air'
+  }, [])
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    if (!company.trim() || !phone.trim() || !email.trim() || !email.includes('@')) {
-      setError('Company name, phone, and email are required.')
-      return
-    }
-    setBusy(true)
+  useEffect(() => {
     try {
-      const row = submitOperatorOnboard({
-        company_name: company.trim(),
-        base_icao: base.trim().toUpperCase(),
-        company_phone: phone.trim(),
-        after_hours_phone: afterHours.trim(),
-        email: email.trim().toLowerCase(),
-        callout_min: callout.trim() ? Number(callout) : null,
-        primary_contact: {
-          name: pName.trim(),
-          email: pEmail.trim(),
-          phone: pPhone.trim(),
-        },
-        billing_contact: {
-          name: bName.trim(),
-          email: bEmail.trim(),
-          phone: bPhone.trim(),
-        },
-        capabilities: {
-          pax,
-          cargo,
-          hazmat,
-          medivac,
-          ops_24hr: ops24,
-          same_day: sameDay,
-        },
-        argus: argus.trim(),
-        wyvern: wyvern.trim(),
-        street: street.trim(),
-        city: city.trim(),
-        state: state.trim(),
-        zip: zip.trim(),
-        bank_routing: routing.trim(),
-        bank_account: account.trim(),
-        notes: notes.trim(),
-        docs: {
-          d085: d085?.name ?? null,
-          coi: coi?.name ?? null,
-          charter_cert: charter?.name ?? null,
-        },
-      })
-
-      // Seed operator draft + compliance for dispatcher review
-      const draft = saveOperatorDraft({
-        name: row.company_name,
-        dba: '',
-        certificate: '',
-        base_icao: row.base_icao,
-        region: '',
-        contacts: [
-          {
-            name: row.primary_contact.name || 'Ops',
-            role: 'ops',
-            cell: row.primary_contact.phone || row.company_phone,
-            email: row.primary_contact.email || row.email,
-            consent_sms: true,
-            consent_call: true,
-          },
-        ],
-        capabilities: {
-          cargo: row.capabilities.cargo,
-          pax: row.capabilities.pax,
-          hazmat: row.capabilities.hazmat,
-          medivac: row.capabilities.medivac,
-          ops_24hr: row.capabilities.ops_24hr,
-          callout_min: row.callout_min ?? 60,
-        },
-        crew: {
-          single_pilot_ok: true,
-          dual_available: false,
-          night_policy: 'Case-by-case',
-        },
-        aircraft: [],
-        rates_note: '',
-        completeness: 55,
-      })
-      const compliance = ensureOperatorCompliance({
-        operator_id: draft.id,
-        operator_name: draft.name,
-        contact_email: row.email,
-      })
-      if (d085) await setOperatorDocFile(compliance.operator_id, 'd085', d085)
-      if (coi) await setOperatorDocFile(compliance.operator_id, 'coi', coi)
-      if (charter)
-        await setOperatorDocFile(compliance.operator_id, 'charter_cert', charter)
-      for (const [kind, file] of [
-        ['d085', d085],
-        ['coi', coi],
-        ['charter_cert', charter],
-      ] as const) {
-        if (!file) {
-          addNeedsInfoTask({
-            entity_type: 'operator',
-            entity_id: draft.id,
-            entity_label: draft.name,
-            field: kind,
-            note: `Missing ${kind} on public onboarding`,
-            wizard: 'operator',
-          })
-        }
-      }
-      addNeedsInfoTask({
-        entity_type: 'operator',
-        entity_id: draft.id,
-        entity_label: draft.name,
-        field: 'onboard_review',
-        note: `Public onboarding submitted ${row.id.slice(0, 8)} — review contacts, docs, capabilities`,
-        wizard: 'operator',
-      })
-
-      setDoneId(row.id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, website: '' }))
+    } catch {
+      /* private mode: nothing is kept, the form still works */
     }
+  }, [draft])
+
+  function set(patch: Partial<OperatorFormDraft>) {
+    setDraft((d) => ({ ...d, ...patch }))
+    setFailed(null)
+    setErrors((prev) => {
+      const keys = Object.keys(patch)
+      const isPhone = keys.some((k) => k.startsWith('phone'))
+      if (!keys.some((k) => k in prev) && !(isPhone && prev.phones)) return prev
+      const next = { ...prev }
+      for (const k of keys) delete next[k as keyof OperatorFormErrors]
+      if (isPhone) delete next.phones
+      return next
+    })
   }
 
-  if (doneId) {
+  function field(
+    key: Exclude<keyof OperatorFormDraft, 'website' | 'tails' | 'notes'>,
+    label: string,
+    opts: {
+      type?: string
+      inputMode?: 'text' | 'tel' | 'email' | 'decimal' | 'numeric'
+      autoComplete?: string
+      placeholder?: string
+      max: number
+      capitalize?: 'words' | 'characters' | 'none'
+      bad?: boolean
+    },
+  ) {
+    const error = errors[key]
     return (
-      <div className="min-h-screen bg-cream px-4 py-10 text-ink" data-theme="client">
-        <div className="mx-auto max-w-lg space-y-4 text-center">
-          <div className="flex justify-center"><BrandLockup showTagline={false} /></div>
-          <h1 className="text-2xl font-semibold">Thanks — you’re in review</h1>
-          <p className="text-sm text-muted">
-            We received your onboarding packet. Dispatch will follow up once docs
-            and contacts are verified. Ref{' '}
-            <span className="avionic">{doneId.slice(0, 8)}</span>
-          </p>
-          <Link to="/portal" className="inline-block text-sm text-gold">
-            Client portal →
-          </Link>
-        </div>
+      <label className={error || opts.bad ? 'gj-lab is-bad' : 'gj-lab'} data-field={key}>
+        <span className="g-label">{label}</span>
+        <span className="g-field">
+          <input
+            name={key}
+            type={opts.type ?? 'text'}
+            inputMode={opts.inputMode}
+            autoComplete={opts.autoComplete ?? 'off'}
+            autoCapitalize={opts.capitalize ?? 'none'}
+            placeholder={opts.placeholder}
+            maxLength={opts.max}
+            value={draft[key]}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => set({ [key]: e.target.value } as Partial<OperatorFormDraft>)}
+            data-testid={`of-${key}`}
+          />
+        </span>
+        {error ? <span className="gj-err">{error}</span> : null}
+      </label>
+    )
+  }
+
+  function addFiles(kind: OperatorFormFileKind, list: FileList | null) {
+    if (!list?.length) return
+    const have = files.filter((f) => f.kind === kind).length
+    const room = OPERATOR_FORM_LIMITS.filesPerKind - have
+    const next: PickedFile[] = []
+    let note = ''
+    for (const file of Array.from(list)) {
+      const problem = operatorFormFileProblem(file)
+      if (problem) {
+        note = `${file.name}: ${problem}`
+        continue
+      }
+      if (next.length >= room) {
+        note = `Up to ${OPERATOR_FORM_LIMITS.filesPerKind} files here. The rest were left out.`
+        break
+      }
+      next.push({ kind, file })
+    }
+    if (next.length) setFiles((prev) => [...prev, ...next])
+    setFileNote((prev) => ({ ...prev, [kind]: note }))
+    setFailed(null)
+  }
+
+  function removeFile(target: PickedFile) {
+    setFiles((prev) => prev.filter((f) => f !== target))
+    setFileNote((prev) => ({ ...prev, [target.kind]: '' }))
+  }
+
+  function picker(kind: OperatorFormFileKind, label: string) {
+    const mine = files.filter((f) => f.kind === kind)
+    const full = mine.length >= OPERATOR_FORM_LIMITS.filesPerKind
+    const note = fileNote[kind]
+    return (
+      <div className="of-files" data-field={`files-${kind}`}>
+        {mine.map((f, i) => (
+          <div className="of-file" key={`${f.file.name}-${f.file.size}-${i}`}>
+            <span className="of-file-mark" aria-hidden="true">
+              {f.file.type === 'application/pdf' || /\.pdf$/i.test(f.file.name) ? 'PDF' : 'Photo'}
+            </span>
+            <span className="of-file-name">
+              {f.file.name}
+              <small>{fileSize(f.file.size)}</small>
+            </span>
+            <button
+              type="button"
+              className="of-file-x"
+              onClick={() => removeFile(f)}
+              aria-label={`Remove ${f.file.name}`}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        {full ? null : (
+          <label className="of-pick">
+            <input
+              type="file"
+              accept={OPERATOR_FORM_FILE_ACCEPT}
+              multiple
+              onChange={(e) => {
+                addFiles(kind, e.target.files)
+                // So the same file can be picked again after it was removed.
+                e.target.value = ''
+              }}
+              data-testid={`of-file-${kind}`}
+            />
+            <span className="of-pick-plus" aria-hidden="true">
+              +
+            </span>
+            <span>
+              {mine.length ? 'Add another page' : label}
+              <small>PDF or photo, up to 15 MB</small>
+            </span>
+          </label>
+        )}
+        {note ? (
+          <span className="gj-err" role="alert">
+            {note}
+          </span>
+        ) : null}
       </div>
     )
   }
 
-  return (
-    <div className="min-h-screen bg-cream text-ink" data-theme="client">
-      <header className="border-b border-border bg-ink px-4 py-6 text-center text-cream">
-        <BrandLockup variant="bar" className="!bg-transparent !px-0 !py-0" />
-        <div className="mt-2 text-xs tracking-wide text-cream/80">
-          Operator Network
-        </div>
-      </header>
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (sending) return
+    setFailed(null)
+    const checked = validateOperatorForm(draft)
+    if (!checked.ok) {
+      setErrors(checked.errors)
+      // Bring the first problem into view: the summary alone is easy to miss on a phone.
+      requestAnimationFrame(() => {
+        formRef.current?.querySelector('.is-bad')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      })
+      return
+    }
+    setErrors({})
 
-      <main className="mx-auto max-w-2xl space-y-8 p-4 pb-16 sm:p-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Operator Onboarding</h1>
-          <p className="mt-2 text-sm text-muted">
-            Join the OnFly Air operator network. Upload D085, COI, and charter
-            certificate — insured limits are read from the COI (no separate
-            amount field).
+    // A person never sees the hidden box. Whatever filled it in gets a
+    // thank-you and nothing is sent anywhere.
+    if (isBotTrapSprung(draft)) {
+      setDone({ company: checked.value.company, where: 'database', missing: [] })
+      return
+    }
+
+    setSending('Sending')
+    try {
+      const result = await sendOperatorForm(checked.value, files, setSending)
+      if (!result.ok) {
+        setFailed(result.reason)
+        return
+      }
+      try {
+        sessionStorage.removeItem(DRAFT_KEY)
+      } catch {
+        /* nothing kept */
+      }
+      setDraft(emptyOperatorFormDraft())
+      setFiles([])
+      setDone({ company: checked.value.company, where: result.where, missing: result.missing })
+      window.scrollTo?.({ top: 0 })
+    } finally {
+      setSending(null)
+    }
+  }
+
+  if (done) {
+    const missingKinds = Array.from(new Set(done.missing.map((f) => f.kind)))
+    return (
+      <Shell>
+        <Header kicker="OnFly Air" title="Sent. Thank you." />
+        <section className="g-panel g-panel--dense gj-sec of-done" data-testid="of-done">
+          <div className="of-tick" aria-hidden="true">
+            ✓
+          </div>
+          <p className="g-body" style={{ margin: 0, fontSize: 15 }}>
+            OnFly Air has the details for <strong>{done.company}</strong>. There is nothing else to do.
           </p>
-        </div>
-
-        <form onSubmit={(e) => void onSubmit(e)} className="space-y-8">
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Company information
-            </h2>
-            <label className={labelCls}>
-              Company name *
-              <input
-                className={inputCls}
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                required
-              />
-            </label>
-            <div>
-              <span className={labelCls}>Primary airport (ICAO)</span>
-              <AirportSelect
-                value={base}
-                onChange={setBase}
-                allowUnknown
-                inputClassName="!bg-surface-2 !text-ink"
-              />
+          {missingKinds.length ? (
+            <div className="gj-alert of-warn" role="alert" data-testid="of-missing">
+              {missingKinds.map((k) => OPERATOR_FORM_FILE_LABELS[k]).join(' and ')}: the file did not upload.
+              Please email it to <a href={`mailto:${BRAND_EMAIL}`}>{BRAND_EMAIL}</a>.
             </div>
-          </section>
+          ) : null}
+          <a className="g-btn" href={`tel:${BRAND_PHONE_E164}`} data-testid="of-call">
+            Call OnFly Air {BRAND_PHONE}
+          </a>
+        </section>
+        {done.where === 'browser' ? (
+          <p className="gj-fine of-dev" data-testid="of-dev-note">
+            Test mode: this build has no database, so the form was kept in this browser only. Open
+            Operator records in this same browser to see it.
+          </p>
+        ) : null}
+      </Shell>
+    )
+  }
 
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Required documents
-            </h2>
-            <p className="text-xs text-muted">PDF, JPEG, or PNG.</p>
-            {(
-              [
-                ['D085 (FAA Ops Specs)', d085, setD085],
-                ['Insurance certificate (COI)', coi, setCoi],
-                ['Charter certificate (Part 135)', charter, setCharter],
-              ] as const
-            ).map(([label, file, setFile]) => (
-              <label key={label} className={labelCls}>
-                {label}
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg"
-                  className="mt-1 block w-full text-sm"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                />
-                {file && (
-                  <span className="mt-1 block text-xs text-ink">{file.name}</span>
-                )}
-              </label>
-            ))}
-          </section>
+  const errorCount = Object.keys(errors).length
+  const phonesBad = Boolean(errors.phones)
 
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Contact information
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className={labelCls}>
-                Company phone *
-                <input
-                  className={inputCls}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  required
-                />
-              </label>
-              <label className={labelCls}>
-                24-hour contact
-                <input
-                  className={inputCls}
-                  value={afterHours}
-                  onChange={(e) => setAfterHours(e.target.value)}
-                />
-              </label>
-              <label className={`${labelCls} sm:col-span-2`}>
-                Best email *
-                <input
-                  type="email"
-                  className={inputCls}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </label>
-              <label className={labelCls}>
-                Typical pilot call-out (min)
-                <input
-                  className={inputCls}
-                  value={callout}
-                  onChange={(e) => setCallout(e.target.value)}
-                  inputMode="numeric"
-                />
-              </label>
-            </div>
-          </section>
+  return (
+    <Shell>
+      <Header
+        kicker="OnFly Air · Operators"
+        title="Operator details"
+        sub="Phone numbers, insurance and your D085. About two minutes. Only the company name and one phone number are required."
+      />
 
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Designated contacts
-            </h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <fieldset className="space-y-2 rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-medium">Primary</legend>
-                <input
-                  className={inputCls}
-                  placeholder="Name"
-                  value={pName}
-                  onChange={(e) => setPName(e.target.value)}
-                />
-                <input
-                  className={inputCls}
-                  placeholder="Email"
-                  value={pEmail}
-                  onChange={(e) => setPEmail(e.target.value)}
-                />
-                <input
-                  className={inputCls}
-                  placeholder="Phone"
-                  value={pPhone}
-                  onChange={(e) => setPPhone(e.target.value)}
-                />
-              </fieldset>
-              <fieldset className="space-y-2 rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-medium">Billing</legend>
-                <input
-                  className={inputCls}
-                  placeholder="Name"
-                  value={bName}
-                  onChange={(e) => setBName(e.target.value)}
-                />
-                <input
-                  className={inputCls}
-                  placeholder="Email"
-                  value={bEmail}
-                  onChange={(e) => setBEmail(e.target.value)}
-                />
-                <input
-                  className={inputCls}
-                  placeholder="Phone"
-                  value={bPhone}
-                  onChange={(e) => setBPhone(e.target.value)}
-                />
-              </fieldset>
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Capabilities
-            </h2>
-            <div className="flex flex-wrap gap-3 text-sm">
-              {(
-                [
-                  ['Passenger', pax, setPax],
-                  ['Cargo', cargo, setCargo],
-                  ['Hazmat', hazmat, setHazmat],
-                  ['Medevac', medivac, setMedivac],
-                  ['24-hour ops', ops24, setOps24],
-                  ['Same-day capable', sameDay, setSameDay],
-                ] as const
-              ).map(([label, val, set]) => (
-                <label key={label} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={val}
-                    onChange={(e) => set(e.target.checked)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Safety ratings
-            </h2>
-            <p className="text-xs text-muted">
-              Insured amount is taken from your COI upload — not entered here.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className={labelCls}>
-                ARGUS rating
-                <input
-                  className={inputCls}
-                  value={argus}
-                  onChange={(e) => setArgus(e.target.value)}
-                />
-              </label>
-              <label className={labelCls}>
-                Wyvern rating
-                <input
-                  className={inputCls}
-                  value={wyvern}
-                  onChange={(e) => setWyvern(e.target.value)}
-                />
-              </label>
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-              Banking & payment
-            </h2>
-            <p className="text-xs text-muted">
-              We prioritize same-day or next-business-day payments. For the full
-              W-9 + ACH packet (TIN, certification), use{' '}
-              <Link to="/vendor" className="text-gold hover:underline">
-                /vendor
-              </Link>
-              .
-            </p>
-            <label className={labelCls}>
-              Street
-              <input
-                className={inputCls}
-                value={street}
-                onChange={(e) => setStreet(e.target.value)}
-              />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className={labelCls}>
-                City
-                <input
-                  className={inputCls}
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                />
-              </label>
-              <label className={labelCls}>
-                State
-                <input
-                  className={inputCls}
-                  value={state}
-                  onChange={(e) => setState(e.target.value)}
-                />
-              </label>
-              <label className={labelCls}>
-                ZIP
-                <input
-                  className={inputCls}
-                  value={zip}
-                  onChange={(e) => setZip(e.target.value)}
-                />
-              </label>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className={labelCls}>
-                Bank routing
-                <input
-                  className={inputCls}
-                  value={routing}
-                  onChange={(e) => setRouting(e.target.value)}
-                  autoComplete="off"
-                />
-              </label>
-              <label className={labelCls}>
-                Account number
-                <input
-                  className={inputCls}
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                  autoComplete="off"
-                />
-              </label>
-            </div>
-          </section>
-
-          <label className={labelCls}>
-            Additional notes
-            <textarea
-              className={inputCls}
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+      <form ref={formRef} onSubmit={onSubmit} noValidate className="gj-col" data-testid="of-form">
+        {/* Not for people: left empty by anyone who can see the page. */}
+        <div className="of-trap" aria-hidden="true">
+          <label>
+            Website
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={draft.website}
+              onChange={(e) => setDraft((d) => ({ ...d, website: e.target.value }))}
             />
           </label>
+        </div>
 
-          {error && <p className="text-sm text-late">{error}</p>}
+        <section className="g-panel g-panel--dense gj-sec">
+          <h2>Your company</h2>
+          {field('company', 'Company name', {
+            autoComplete: 'organization',
+            capitalize: 'words',
+            max: OPERATOR_FORM_LIMITS.company,
+          })}
+          {field('contact', 'Main contact name', {
+            autoComplete: 'name',
+            capitalize: 'words',
+            max: OPERATOR_FORM_LIMITS.contact,
+          })}
+        </section>
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-md bg-gold py-3.5 text-sm font-semibold text-ink hover:bg-gold-lt disabled:opacity-60"
-          >
-            {busy ? 'Submitting…' : 'Submit onboarding form'}
-          </button>
-          <p className="text-center text-[11px] text-muted">
-            Secure — used only for charter operations.
-          </p>
-        </form>
-      </main>
-    </div>
+        <section className={phonesBad ? 'g-panel g-panel--dense gj-sec is-bad' : 'g-panel g-panel--dense gj-sec'}>
+          <h2>
+            Phone numbers
+            <small>At least one. Fill in each desk you have.</small>
+          </h2>
+          {field('phoneDispatch', '24-hour dispatch', {
+            type: 'tel',
+            inputMode: 'tel',
+            autoComplete: 'tel',
+            max: OPERATOR_FORM_LIMITS.phone,
+            bad: phonesBad,
+          })}
+          {field('phoneOwner', 'Owner or director of operations', {
+            type: 'tel',
+            inputMode: 'tel',
+            max: OPERATOR_FORM_LIMITS.phone,
+            bad: phonesBad,
+          })}
+          {field('phoneAccounting', 'Accounting', {
+            type: 'tel',
+            inputMode: 'tel',
+            max: OPERATOR_FORM_LIMITS.phone,
+            bad: phonesBad,
+          })}
+          {phonesBad ? <span className="gj-err">{errors.phones}</span> : null}
+        </section>
+
+        <section className="g-panel g-panel--dense gj-sec">
+          <h2>Email and certificate</h2>
+          {field('emails', 'Email, or a few with commas between', {
+            type: 'text',
+            inputMode: 'email',
+            autoComplete: 'email',
+            placeholder: 'ops@yourcompany.com',
+            max: OPERATOR_FORM_LIMITS.emails,
+          })}
+          {field('certificate', 'Air carrier certificate number (optional)', {
+            capitalize: 'characters',
+            max: OPERATOR_FORM_LIMITS.certificate,
+          })}
+        </section>
+
+        <section className="g-panel g-panel--dense gj-sec">
+          <h2>Insurance</h2>
+          {field('insuranceCarrier', 'Insurance carrier', {
+            capitalize: 'words',
+            max: OPERATOR_FORM_LIMITS.carrier,
+          })}
+          <div className="gj-two">
+            {field('insuranceLiability', 'Liability amount', {
+              inputMode: 'text',
+              placeholder: '$5,000,000',
+              max: OPERATOR_FORM_LIMITS.liability,
+            })}
+            {field('insuranceExpiry', 'Expires', { type: 'date', max: 10 })}
+          </div>
+          {picker('insurance', 'Add your insurance certificate')}
+        </section>
+
+        <section className="g-panel g-panel--dense gj-sec">
+          <h2>
+            D085
+            <small>The page of your operations specifications that lists your aircraft.</small>
+          </h2>
+          {picker('d085', 'Add your D085')}
+          <label className="gj-lab">
+            <span className="g-label">Or type your tail numbers</span>
+            <textarea
+              className="gj-area of-area-short"
+              name="tails"
+              autoCapitalize="characters"
+              placeholder="N123AB, N456CD"
+              maxLength={OPERATOR_FORM_LIMITS.tails}
+              value={draft.tails}
+              onChange={(e) => set({ tails: e.target.value })}
+              data-testid="of-tails"
+            />
+          </label>
+        </section>
+
+        <section className="g-panel g-panel--dense gj-sec">
+          <h2>Home base</h2>
+          {field('bases', 'Home base airport or airports', {
+            placeholder: 'KCAK, KPIT',
+            capitalize: 'characters',
+            max: OPERATOR_FORM_LIMITS.bases,
+          })}
+          <label className="gj-lab">
+            <span className="g-label">Anything else we should know?</span>
+            <textarea
+              className="gj-area"
+              name="notes"
+              maxLength={OPERATOR_FORM_LIMITS.notes}
+              value={draft.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+              data-testid="of-notes"
+            />
+          </label>
+        </section>
+
+        {errorCount ? (
+          <div className="gj-alert" role="alert" data-testid="of-errors">
+            {errorCount === 1 ? 'One thing to fix above:' : `${errorCount} things to fix above:`}{' '}
+            {Object.values(errors).join(' ')}
+          </div>
+        ) : null}
+
+        {failed ? (
+          <div className="gj-alert" role="alert" data-testid="of-failed">
+            {failed === 'full'
+              ? 'We cannot take more forms online today.'
+              : 'This did not send. Nothing has reached OnFly Air yet.'}{' '}
+            Your answers are still here. Try again, or call{' '}
+            <a href={`tel:${BRAND_PHONE_E164}`}>{BRAND_PHONE}</a>.
+          </div>
+        ) : null}
+
+        <button type="submit" className="g-btn" disabled={Boolean(sending)} data-testid="of-submit">
+          {sending ? `${sending}…` : 'Send to OnFly Air'}
+        </button>
+        <p className="gj-fine">
+          Your answers go to OnFly Air dispatch only. No W-9 and no banking details are needed.
+        </p>
+      </form>
+    </Shell>
   )
 }

@@ -12,7 +12,7 @@ import {
   subscribeBrokerAuthority,
 } from '@/lib/brokerAuthorityStore'
 
-/** May ground transport be shown to customers? Asks the database once per page load. */
+/** Is the switch on (ground-only jobs may be shown too)? Asks the database once per page load. */
 export function useGroundQuotesAllowed(): boolean {
   const authority = useSyncExternalStore(subscribeBrokerAuthority, getBrokerAuthority, getBrokerAuthority)
   useEffect(() => {

@@ -57,11 +57,9 @@ import {
   type TripStoreRow,
 } from '@/lib/tripStore'
 
+/** The app's one address (see `appUrl.ts`). */
 function publicBase(): string {
-  return (
-    appPublicUrl() ||
-    (typeof window !== 'undefined' ? window.location.origin : '')
-  )
+  return appPublicUrl()
 }
 
 export class RateAskTermsError extends Error {

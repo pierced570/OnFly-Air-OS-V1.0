@@ -14,9 +14,15 @@ import {
   loadNetwork,
   patchCachedAircraft,
   patchCachedOperator,
+  upsertCachedOperator,
   type LoadedNetwork,
 } from '@/lib/networkData'
-import { OPERATOR_ON_FILE_COLUMNS, type OperatorOnFileKey } from '@/domain/operatorOnFile'
+import { listLocalOperatorPatches, listLocalOperators } from '@/lib/localOperators'
+import {
+  OPERATOR_FORM_COLUMNS,
+  OPERATOR_ON_FILE_COLUMNS,
+  type OperatorOnFileKey,
+} from '@/domain/operatorOnFile'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 
 const STORAGE_KEY = 'onfly.network.sheet.overrides.v1'
@@ -106,6 +112,12 @@ export function networkSheetReady(): boolean {
 
 export async function ensureNetworkSheetLoaded(): Promise<NetworkSheetRow[]> {
   net = getCachedNetwork() ?? (await loadNetwork())
+  // Operators made from an operator form while the database was out of reach
+  // go in first, so anything typed on them afterwards lands on them too.
+  for (const op of listLocalOperators()) {
+    if (!net.operators.some((o) => o.id === op.id)) upsertCachedOperator(op)
+  }
+  for (const [id, patch] of Object.entries(listLocalOperatorPatches())) patchCachedOperator(id, patch)
   applyOverlayToCache()
   net = getCachedNetwork() ?? net
   ready = true
@@ -207,7 +219,10 @@ export function updateSheetOperatorField(
 }
 
 function isOnFileField(field: string): field is OperatorOnFileKey {
-  return (OPERATOR_ON_FILE_COLUMNS as readonly string[]).includes(field)
+  return (
+    (OPERATOR_ON_FILE_COLUMNS as readonly string[]).includes(field) ||
+    (OPERATOR_FORM_COLUMNS as readonly string[]).includes(field)
+  )
 }
 
 /**

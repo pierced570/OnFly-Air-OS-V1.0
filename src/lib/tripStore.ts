@@ -3048,7 +3048,7 @@ export async function sendTripInvoiceEmail(
 ): Promise<{ poNumber: string; emailed: boolean }> {
   let trip = trips.get(tripId)
   if (!trip) throw new Error('trip not found')
-  // Nothing about a ground job goes to a customer until authority is confirmed.
+  // Nothing about a ground-only job goes to a customer until authority is confirmed.
   if (customerSendsHeld(serviceTypeOfTrip(trip), groundQuotesAllowedNow())) {
     throw new Error(GROUND_HELD_SEND_REASON)
   }
@@ -3243,8 +3243,9 @@ export function addTripDocument(
   })
 }
 
+/** The app's one address (see `appUrl.ts`); it always returns one. */
 function originBase(): string {
-  return appPublicUrl() || 'https://ofaops.onflyair.com'
+  return appPublicUrl()
 }
 
 /** Assign a pool DID and open the trip SMS thread (idempotent). */

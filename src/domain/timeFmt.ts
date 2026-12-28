@@ -102,3 +102,35 @@ export function localInputToUtc(
   if (!dt.isValid) throw new Error(`Invalid local datetime: ${localIsoOrDateTime}`)
   return dt.toUTC().toISO()!
 }
+
+/**
+ * Minutes the way a person says them: "12 min", "2 hr", "1 hr 30 min".
+ * Display only: the stored value stays whole minutes.
+ */
+export function formatMinutesPlain(min: number): string {
+  const m = Math.max(0, Math.round(Number.isFinite(min) ? min : 0))
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  if (h <= 0) return `${r} min`
+  if (r === 0) return `${h} hr`
+  return `${h} hr ${r} min`
+}
+
+/**
+ * A saved UTC moment as a person reads it, in their own time zone:
+ * "Dec 28, 9:41 PM". The year is added only when it is not this year.
+ * `zone` and `now` are for tests; the browser's zone and clock are the default.
+ */
+export function formatLocalStamp(
+  utcIso: string | null | undefined,
+  opts?: { zone?: string; now?: string },
+): string {
+  if (!utcIso) return ''
+  const utc = DateTime.fromISO(utcIso, { zone: 'utc' })
+  if (!utc.isValid) return ''
+  const local = opts?.zone ? utc.setZone(opts.zone) : utc.toLocal()
+  const nowUtc = opts?.now ? DateTime.fromISO(opts.now, { zone: 'utc' }) : DateTime.utc()
+  const nowLocal = opts?.zone ? nowUtc.setZone(opts.zone) : nowUtc.toLocal()
+  const sameYear = local.year === nowLocal.year
+  return local.setLocale('en-US').toFormat(sameYear ? 'LLL d, h:mm a' : 'LLL d, yyyy, h:mm a')
+}
