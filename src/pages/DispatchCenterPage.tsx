@@ -1192,7 +1192,9 @@ export default function DispatchCenterPage() {
 
   if (tool) {
     return (
-      <div className="mx-auto max-w-5xl space-y-3 p-4 md:p-6">
+      // w-full: centred with auto margins inside the page column, this box would
+      // otherwise size itself to its content and scroll a phone sideways.
+      <div className="mx-auto w-full max-w-5xl space-y-3 p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"

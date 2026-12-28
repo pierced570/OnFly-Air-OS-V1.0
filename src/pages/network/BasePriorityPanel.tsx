@@ -173,7 +173,9 @@ export function BasePriorityPanel() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 lg:flex-row">
+    // w-full min-w-0: centred with auto margins inside a column, this box would
+    // otherwise size itself to its longest one-line text and scroll the page sideways.
+    <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4 lg:flex-row">
       <aside className="w-full shrink-0 space-y-3 lg:w-56">
         <div>
           <h2 className="text-lg font-semibold text-cream">
