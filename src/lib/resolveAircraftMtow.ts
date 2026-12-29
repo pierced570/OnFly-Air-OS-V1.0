@@ -3,6 +3,7 @@
  * Prefers per-tail / candidate MTOW, then type_specs typical for the type name.
  */
 
+import { commonTypeWeightLbs } from '@/domain/ledger/commonTypeWeights'
 import { normalizeAircraftType } from '@/domain/typeAlias'
 import { getCachedNetwork } from '@/lib/networkData'
 
@@ -61,5 +62,5 @@ export function resolveAircraftMtowLbs(opts: {
     byId?.type_name?.trim() ||
     cands.find((c) => (c.tail ?? '').trim().toUpperCase() === tail)?.type_name ||
     null
-  return mtowFromTypeSpecs(typeName)
+  return mtowFromTypeSpecs(typeName) ?? commonTypeWeightLbs(typeName)
 }

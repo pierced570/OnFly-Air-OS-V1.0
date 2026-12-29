@@ -9,6 +9,7 @@
  */
 
 import {
+  commonTypeWeightLbs,
   indexTypeWeights,
   taxWeightLbs,
   type LedgerTrip,
@@ -66,7 +67,7 @@ export function weightOfAssignment(
     fleet: net.aircraft ?? [],
     types: known.types,
     threshold_lbs: threshold,
-  })
+  }) ?? commonTypeWeightLbs(assignment.aircraft_type)
   known.byAircraft.set(key, weight)
   return weight
 }
