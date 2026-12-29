@@ -6,10 +6,13 @@ import {
 } from '@/adapters/email'
 import {
   addClient,
+  clientListIsShared,
   ensureClientsDirectorySeeded,
   listClients,
   subscribeClients,
 } from '@/lib/clientStore'
+import { shareClients, useClientSharing, type ClientSharing } from '@/lib/clientShare'
+import { useStaffAuth } from '@/lib/staffAuth'
 import { ensureClientsExportHydrated } from '@/lib/clientExportSeed'
 import {
   defaultClientOnboardTemplate,
@@ -222,7 +225,42 @@ function ClientInvitePanel({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** One line on whether changes here reach the team and the client portal. */
+function SharingLine({ sharing, signedIn }: { sharing: ClientSharing; signedIn: boolean }) {
+  if (!signedIn) return null
+  const { unsaved, busy, failed } = sharing
+  const some = `${unsaved} ${unsaved === 1 ? 'client' : 'clients'}`
+  if (busy) {
+    return (
+      <p className="mt-2 text-xs text-muted" role="status" data-testid="clients-sharing">
+        Saving this list for the team…
+      </p>
+    )
+  }
+  if (unsaved && failed) {
+    return (
+      <p className="mt-2 text-xs text-late" role="status" data-testid="clients-sharing">
+        {some} did not save.{' '}
+        <button
+          type="button"
+          className="min-h-11 font-medium underline underline-offset-2"
+          onClick={() => void shareClients()}
+        >
+          Try again
+        </button>
+      </p>
+    )
+  }
+  return (
+    <p className="mt-2 text-xs text-muted" role="status" data-testid="clients-sharing">
+      {unsaved ? `Saving ${some}…` : 'Saved for the whole team and the client portal.'}
+    </p>
+  )
+}
+
 export default function ClientsPage() {
+  const auth = useStaffAuth()
+  const sharing = useClientSharing()
   const [searchParams, setSearchParams] = useSearchParams()
   const clients = useSyncExternalStore(subscribeClients, listClients, listClients)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -243,6 +281,8 @@ export default function ClientsPage() {
 
   useEffect(() => {
     void (async () => {
+      // Once this computer has the shared list, that is the list.
+      if (clientListIsShared()) void shareClients()
       // Export first so financials stubs soft-match existing rich rows.
       const en = await ensureClientsExportHydrated()
       await ensureClientsDirectorySeeded()
@@ -300,9 +340,10 @@ export default function ClientsPage() {
             Company profile, contacts, bases, billing, portal access, and
             standing rules.
           </p>
-          {seedNote && (
+          {seedNote && !auth.staff && (
             <p className="mt-2 text-[11px] text-gold/90">{seedNote}</p>
           )}
+          <SharingLine sharing={sharing} signedIn={auth.state === 'signed_in'} />
           {clients.length > 0 && (
             <p className="mt-1 avionic text-[11px] text-muted">
               {clients.length} in directory

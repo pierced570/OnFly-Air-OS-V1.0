@@ -12,11 +12,10 @@ import { BRAND_EMAIL, BRAND_PHONE } from '@/domain/brand'
 import { usePortalSession } from '@/hooks/usePortalSession'
 import { endPortalSession } from '@/lib/portalAuth'
 import { getPortalClient } from '@/lib/clientOnboardStore'
+import { savePortalAccount } from '@/lib/portalAuth'
 import {
-  getClient,
   listClients,
   subscribeClients,
-  updateClient,
 } from '@/lib/clientStore'
 
 export default function PortalAccountPage() {
@@ -57,34 +56,19 @@ export default function PortalAccountPage() {
     )
   }
 
-  function onSave(e: FormEvent) {
+  async function onSave(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setSaved(false)
-    if (!client) {
-      setError('No company profile linked to this email yet.')
-      return
-    }
-    const name = companyName.trim()
-    if (!name) {
-      setError('Company name is required.')
-      return
-    }
-    const updated = updateClient(client.id, {
-      name,
+    const problem = await savePortalAccount({
       invoice_email: invoiceEmail.trim(),
-      profile: {
-        ...client.profile,
-        front_desk_phone: deskPhone.trim(),
-        ops_callback_phone: callbackPhone.trim(),
-      },
+      front_desk_phone: deskPhone.trim(),
+      ops_callback_phone: callbackPhone.trim(),
     })
-    if (!updated) {
-      setError('Could not save — try again.')
+    if (problem) {
+      setError(problem)
       return
     }
-    // Ensure portal client pointer still resolves after edit
-    getClient(client.id)
     setSaved(true)
   }
 
@@ -128,12 +112,8 @@ export default function PortalAccountPage() {
             Company name
             <input
               value={companyName}
-              onChange={(e) => {
-                setCompanyName(e.target.value)
-                setSaved(false)
-              }}
+              readOnly
               className="portal-glass-input mt-1 w-full rounded-xl px-3 py-3 text-sm text-ink outline-none"
-              required
             />
           </label>
 

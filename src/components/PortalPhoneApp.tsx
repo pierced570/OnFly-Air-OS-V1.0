@@ -39,6 +39,7 @@ import {
   collectPortalDesktopDocs,
   formatPortalAirportField,
   formatPortalAirportResolved,
+  firstTripTab,
   portalDesktopBucket,
   portalDesktopCta,
   portalDesktopStatusMeta,
@@ -71,7 +72,7 @@ import {
 import portalMapData from '@/data/portalMapData.json'
 import { emptyTripRequestDraft } from '@/domain/tripRequest'
 import type { ClientProfile } from '@/lib/clientStore'
-import { updateClient } from '@/lib/clientStore'
+import { savePortalAccount } from '@/lib/portalAuth'
 import { absoluteAppUrl } from '@/lib/appUrl'
 import { portalTrackingUrlForTrip } from '@/lib/etaSheetSender'
 import { requestHardQuote, submitTripRequest } from '@/lib/requestStore'
@@ -308,7 +309,8 @@ export function PortalPhoneApp(props: {
   shipments: PortalDesktopShipmentIn[]
   pending: PortalDesktopPendingIn[]
   onSignOut: () => void
-  onSwitchCompany: () => void
+  /** Only when this person is on more than one company. */
+  onSwitchCompany?: () => void
   /** Magic-link / share URL opens this trip already selected. */
   initialTripId?: string | null
   /** Deep link (`/?panel=book|quote`) opens this panel first. */
@@ -324,7 +326,7 @@ export function PortalPhoneApp(props: {
   const firstSnap = defaultSnapFor(firstPanel, false)
   const [panel, setPanel] = useState<PortalDesktopPanel>(firstPanel)
   const [prevPanel, setPrevPanel] = useState<PortalDesktopPanel>('trips')
-  const [tab, setTab] = useState<PortalDesktopBucket>('live')
+  const [pickedTab, setTab] = useState<PortalDesktopBucket | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [detail, setDetail] = useState(false)
   const [snap, setSnap] = useState<Snap>(firstSnap)
@@ -541,6 +543,8 @@ export function PortalPhoneApp(props: {
     return c
   }, [trips])
 
+  // Until they pick a tab, open on one that has trips in it.
+  const tab = pickedTab ?? firstTripTab(trips.map((t) => t.status))
   const rows = useMemo(
     () => trips.filter((t) => portalDesktopBucket(t.status) === tab),
     [trips, tab],
@@ -847,40 +851,27 @@ export function PortalPhoneApp(props: {
     else bookAgain(t)
   }
 
-  function saveAccount(e: FormEvent) {
+  async function saveAccount(e: FormEvent) {
     e.preventDefault()
     setAcctError(null)
     setAcctSaved(false)
     if (!props.client) {
-      setAcctError('No company profile linked to this email yet.')
-      return
-    }
-    const name = acctName.trim()
-    if (!name) {
-      setAcctError('Company name is required.')
+      setAcctError('No company is linked to this email yet.')
       return
     }
     const street = acctAddr.trim()
-    const updated = updateClient(props.client.id, {
-      name,
+    const prior = props.client.profile.address
+    const problem = await savePortalAccount({
       invoice_email: acctInv.trim(),
-      profile: {
-        ...props.client.profile,
-        front_desk_phone: acctDesk.trim(),
-        ops_callback_phone: acctOps.trim(),
-        address: street
-          ? {
-              street,
-              city: props.client.profile.address?.city ?? '',
-              state: props.client.profile.address?.state ?? '',
-              zip: props.client.profile.address?.zip ?? '',
-            }
-          : props.client.profile.address,
-        update_channel: smsOn && emailOn ? 'both' : smsOn ? 'sms' : 'email',
-      },
+      front_desk_phone: acctDesk.trim(),
+      ops_callback_phone: acctOps.trim(),
+      ...(street
+        ? { address: { street, city: prior?.city ?? '', state: prior?.state ?? '', zip: prior?.zip ?? '' } }
+        : {}),
+      update_channel: smsOn && emailOn ? 'both' : smsOn ? 'sms' : 'email',
     })
-    if (!updated) {
-      setAcctError('Could not save — try again.')
+    if (problem) {
+      setAcctError(problem)
       return
     }
     setAcctSaved(true)
@@ -1072,10 +1063,11 @@ export function PortalPhoneApp(props: {
         <button
           type="button"
           className="g-pill m-co"
-          onClick={props.onSwitchCompany}
-          aria-label="Switch company"
+          onClick={props.onSwitchCompany ?? (() => goPanel('account'))}
+          aria-label={props.onSwitchCompany ? 'Switch company' : 'Company account'}
         >
-          {companyShort} <span style={{ opacity: 0.6 }}>⌄</span>
+          {companyShort}
+          {props.onSwitchCompany ? <span style={{ opacity: 0.6 }}> ⌄</span> : null}
         </button>
         <a
           className="m-call"
@@ -1177,7 +1169,7 @@ export function PortalPhoneApp(props: {
               <div className="m-list">
                 {rows.length === 0 ? (
                   <p className="g-body" style={{ padding: '12px 4px' }}>
-                    No trips in this bucket yet.
+                    No trips here yet.
                   </p>
                 ) : (
                   rows.map((t) => {
@@ -1987,8 +1979,7 @@ export function PortalPhoneApp(props: {
                 <input
                   id="m-co-name"
                   value={acctName}
-                  onChange={(e) => setAcctName(e.target.value)}
-                  autoComplete="organization"
+                  readOnly
                 />
               </div>
               <div className="m-2">

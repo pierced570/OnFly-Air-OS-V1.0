@@ -1,6 +1,6 @@
 /**
  * Public ofaops home — glass login over MapBackdrop (doc 03).
- * Auth stays work-email one-tap via PortalOneClickLogin; ops login is /login.
+ * Clients sign in with a code emailed to them (PortalOneClickLogin); ops login is /login.
  */
 
 import type { ReactNode } from 'react'
@@ -15,6 +15,7 @@ import { MapBackdrop } from '@/components/MapBackdrop'
 import { PortalInstallBanner } from '@/components/PortalInstallBanner'
 import { PortalOneClickLogin } from '@/components/PortalOneClickLogin'
 import type { PortalSession } from '@/domain/portalAuth'
+import type { PortalCompany } from '@/lib/portalSignIn'
 
 const EstimateIcon = () => (
   <svg
@@ -133,8 +134,13 @@ export function PortalLanding(props?: {
   loginFocus?: boolean
   companyName?: string | null
   companyDomains?: string[] | null
-  expectedClientId?: string | null
+  companySlug?: string | null
   nextHref?: string | null
+  /** From the button in the sign-in email. */
+  email?: string | null
+  code?: string | null
+  /** Signed in and on several companies: pick one. */
+  pickFrom?: PortalCompany[]
 }) {
   const company = (props?.companyName ?? '').trim()
   const domains = (props?.companyDomains ?? [])
@@ -170,7 +176,7 @@ export function PortalLanding(props?: {
             <h1>{company || 'Client login'}</h1>
             {domains.length > 0 ? (
               <div className="ofa-login-sub">
-                Sign in with your @{domains[0]} work email — no password.
+                Sign in with your @{domains[0]} work email. No password.
               </div>
             ) : null}
           </section>
@@ -188,10 +194,12 @@ export function PortalLanding(props?: {
               variant="ofa"
               onSignedIn={props.onSignedIn}
               nextHref={props.nextHref ?? undefined}
-              expectedClientId={props.expectedClientId}
+              companySlug={props.companySlug}
+              email={props.email}
+              code={props.code}
+              pickFrom={props.pickFrom}
               title={company ? `Client login · ${company}` : 'Client login'}
               hint={domainHint}
-              showLegal
             />
           </section>
 
@@ -256,10 +264,9 @@ export function PortalLanding(props?: {
             variant="ofa"
             onSignedIn={props?.onSignedIn}
             nextHref={props?.nextHref ?? undefined}
-            expectedClientId={props?.expectedClientId}
+            companySlug={props?.companySlug}
             title={company ? `Client login · ${company}` : 'Client login'}
             hint={domainHint}
-            showLegal
           />
 
           <div className="ofa-login-col">

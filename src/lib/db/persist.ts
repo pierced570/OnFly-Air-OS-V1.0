@@ -81,7 +81,7 @@ async function resolveClientDbId(client: ClientProfile): Promise<string | null> 
         invoice_email: client.invoice_email,
         last_po: client.last_po,
         po_prefix: client.po_prefix,
-        profile: client.profile ?? {},
+        profile: profileForDb(client),
       })
       .select('id')
       .maybeSingle(),
@@ -89,12 +89,21 @@ async function resolveClientDbId(client: ClientProfile): Promise<string | null> 
   return idOf(inserted)
 }
 
-export async function persistClient(client: ClientProfile): Promise<void> {
-  if (!canPersist()) return
-  const dbId = await resolveClientDbId(client)
-  if (!dbId) return
+/** The primary address has no column of its own; it rides in the profile. */
+function profileForDb(client: ClientProfile): Record<string, unknown> {
+  return { ...(client.profile ?? {}), primary_email: client.email.trim() || undefined }
+}
 
-  await safeQuery('clients.update', () =>
+/**
+ * Write one client: the record, its rules and its contacts.
+ * Returns the database id, or null when any part of it did not save.
+ */
+export async function persistClient(client: ClientProfile): Promise<string | null> {
+  if (!canPersist()) return null
+  const dbId = await resolveClientDbId(client)
+  if (!dbId) return null
+
+  const updated = await insertOk('clients.update', () =>
     db()
       .from('clients')
       .update({
@@ -105,7 +114,7 @@ export async function persistClient(client: ClientProfile): Promise<void> {
         invoice_email: client.invoice_email,
         last_po: client.last_po,
         po_prefix: client.po_prefix,
-        profile: client.profile ?? {},
+        profile: profileForDb(client),
       })
       .eq('id', dbId),
   )
@@ -148,14 +157,18 @@ export async function persistClient(client: ClientProfile): Promise<void> {
           .from('client_contacts')
           .insert(clientContactRows(dbId, client.contacts, true)),
       ))
-    if (!noted) {
-      await safeQuery('client_contacts.insert', () =>
+    if (
+      !noted &&
+      !(await insertOk('client_contacts.insert', () =>
         db()
           .from('client_contacts')
           .insert(clientContactRows(dbId, client.contacts)),
-      )
+      ))
+    ) {
+      return null
     }
   }
+  return updated ? dbId : null
 }
 
 /** A client's contacts as rows to insert; with `notes`, each row carries the staff note. */

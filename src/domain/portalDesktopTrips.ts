@@ -130,6 +130,14 @@ export function portalDesktopBucket(
   return 'pending'
 }
 
+/** The tab to open on: trips in the air, else ones on the way, else past ones. */
+export function firstTripTab(
+  statuses: ReadonlyArray<Parameters<typeof portalDesktopBucket>[0]>,
+): PortalDesktopBucket {
+  const has = new Set(statuses.map(portalDesktopBucket))
+  return has.has('live') || !has.size ? 'live' : has.has('pending') ? 'pending' : 'history'
+}
+
 /**
  * Map spine trip state + shipment phase → doc 04 status.
  * Live = in flight / active ops. Pending = requested → confirmed (not departed).

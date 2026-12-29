@@ -10,12 +10,15 @@ import {
   profilesFromClientExportCsv,
   type ClientImportDraft,
 } from '@/domain/clientExportImport'
+import { withEnsuredPortalDomains } from '@/domain/portalDomains'
 import {
   addClient,
   applyClientExportProfile,
+  clientListIsShared,
   ensureAllClientPortalDomains,
   listClients,
   removeClient,
+  whileFillingClients,
   type ClientContact,
   type ClientProfile,
 } from '@/lib/clientStore'
@@ -76,7 +79,9 @@ function findSoftMatch(
 }
 
 /**
- * Merge export CSV into the directory and persist each changed client.
+ * Merge export CSV into the directory. Fills in this browser's copy only: it
+ * is the list the app ships with, not something a person changed, so it is
+ * not saved from here (see src/lib/clientShare.ts).
  * Idempotent: skips clients that already have equal-or-richer data.
  */
 export async function ensureClientsExportHydrated(): Promise<{
@@ -84,6 +89,36 @@ export async function ensureClientsExportHydrated(): Promise<{
   updated: number
   removed: number
 }> {
+  // The shared list is the list. Nothing from the export belongs on top.
+  if (clientListIsShared()) return { created: 0, updated: 0, removed: 0 }
+  return whileFillingClients(mergeExport)
+}
+
+/** The clients the app ships with, as they look before anyone edits them. */
+export function stockClients(): Array<ReturnType<typeof stockClient>> {
+  return profilesFromClientExportCsv(csvText).map(stockClient)
+}
+
+function stockClient(draft: ClientImportDraft) {
+  const row = {
+    id: `stock-${draft.name}`,
+    name: draft.name,
+    email: draft.email,
+    invoice_email: draft.invoice_email || draft.email,
+    pay_terms: draft.pay_terms || 'Net 30',
+    po_prefix: draft.po_prefix?.trim().toUpperCase() || null,
+    notes: draft.notes ?? '',
+    contacts: draftToContacts(draft),
+    profile: { ...draft.profile },
+  }
+  const ensured = withEnsuredPortalDomains(row)
+  return {
+    ...row,
+    profile: { ...row.profile, allowed_email_domains: ensured.profile?.allowed_email_domains },
+  }
+}
+
+function mergeExport(): { created: number; updated: number; removed: number } {
   const drafts = profilesFromClientExportCsv(csvText)
   let created = 0
   let updated = 0

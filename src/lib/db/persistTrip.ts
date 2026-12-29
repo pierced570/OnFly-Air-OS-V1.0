@@ -6,7 +6,9 @@
 import type { TripState } from '@/domain/stateMachine'
 import { parseLaneAirports } from '@/domain/offerMissionDisplay'
 import { toDbLegType } from '@/domain/tripLegs'
+import { getClient } from '@/lib/clientStore'
 import { canPersist, db, safeQuery } from '@/lib/db/client'
+import { hasStaffSession } from '@/lib/db/staffSession'
 import { tripTransition } from '@/lib/supabase'
 import type { OfferRow, TripLegRow, TripStoreRow } from '@/lib/tripStore'
 import {
@@ -30,6 +32,11 @@ async function resolveClientUuid(
   clientId: string | undefined,
 ): Promise<string | null> {
   if (!clientId) return null
+  // The list on this computer usually knows the answer already.
+  const known = getClient(clientId)
+  if (known?.supabase_id) return known.supabase_id
+  // Only a signed-in dispatcher can look a client up.
+  if (!(await hasStaffSession())) return null
   if (isUuid(clientId)) {
     const byId = await safeQuery<{ id: string }>('clients.by_id', () =>
       db().from('clients').select('id').eq('id', clientId).maybeSingle(),

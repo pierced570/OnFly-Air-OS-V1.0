@@ -43,6 +43,7 @@ import {
   collectPortalDesktopDocs,
   formatPortalAirportField,
   formatPortalAirportResolved,
+  firstTripTab,
   portalDesktopBucket,
   portalDesktopCta,
   portalDesktopStatusMeta,
@@ -66,7 +67,7 @@ import {
 import { quoteHint } from '@/domain/portalMap'
 import { emptyTripRequestDraft } from '@/domain/tripRequest'
 import type { ClientProfile } from '@/lib/clientStore'
-import { updateClient } from '@/lib/clientStore'
+import { savePortalAccount } from '@/lib/portalAuth'
 import { absoluteAppUrl } from '@/lib/appUrl'
 import { portalTrackingUrlForTrip } from '@/lib/etaSheetSender'
 import {
@@ -277,7 +278,8 @@ export function PortalDesktopApp(props: {
   shipments: PortalDesktopShipmentIn[]
   pending: PortalDesktopPendingIn[]
   onSignOut: () => void
-  onSwitchCompany: () => void
+  /** Only when this person is on more than one company. */
+  onSwitchCompany?: () => void
   /** Magic-link / share URL opens this trip already selected. */
   initialTripId?: string | null
   /** Deep link (`/?panel=book|quote`) opens this panel first. */
@@ -291,7 +293,7 @@ export function PortalDesktopApp(props: {
   const [panel, setPanel] = useState<PortalDesktopPanel>(
     props.initialPanel ?? 'trips',
   )
-  const [tab, setTab] = useState<PortalDesktopBucket>('live')
+  const [pickedTab, setTab] = useState<PortalDesktopBucket | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [qa, setQa] = useState<QuotePick | null>(null)
   const [qb, setQb] = useState<QuotePick | null>(null)
@@ -484,6 +486,8 @@ export function PortalDesktopApp(props: {
     return c
   }, [trips])
 
+  // Until they pick a tab, open on one that has trips in it.
+  const tab = pickedTab ?? firstTripTab(trips.map((t) => t.status))
   const rows = useMemo(
     () => trips.filter((t) => portalDesktopBucket(t.status) === tab),
     [trips, tab],
@@ -775,40 +779,27 @@ export function PortalDesktopApp(props: {
     }
   }
 
-  function saveAccount(e: FormEvent) {
+  async function saveAccount(e: FormEvent) {
     e.preventDefault()
     setAcctError(null)
     setAcctSaved(false)
     if (!props.client) {
-      setAcctError('No company profile linked to this email yet.')
-      return
-    }
-    const name = acctName.trim()
-    if (!name) {
-      setAcctError('Company name is required.')
+      setAcctError('No company is linked to this email yet.')
       return
     }
     const street = acctAddr.trim()
-    const updated = updateClient(props.client.id, {
-      name,
+    const prior = props.client.profile.address
+    const problem = await savePortalAccount({
       invoice_email: acctInv.trim(),
-      profile: {
-        ...props.client.profile,
-        front_desk_phone: acctDesk.trim(),
-        ops_callback_phone: acctOps.trim(),
-        address: street
-          ? {
-              street,
-              city: props.client.profile.address?.city ?? '',
-              state: props.client.profile.address?.state ?? '',
-              zip: props.client.profile.address?.zip ?? '',
-            }
-          : props.client.profile.address,
-        update_channel: smsOn && emailOn ? 'both' : smsOn ? 'sms' : 'email',
-      },
+      front_desk_phone: acctDesk.trim(),
+      ops_callback_phone: acctOps.trim(),
+      ...(street
+        ? { address: { street, city: prior?.city ?? '', state: prior?.state ?? '', zip: prior?.zip ?? '' } }
+        : {}),
+      update_channel: smsOn && emailOn ? 'both' : smsOn ? 'sms' : 'email',
     })
-    if (!updated) {
-      setAcctError('Could not save — try again.')
+    if (problem) {
+      setAcctError(problem)
       return
     }
     setAcctSaved(true)
@@ -890,14 +881,16 @@ export function PortalDesktopApp(props: {
             >
               {companyName}
             </span>
-            <button
-              type="button"
-              className="g-pill"
-              onClick={props.onSwitchCompany}
-              style={{ fontSize: 11.5, padding: '6px 9px', borderRadius: 8 }}
-            >
-              Switch ⌄
-            </button>
+            {props.onSwitchCompany ? (
+              <button
+                type="button"
+                className="g-pill"
+                onClick={props.onSwitchCompany}
+                style={{ fontSize: 11.5, padding: '6px 9px', borderRadius: 8 }}
+              >
+                Switch ⌄
+              </button>
+            ) : null}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 22 }}>
@@ -1338,7 +1331,7 @@ function TripsPanel(props: {
       <div className="ofa-portal-scroll" style={{ padding: '0 8px 8px' }}>
         {props.rows.length === 0 ? (
           <p className="g-body" style={{ padding: 12 }}>
-            No trips in this tab yet.
+            No trips here yet.
           </p>
         ) : null}
         {props.rows.map((tr) => {
@@ -2199,7 +2192,7 @@ function AccountPanel(props: {
           <input
             className="ofa-portal-input"
             value={props.acctName}
-            onChange={(e) => props.onName(e.target.value)}
+            readOnly
           />
         </label>
         <div

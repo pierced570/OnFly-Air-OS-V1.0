@@ -3,6 +3,7 @@ import {
   airportsFromLane,
   collectPortalDesktopDocs,
   mapPortalDesktopStatus,
+  firstTripTab,
   portalDesktopBucket,
   portalDesktopCta,
   portalDesktopCurrentStep,
@@ -118,5 +119,14 @@ describe('portalDesktopTrips', () => {
     expect(docs).toHaveLength(3)
     expect(docs[0]?.kind).toBe('QTE')
     expect(docs[2]?.kind).toBe('POD')
+  })
+})
+
+describe('firstTripTab', () => {
+  it('opens on the first tab with trips in it', () => {
+    expect(firstTripTab([])).toBe('live')
+    expect(firstTripTab(['quoted', 'done'])).toBe('pending')
+    expect(firstTripTab(['done'])).toBe('history')
+    expect(firstTripTab(['quoted', 'live'])).toBe('live')
   })
 })

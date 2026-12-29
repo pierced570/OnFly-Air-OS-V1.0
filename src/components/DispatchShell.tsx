@@ -83,6 +83,11 @@ export function DispatchShell({ children }: { children: ReactNode }) {
     return () => stop?.()
   }, [])
 
+  // Clients are one list for the whole team, once someone is signed in.
+  useEffect(() => {
+    void import('@/lib/clientShare').then((m) => m.startClientSharing())
+  }, [])
+
   // QuickBooks: paid→closed poll + invoice retry flush
   useEffect(() => {
     startQbPaidPoller()
@@ -261,9 +266,28 @@ export function DispatchShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-auto overscroll-contain">
-        {children}
-      </main>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Financials shows the sign-in itself, so it needs no reminder. */}
+        {session && staffAuth.state === 'signed_out' && staffAuth.ready && loc.pathname !== '/financials' ? (
+          <div
+            className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b border-gold/40 bg-gold/10 px-4 text-sm text-cream sm:px-6"
+            data-testid="not-signed-in-bar"
+          >
+            <p className="min-w-0 flex-1 basis-60 py-2">
+              Not signed in. Clients you add stay on this computer.
+            </p>
+            <Link
+              to={`/staff/sign-in?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`}
+              className="flex min-h-11 items-center font-semibold text-gold underline underline-offset-2"
+            >
+              Text me a code
+            </Link>
+          </div>
+        ) : null}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto overscroll-contain">
+          {children}
+        </main>
+      </div>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   PortalDesktopApp,
   usePortalDesktopMedia,
@@ -21,6 +21,7 @@ import {
 } from '@/lib/portalAuth'
 import type { PortalTripCard } from '@/domain/portalAuth'
 import { usePortalSession } from '@/hooks/usePortalSession'
+import { portalCompanies } from '@/lib/portalSignIn'
 import {
   getTrip,
   listTripsStable,
@@ -89,6 +90,7 @@ export default function PortalHomePage() {
   const [remoteTrips, setRemoteTrips] = useState<PortalTripCard[]>([])
   const [nowLabel, setNowLabel] = useState(() => clockLabel())
   const isDesktop = usePortalDesktopMedia()
+  const navigate = useNavigate()
   // `/?panel=book|quote` (from /book, /quote, /portal/request) opens that panel.
   const initialPanel = portalInitialPanelFromSearch(useLocation().search)
 
@@ -213,6 +215,9 @@ export default function PortalHomePage() {
     })
   }
 
+  const onSwitchCompany =
+    portalCompanies().length > 1 ? () => navigate('/portal/login?switch=1') : undefined
+
   const headerActions = session ? (
     <>
       <span className="hidden text-cream/60 md:inline">{session.email}</span>
@@ -227,7 +232,7 @@ export default function PortalHomePage() {
   ) : null
 
   // Public ofaops home = client landing (no “resume last tracking link” CTA).
-  if (!loadingAuth && !signedIn && !(session && !session.clientId)) {
+  if (!loadingAuth && !signedIn) {
     return (
       <PortalLanding
         onSignedIn={(s) => {
@@ -282,7 +287,7 @@ export default function PortalHomePage() {
           shipments={shipmentRows}
           pending={pendingRows}
           onSignOut={signOut}
-          onSwitchCompany={signOut}
+          onSwitchCompany={onSwitchCompany}
         />
       )
     }
@@ -294,7 +299,7 @@ export default function PortalHomePage() {
         shipments={shipmentRows}
         pending={pendingRows}
         onSignOut={signOut}
-        onSwitchCompany={signOut}
+        onSwitchCompany={onSwitchCompany}
       />
     )
   }
@@ -310,17 +315,6 @@ export default function PortalHomePage() {
         <p className="text-sm text-muted">Checking session…</p>
       ) : null}
 
-      {session && !session.clientId ? (
-        <section className="portal-glass-strong rounded-2xl border-[#C0392B]/35 p-5">
-          <h2 className="font-medium text-ink">Email not verified</h2>
-          <p className="mt-1 text-sm text-muted">
-            {session.email} isn&apos;t set up for portal access yet. Verified
-            emails will be routed to the correct client portal — contact OnFly
-            if you need access, then sign in again.
-          </p>
-        </section>
-      ) : null}
-
       {signedIn ? (
         <section className="space-y-6">
           {client ? (
@@ -328,13 +322,6 @@ export default function PortalHomePage() {
               <p className="text-lg font-semibold tracking-tight text-cream sm:text-xl">
                 {portalRequestHelloLabel(client.name)}
               </p>
-              <button
-                type="button"
-                className="text-sm text-cream/50 hover:text-gold"
-                onClick={signOut}
-              >
-                Switch company
-              </button>
             </div>
           ) : null}
 

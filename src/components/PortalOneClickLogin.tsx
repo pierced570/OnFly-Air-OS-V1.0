@@ -1,15 +1,26 @@
 /**
- * One-click client portal sign-in — work email only, no password.
- * Glass card variants for landing + in-app surfaces.
+ * Client portal sign-in: work email, then the 6-digit code we email.
+ * No password. Two skins: the dark landing card and the light in-app card.
+ *
+ * On a build with no backend (local dev) the email alone signs in.
  */
 
-import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { BRAND_PHONE, BRAND_PHONE_E164 } from '@/domain/brand'
 import type { PortalSession } from '@/domain/portalAuth'
+import { promotePortalGuestToSignedIn, signInPortalByWorkEmail } from '@/lib/portalAuth'
+import { getClientByPortalSlug } from '@/lib/portalShareLinks'
 import {
-  promotePortalGuestToSignedIn,
-  signInPortalByWorkEmail,
-} from '@/lib/portalAuth'
+  choosePortalCompany,
+  portalSignInMessage,
+  requestPortalCode,
+  verifyPortalCode,
+  type PortalCompany,
+} from '@/lib/portalSignIn'
+import { isSupabaseConfigured } from '@/lib/supabase'
+
+const RESEND_WAIT_S = 30
 
 const MailIcon = () => (
   <svg
@@ -28,52 +39,81 @@ const MailIcon = () => (
   </svg>
 )
 
+type Step = 'email' | 'code' | 'company'
+
 export function PortalOneClickLogin(props: {
-  /** Prefill from the trip request — enables true one-tap. */
+  /** Prefill, for example from the trip request they just sent. */
   email?: string | null
+  /** From the button in the email: the code is filled in, one tap finishes. */
+  code?: string | null
+  /** Already signed in and on several companies: start on the picker. */
+  pickFrom?: PortalCompany[]
   onSignedIn?: (session: PortalSession) => void
-  /** After success navigate here (default /portal). */
+  /** After success navigate here (default /). */
   nextHref?: string
-  /**
-   * When set (company portal `/portal/c/:slug`), only that client may sign in.
-   */
-  expectedClientId?: string | null
-  /** Compact cream glass vs landing frost / ofa dark glass. */
-  variant?: 'cream' | 'dark' | 'glass' | 'frost' | 'ofa'
+  /** Company link (/portal/c/:slug): only that company may sign in. */
+  companySlug?: string | null
+  /** 'ofa' = dark landing card. Anything else = light in-app card. */
+  variant?: 'ofa' | 'glass'
   title?: string
   hint?: string
-  /** Extra classes on the outer glass wrap (e.g. h-full for aligned landing panels). */
   className?: string
-  /** Hide outer chrome when embedded inside a parent `.ofa-login-col`. */
-  bare?: boolean
-  /** Show Terms / Privacy legal line (login home desktop). */
-  showLegal?: boolean
 }) {
   const navigate = useNavigate()
   const [email, setEmail] = useState(() => (props.email ?? '').trim().toLowerCase())
+  const [code, setCode] = useState(() => (props.code ?? '').replace(/\D/g, '').slice(0, 6))
+  const [companies, setCompanies] = useState<PortalCompany[]>(props.pickFrom ?? [])
+  const [step, setStep] = useState<Step>(() =>
+    props.pickFrom?.length ? 'company' : props.email && props.code ? 'code' : 'email',
+  )
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const variant = props.variant ?? 'glass'
-  const prefilled = Boolean((props.email ?? '').trim().includes('@'))
-  const frost = variant === 'frost'
-  const ofa = variant === 'ofa'
-  const showLegal = props.showLegal ?? ofa
+  const [wait, setWait] = useState(0)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const errorId = useId()
+  const ofa = props.variant === 'ofa'
 
-  async function signIn(addr: string) {
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = window.setTimeout(() => setWait((s) => s - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [wait])
+
+  useEffect(() => {
+    if (step === 'code') codeRef.current?.focus()
+  }, [step])
+
+  function done(session: PortalSession) {
+    promotePortalGuestToSignedIn()
+    props.onSignedIn?.(session)
+    navigate(props.nextHref ?? '/', { replace: true })
+  }
+
+  async function sendCode() {
+    const addr = email.trim().toLowerCase()
     setError(null)
-    const cleaned = addr.trim().toLowerCase()
-    if (!cleaned.includes('@')) {
-      setError('Enter a work email')
+    if (!addr.includes('@')) {
+      setError('Enter your work email.')
       return
     }
     setBusy(true)
     try {
-      const session = await signInPortalByWorkEmail(cleaned, {
-        expectedClientId: props.expectedClientId,
+      if (!isSupabaseConfigured) {
+        const here = props.companySlug ? getClientByPortalSlug(props.companySlug) : null
+        done(await signInPortalByWorkEmail(addr, { expectedClientId: here?.id }))
+        return
+      }
+      const res = await requestPortalCode(addr, {
+        company: props.companySlug,
+        next: props.nextHref?.startsWith('/portal') ? props.nextHref : null,
       })
-      promotePortalGuestToSignedIn()
-      props.onSignedIn?.(session)
-      navigate(props.nextHref ?? '/', { replace: true })
+      if (!res.ok) {
+        setError(portalSignInMessage(res))
+        return
+      }
+      setCode('')
+      setStep('code')
+      setWait(RESEND_WAIT_S)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -81,154 +121,233 @@ export function PortalOneClickLogin(props: {
     }
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault()
-    await signIn(email)
+  async function checkCode(typed: string) {
+    if (busy) return
+    setError(null)
+    if (typed.length !== 6) {
+      setError('Enter the 6-digit code from the email.')
+      return
+    }
+    setBusy(true)
+    const res = await verifyPortalCode(email.trim().toLowerCase(), typed, {
+      company: props.companySlug,
+    })
+    setBusy(false)
+    if (!res.ok) {
+      setError(portalSignInMessage(res))
+      setCode('')
+      codeRef.current?.focus()
+      return
+    }
+    if (res.companies.length > 1 && !props.companySlug) {
+      setCompanies(res.companies)
+      setStep('company')
+      return
+    }
+    done(res.session)
   }
 
-  if (ofa) {
-    const controls = (
-      <>
-        <label className="g-field is-active">
-          <MailIcon />
-          <span className="sr-only">Work email</span>
-          <input
-            type="email"
-            name="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value)
-              setError(null)
-            }}
-            placeholder="Work email"
-            autoComplete="email"
-            required
-            readOnly={prefilled}
-          />
-        </label>
-        {error ? <p className="ofa-login-err">{error}</p> : null}
-        <button
-          className="g-btn"
-          type={prefilled ? 'button' : 'submit'}
-          disabled={busy}
-          style={{ width: '100%', marginTop: 10 }}
-          onClick={prefilled ? () => void signIn(email) : undefined}
-        >
-          {busy ? 'Opening…' : 'Continue'}
-        </button>
-        {showLegal ? (
-          <p className="ofa-login-legal">
-            We email a one-tap sign-in link — no password. By continuing you
-            agree to OnFly Air&apos;s{' '}
-            <a href="https://onflyair.com/terms" target="_blank" rel="noreferrer">
-              Terms of Service
-            </a>{' '}
-            and{' '}
-            <a
-              href="https://onflyair.com/privacy"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Privacy Policy
-            </a>
-            .
-          </p>
-        ) : null}
-      </>
-    )
+  async function pick(id: string) {
+    setBusy(true)
+    const session = await choosePortalCompany(id)
+    setBusy(false)
+    if (session) done(session)
+    else setError('Could not open that company. Try again.')
+  }
 
-    const body = prefilled ? (
-      <div>{controls}</div>
-    ) : (
-      <form onSubmit={onSubmit} noValidate>
-        {controls}
-      </form>
-    )
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (step === 'code') void checkCode(code)
+    else void sendCode()
+  }
 
-    if (props.bare) {
-      return <div className={props.className}>{body}</div>
-    }
+  const inputCls = ofa
+    ? ''
+    : 'portal-glass-input mt-1 w-full rounded-xl px-3 py-3 text-base text-ink'
+  const btnCls = ofa
+    ? 'g-btn'
+    : 'w-full min-h-12 rounded-xl bg-gold px-4 text-sm font-semibold text-ink hover:bg-gold-lt disabled:opacity-50'
+  const linkCls = ofa ? 'ofa-login-link' : 'min-h-11 text-sm font-medium text-ink underline underline-offset-2 disabled:opacity-50'
+  const noteCls = ofa ? 'ofa-login-note' : 'text-sm leading-relaxed text-muted'
+  const errCls = ofa ? 'ofa-login-err' : 'text-sm text-[#C0392B]'
 
-    return (
-      <div
-        className={['ofa-login-col', props.className ?? '']
-          .filter(Boolean)
-          .join(' ')}
+  const title =
+    step === 'code' ? 'Check your email' : step === 'company' ? 'Pick a company' : (props.title ?? 'Client login')
+
+  const errorLine = error ? (
+    <p id={errorId} className={errCls} role="alert" data-testid="portal-signin-error">
+      {error}
+    </p>
+  ) : null
+
+  const emailStep = (
+    <>
+      <label className={ofa ? 'g-field is-active' : 'block text-xs font-medium text-muted'}>
+        {ofa ? <MailIcon /> : null}
+        <span className={ofa ? 'sr-only' : ''}>Work email</span>
+        <input
+          type="email"
+          name="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value)
+            setError(null)
+          }}
+          placeholder={ofa ? 'Work email' : 'you@company.com'}
+          autoComplete="email"
+          aria-describedby={error ? errorId : undefined}
+          className={inputCls}
+          data-testid="portal-signin-email"
+        />
+      </label>
+      {errorLine}
+      <button
+        type="submit"
+        disabled={busy}
+        className={btnCls}
+        style={ofa ? { width: '100%', marginTop: 10 } : undefined}
+        data-testid="portal-signin-send"
       >
+        {busy ? 'Sending…' : isSupabaseConfigured ? 'Email me a code' : 'Continue'}
+      </button>
+      <p className={noteCls}>
+        No password. New here?{' '}
+        <Link to="/client" className={ofa ? 'ofa-login-link' : 'font-medium text-ink underline underline-offset-2'}>
+          Set up your company
+        </Link>
+      </p>
+    </>
+  )
+
+  const codeStep = (
+    <>
+      <p className={noteCls} data-testid="portal-signin-sent">
+        If <b>{email}</b> is on file, a 6-digit code is on its way.
+      </p>
+      <label className={ofa ? 'g-field is-active' : 'block text-xs font-medium text-muted'}>
+        <span className={ofa ? 'sr-only' : ''}>Code from the email</span>
+        <input
+          ref={codeRef}
+          type="text"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={7}
+          value={code}
+          onChange={(e) => {
+            const next = e.target.value.replace(/\D/g, '').slice(0, 6)
+            setCode(next)
+            setError(null)
+            if (next.length === 6 && next !== code) void checkCode(next)
+          }}
+          placeholder="6-digit code"
+          aria-describedby={error ? errorId : undefined}
+          className={ofa ? 'ofa-login-code' : `${inputCls} text-center text-xl tracking-[0.35em]`}
+          data-testid="portal-signin-code"
+        />
+      </label>
+      {errorLine}
+      <button
+        type="submit"
+        disabled={busy}
+        className={btnCls}
+        style={ofa ? { width: '100%', marginTop: 10 } : undefined}
+        data-testid="portal-signin-verify"
+      >
+        {busy ? 'Checking…' : 'Sign in'}
+      </button>
+      <p className={noteCls}>
+        Nothing after a minute? Check spam, or call{' '}
+        <a
+          href={`tel:${BRAND_PHONE_E164}`}
+          style={{ whiteSpace: 'nowrap' }}
+          className={ofa ? 'ofa-login-link' : 'font-medium text-ink underline underline-offset-2'}>
+          {BRAND_PHONE}
+        </a>
+        .
+      </p>
+      <div className={ofa ? 'ofa-login-links' : 'flex flex-wrap gap-x-5'}>
+        <button type="button" className={linkCls} disabled={busy || wait > 0} onClick={() => void sendCode()}>
+          {wait > 0 ? `Send again in ${wait}s` : 'Send a new code'}
+        </button>
+        <button
+          type="button"
+          className={linkCls}
+          disabled={busy}
+          onClick={() => {
+            setStep('email')
+            setError(null)
+          }}
+        >
+          Use another email
+        </button>
+      </div>
+    </>
+  )
+
+  const companyStep = (
+    <>
+      <div className="flex flex-col gap-2" data-testid="portal-signin-companies">
+        {companies.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            disabled={busy}
+            onClick={() => void pick(c.id)}
+            className={ofa ? 'g-btn' : btnCls}
+            style={ofa ? { width: '100%' } : undefined}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+      {errorLine}
+    </>
+  )
+
+  const body = (
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className={ofa ? 'ofa-login-form' : 'mt-4 space-y-3'}
+      data-testid="portal-signin"
+    >
+      {step === 'email' ? emailStep : step === 'code' ? codeStep : companyStep}
+    </form>
+  )
+
+  if (ofa) {
+    return (
+      <div className={['ofa-login-col', props.className ?? ''].filter(Boolean).join(' ')}>
         <div className="ofa-login-col-h">
-          <h2>{props.title ?? 'Client login'}</h2>
-          <span>{props.hint ?? 'Work email on file'}</span>
+          <h2>{title}</h2>
+          {step === 'email' ? <span>{props.hint ?? 'Work email on file'}</span> : null}
         </div>
         {body}
+        <p className="ofa-login-legal">
+          By signing in you agree to OnFly Air&apos;s{' '}
+          <a href="https://onflyair.com/terms" target="_blank" rel="noreferrer">
+            Terms of Service
+          </a>{' '}
+          and{' '}
+          <a href="https://onflyair.com/privacy" target="_blank" rel="noreferrer">
+            Privacy Policy
+          </a>
+          .
+        </p>
       </div>
     )
   }
 
-  const wrap = frost
-    ? 'flex h-full flex-col rounded-3xl border border-white/50 bg-white/40 p-6 text-ink shadow-[0_20px_60px_rgba(12,12,14,0.12)] backdrop-blur-2xl sm:p-7'
-    : variant === 'dark'
-      ? 'portal-glass-strong rounded-2xl p-5 text-ink sm:p-6'
-      : 'portal-glass-strong rounded-2xl p-4 text-ink sm:p-5'
-  const inputCls = frost
-    ? 'mt-2 w-full border-0 border-b border-ink/25 bg-transparent px-0 py-2.5 text-sm text-ink outline-none placeholder:text-ink/35 focus:border-gold'
-    : 'portal-glass-input mt-1 w-full rounded-xl px-3 py-3 text-sm text-ink'
-  const btnCls = frost
-    ? 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-ink/20 bg-ink/80 px-6 text-sm font-semibold text-cream backdrop-blur transition hover:bg-ink disabled:opacity-50'
-    : 'w-full min-h-12 rounded-xl bg-gold px-4 text-sm font-semibold text-ink hover:bg-gold-lt disabled:opacity-50'
-
   return (
-    <div className={[wrap, props.className ?? ''].filter(Boolean).join(' ')}>
-      <h2 className={frost ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-semibold text-ink'}>
-        {props.title ?? 'Client login'}
-      </h2>
-      <p className={frost ? 'mt-2 text-sm leading-relaxed text-ink/60' : 'mt-1 text-sm text-muted'}>
-        {props.hint ??
-          (prefilled
-            ? 'One tap — we use the email from your request. No password.'
-            : 'Just enter your work email — opens live shipments and past trips. No password.')}
-      </p>
-
-      {prefilled ? (
-        <div className={frost ? 'mt-6 flex flex-1 flex-col justify-end space-y-4' : 'mt-6 space-y-4'}>
-          <p className={frost ? 'border-b border-ink/25 py-2.5 text-sm font-medium text-ink' : 'portal-glass-input rounded-xl px-3 py-2.5 text-sm font-medium text-ink'}>
-            {email}
-          </p>
-          {error ? <p className="text-sm text-[#C0392B]">{error}</p> : null}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void signIn(email)}
-            className={btnCls}
-          >
-            {busy ? 'Opening…' : 'Continue'}
-            {!busy && frost ? <span aria-hidden>→</span> : null}
-          </button>
-        </div>
-      ) : (
-        <form
-          onSubmit={onSubmit}
-          className={
-            frost ? 'mt-6 flex flex-1 flex-col justify-end space-y-5' : 'mt-4 space-y-3'
-          }
-        >
-          <label className={frost ? 'block text-[11px] font-medium uppercase tracking-[0.14em] text-ink/45' : 'block text-xs font-medium text-muted'}>
-            Work email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              autoComplete="email"
-              className={inputCls}
-            />
-          </label>
-          {error ? <p className="text-sm text-[#C0392B]">{error}</p> : null}
-          <button type="submit" disabled={busy} className={frost ? btnCls : `${btnCls} w-full`}>
-            {busy ? 'Opening…' : 'Continue'}
-            {!busy && frost ? <span aria-hidden>→</span> : null}
-          </button>
-        </form>
-      )}
+    <div
+      className={['portal-glass-strong rounded-2xl p-4 text-ink sm:p-5', props.className ?? '']
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <h2 className="text-lg font-semibold text-ink">{title}</h2>
+      {props.hint && step === 'email' ? <p className="mt-1 text-sm text-muted">{props.hint}</p> : null}
+      {body}
     </div>
   )
 }

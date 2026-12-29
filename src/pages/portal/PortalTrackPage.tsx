@@ -347,7 +347,6 @@ function PortalClientTrackShell({
     shipments,
     pending: companyView ? company.pending : [],
     onSignOut: leavePortal,
-    onSwitchCompany: leavePortal,
     initialTripId: trip.id,
     liveAdsb: adsb,
     liveAdsbTripId: trip.id,

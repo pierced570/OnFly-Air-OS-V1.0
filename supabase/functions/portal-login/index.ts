@@ -82,9 +82,10 @@ function buildDeps(url: string, serviceKey: string, origin: string): PortalLogin
         legacy_key: text(r.legacy_key),
         name: String(r.name ?? ''),
         invoice_email: text(r.invoice_email),
-        contact_emails: ((r.client_contacts as Row[] | null) ?? [])
-          .map((c) => text(c.email))
-          .filter((e): e is string => Boolean(e)),
+        contact_emails: [
+          ...((r.client_contacts as Row[] | null) ?? []).map((c) => text(c.email)),
+          text((r.profile as Row | null)?.primary_email),
+        ].filter((e): e is string => Boolean(e)),
         profile: r.profile && typeof r.profile === 'object' ? (r.profile as ClientRow['profile']) : {},
       }))
     },

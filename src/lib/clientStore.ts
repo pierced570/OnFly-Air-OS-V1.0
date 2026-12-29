@@ -245,18 +245,149 @@ function loadLocal(): void {
   }
 }
 
+/** Above zero while the list the app ships with is being filled in. */
+let filling = 0
+
 function bump(persistId?: string) {
   rebuild()
   persistLocal()
   for (const l of listeners) l()
-  if (persistId) {
-    const row = clients.get(persistId)
-    if (row) void import('@/lib/db/persist').then((m) => m.persistClient(row))
+  // The shipped list is not anyone's edit, so it is never saved from here.
+  if (persistId && !filling && clients.has(persistId)) {
+    void import('@/lib/clientShare').then((m) => m.saveClient(persistId))
   }
+}
+
+/** Run changes that fill in the shipped list, without saving them as edits. */
+export function whileFillingClients<T>(run: () => T): T {
+  filling += 1
+  try {
+    return run()
+  } finally {
+    filling -= 1
+  }
+}
+
+/**
+ * True once this computer has the shared client list. From then on the list
+ * the app ships with stays out of the way: a client renamed or merged on the
+ * shared list must not come back under its old name.
+ */
+const SHARED_KEY = 'onfly.clients.shared.v1'
+let usesSharedList = readFlag(SHARED_KEY) === '1'
+
+function readFlag(key: string): string | null {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeFlag(key: string, value: string): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* private mode */
+  }
+}
+
+export function clientListIsShared(): boolean {
+  return usesSharedList
+}
+
+export function markClientListShared(): void {
+  usesSharedList = true
+  writeFlag(SHARED_KEY, '1')
+}
+
+/** Ids this computer used before the shared list had its own for the same client. */
+const RENAMED_KEY = 'onfly.clients.renamed.v1'
+const renamedIds = new Map<string, string>()
+try {
+  for (const [from, to] of JSON.parse(readFlag(RENAMED_KEY) ?? '[]') as Array<[string, string]>) {
+    if (typeof from === 'string' && typeof to === 'string') renamedIds.set(from, to)
+  }
+} catch {
+  /* start clean */
+}
+
+export function rememberRenamedClients(pairs: ReadonlyArray<{ from: string; to: string }>): void {
+  for (const { from, to } of pairs) renamedIds.set(from, to)
+  if (pairs.length) writeFlag(RENAMED_KEY, JSON.stringify([...renamedIds]))
 }
 
 loadLocal()
 rebuild()
+
+/** The list the app ships with knows this company under a made-up id. */
+function dropSameName(keepId: string, name: string): void {
+  const wanted = name.trim().toLowerCase()
+  for (const other of [...clients.values()]) {
+    if (other.id !== keepId && other.name.trim().toLowerCase() === wanted) clients.delete(other.id)
+  }
+}
+
+/**
+ * The company a client is signed in to the portal for, as the server told us.
+ * One small record in the client's own browser; nothing is saved from here.
+ */
+export function rememberPortalClient(c: {
+  id: string
+  db_id: string
+  name: string
+  email: string
+  invoice_email: string
+  front_desk_phone: string
+  ops_callback_phone: string
+  address: { street: string; city: string; state: string; zip: string } | null
+}): void {
+  // A dispatcher trying the portal: the desk's own record is the fuller one.
+  if (usesSharedList || readFlag('onfly.staff.session.v1')) {
+    if (getClient(c.id) ?? getClient(c.db_id)) return
+  } else {
+    dropSameName(c.id, c.name)
+  }
+  const prior = clients.get(c.id)
+  const row: ClientProfile = {
+    id: c.id,
+    supabase_id: c.db_id,
+    name: c.name,
+    email: c.email,
+    invoice_email: c.invoice_email,
+    contacts: prior?.contacts.some((x) => x.email.trim().toLowerCase() === c.email)
+      ? prior.contacts
+      : [
+          ...(prior?.contacts ?? []),
+          {
+            id: `portal-${c.email}`,
+            name: '',
+            email: c.email,
+            cell: '',
+            role: 'requester',
+            kind: 'person',
+            notify_prefs: defaultPrefs('requester'),
+          },
+        ],
+    last_po: prior?.last_po ?? null,
+    po_prefix: prior?.po_prefix ?? null,
+    pay_terms: prior?.pay_terms ?? 'Net 30',
+    notes: '',
+    rules: prior?.rules ?? { ...DEFAULT_CLIENT_RULES },
+    qb_customer_id: null,
+    profile: {
+      ...(prior?.profile ?? {}),
+      front_desk_phone: c.front_desk_phone,
+      ops_callback_phone: c.ops_callback_phone,
+      ...(c.address ? { address: c.address } : {}),
+    },
+  }
+  clients.set(row.id, row)
+  if (c.db_id !== c.id) clientIdAliases.set(c.db_id, c.id)
+  bump()
+}
 
 /** Replace in-memory directory with Supabase rows. */
 export function replaceClientsFromDb(rows: ClientProfile[]): void {
@@ -315,6 +446,7 @@ export function replaceClientsFromDb(rows: ClientProfile[]): void {
  * Skips names that soft-match an existing directory row (export hydrate).
  */
 export async function ensureClientsDirectorySeeded(): Promise<number> {
+  if (usesSharedList) return 0
   const { clientDirectoryNamesMatch } = await import(
     '@/domain/clientExportImport'
   )
@@ -414,9 +546,13 @@ export async function ensureClientsDirectorySeeded(): Promise<number> {
 export function __resetClientsForTests(): void {
   clients.clear()
   clientIdAliases.clear()
+  renamedIds.clear()
+  usesSharedList = false
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(SHARED_KEY)
+      localStorage.removeItem(RENAMED_KEY)
     } catch {
       /* ignore */
     }
@@ -454,7 +590,7 @@ export function listClients(): ClientProfile[] {
 export function getClient(id: string): ClientProfile | undefined {
   const direct = clients.get(id)
   if (direct) return direct
-  const aliased = clientIdAliases.get(id)
+  const aliased = clientIdAliases.get(id) ?? renamedIds.get(id)
   return aliased ? clients.get(aliased) : undefined
 }
 

@@ -294,6 +294,11 @@
 .ofa-login-col-h span{font:400 12.5px/1 var(--ofa-font);color:var(--ofa-mute);white-space:nowrap}
 .ofa-login-legal{font:400 11.5px/1.55 var(--ofa-font);color:var(--ofa-dim);margin:14px 0 0}.ofa-login-legal a{color:var(--ofa-mute);text-underline-offset:2px}
 .ofa-login-err{font:400 12px/1.3 var(--ofa-font);color:var(--ofa-red);margin:8px 0 0}
+.ofa-login-form{display:flex;flex-direction:column}
+.ofa-login-note{font:400 14px/1.5 var(--ofa-font);color:var(--ofa-mute);margin:12px 0 0}.ofa-login-note:first-child{margin:0 0 12px}.ofa-login-note b{color:var(--ofa-ink);font-weight:500;overflow-wrap:anywhere}
+.ofa-login-link{appearance:none;background:none;border:0;padding:0;font:inherit;color:var(--ofa-gold-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.ofa-login-link:disabled{color:var(--ofa-mute);text-decoration:none;cursor:default}
+.ofa-login-links{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:4px}.ofa-login-links .ofa-login-link{min-height:44px;font:400 14px/1.3 var(--ofa-font)}
+.ofa-login-code{letter-spacing:.35em;font-variant-numeric:tabular-nums}.ofa-login-code::placeholder{letter-spacing:normal}
 .ofa-login-ok{font:400 12.5px/1.35 var(--ofa-font);color:var(--ofa-green-2);margin:8px 0 0}
 .ofa-login-rows{display:flex;flex-direction:column;gap:8px}
 .ofa-login-ticker{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 30px;border-top:1px solid rgba(255,255,255,.07);background:rgba(9,9,11,.35);font:400 12.5px/1.3 var(--ofa-font);color:var(--ofa-mute)}

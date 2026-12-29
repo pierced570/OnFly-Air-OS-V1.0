@@ -1,11 +1,11 @@
 /**
  * Company-designated portal gate — /portal/c/:slug
  * Same glass client portal stack as /portal, scoped to the company.
- * Guests book/quote without account; returning clients enter a verified desk email.
+ * Guests book/quote without account; returning clients sign in with an emailed code.
  */
 
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { PortalAtmosphere, PortalGlassPanel } from '@/components/PortalGlass'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { PortalAtmosphere } from '@/components/PortalGlass'
 import { PortalLanding } from '@/components/PortalLanding'
 import { usePortalSession } from '@/hooks/usePortalSession'
 import {
@@ -18,6 +18,8 @@ export default function PortalCompanyPage() {
   const [params] = useSearchParams()
   const { signedIn, loading, setSession } = usePortalSession()
   const nextHref = safePortalNextPath(params.get('next'))
+  // The name shows only where the desk's list is in this browser. A client's
+  // own device does not have it; the server checks the company on sign-in.
   const client = getClientByPortalSlug(slug)
 
   if (loading) {
@@ -30,30 +32,6 @@ export default function PortalCompanyPage() {
     )
   }
 
-  if (!client) {
-    return (
-      <PortalAtmosphere className="portal-atmosphere--landing" detail>
-        <main className="mx-auto max-w-lg space-y-4 px-4 py-16 sm:px-8">
-          <PortalGlassPanel strong className="px-5 py-6">
-            <h1 className="text-2xl font-semibold text-ink">
-              Company portal not found
-            </h1>
-            <p className="mt-2 text-sm text-muted">
-              This company link isn&apos;t set up yet. You can still book or get a
-              rough quote, or open shipments with a verified desk email.
-            </p>
-            <Link
-              to="/"
-              className="mt-5 inline-flex min-h-12 items-center rounded-xl bg-gold px-4 text-sm font-semibold text-ink shadow-[0_10px_28px_rgba(201,162,39,0.28)]"
-            >
-              Go to OnFly portal
-            </Link>
-          </PortalGlassPanel>
-        </main>
-      </PortalAtmosphere>
-    )
-  }
-
   if (signedIn) {
     return <Navigate to={nextHref ?? '/'} replace />
   }
@@ -61,9 +39,9 @@ export default function PortalCompanyPage() {
   return (
     <PortalLanding
       onSignedIn={setSession}
-      companyName={client.name}
-      companyDomains={client.profile.allowed_email_domains}
-      expectedClientId={client.id}
+      companyName={client?.name}
+      companyDomains={client?.profile.allowed_email_domains}
+      companySlug={slug}
       nextHref={nextHref}
     />
   )
