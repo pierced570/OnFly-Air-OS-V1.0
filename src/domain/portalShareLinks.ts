@@ -211,7 +211,7 @@ export function buildPortalShareLinkRows(opts: {
     {
       kind: 'login',
       label: 'Work-email login',
-      hint: 'Verified desk email — opens their trips',
+      hint: 'Work email and a code. Opens their trips',
       path: portalSharePath('login', base),
     },
     {

@@ -242,7 +242,7 @@ export function PortalOneClickLogin(props: {
           }}
           placeholder="6-digit code"
           aria-describedby={error ? errorId : undefined}
-          className={ofa ? 'ofa-login-code' : `${inputCls} text-center text-xl tracking-[0.35em]`}
+          className={ofa ? 'ofa-login-code' : `${inputCls} text-center text-xl tracking-[0.35em] placeholder:text-base placeholder:tracking-normal`}
           data-testid="portal-signin-code"
         />
       </label>

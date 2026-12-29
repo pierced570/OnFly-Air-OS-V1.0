@@ -50,7 +50,7 @@ export default function PortalAccountPage() {
     return (
       <PortalGuestContinue
         title="Sign in for account"
-        hint="Company profile and sign-out need a verified desk email. Requesting a trip never requires an account."
+        hint="Sign in with your work email to see your company details. You can request a trip without signing in."
         nextHref="/portal/account"
       />
     )

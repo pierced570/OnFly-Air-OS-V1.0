@@ -270,15 +270,15 @@ export function DispatchShell({ children }: { children: ReactNode }) {
         {/* Financials shows the sign-in itself, so it needs no reminder. */}
         {session && staffAuth.state === 'signed_out' && staffAuth.ready && loc.pathname !== '/financials' ? (
           <div
-            className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b border-gold/40 bg-gold/10 px-4 text-sm text-cream sm:px-6"
+            className="flex shrink-0 items-center justify-between gap-x-4 border-b border-gold/40 bg-gold/10 px-4 text-sm text-cream sm:px-6"
             data-testid="not-signed-in-bar"
           >
-            <p className="min-w-0 flex-1 basis-60 py-2">
+            <p className="min-w-0 flex-1 py-2">
               Not signed in. Clients you add stay on this computer.
             </p>
             <Link
               to={`/staff/sign-in?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`}
-              className="flex min-h-11 items-center font-semibold text-gold underline underline-offset-2"
+              className="flex min-h-11 shrink-0 items-center font-semibold text-gold underline underline-offset-2"
             >
               Text me a code
             </Link>

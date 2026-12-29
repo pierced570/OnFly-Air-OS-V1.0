@@ -516,7 +516,7 @@ function PortalRequestForm() {
               onSignedIn={setSession}
               nextHref={afterQuoteHref}
               title="Keep this quote on your trips list"
-              hint="Verified desk email — one tap opens your company trips and this quote."
+              hint="We email you a code. Then this quote sits with your company trips."
             />
           </div>
         ) : null}

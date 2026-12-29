@@ -188,7 +188,7 @@ export default function PortalHistoryPage() {
     return (
       <PortalGuestContinue
         title="Sign in for trip history"
-        hint="POs and invoices need a verified desk email. You can still request another trip without signing in."
+        hint="Sign in with your work email to see POs and invoices. You can request a trip without signing in."
         nextHref="/portal/history"
       />
     )

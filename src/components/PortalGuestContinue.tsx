@@ -34,7 +34,7 @@ export function PortalGuestContinue(props: {
           onSignedIn={setSession}
           nextHref={props.nextHref}
           title="Sign in for company trips"
-          hint="Verified desk work email — opens History, Account, and every shipment."
+          hint="We email you a code. No password."
         />
 
         <Link to="/" className="inline-block text-sm font-semibold text-gold">
