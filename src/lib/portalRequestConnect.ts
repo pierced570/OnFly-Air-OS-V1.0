@@ -97,6 +97,7 @@ export function ensurePortalClientForRequester(opts: {
     contacts: c.contacts.map((x) => ({ email: x.email })),
     profile: {
       allowed_email_domains: c.profile.allowed_email_domains ?? null,
+      portal_people_only: c.profile.portal_people_only ?? null,
       website: c.profile.website ?? null,
       bases: c.profile.bases,
     },

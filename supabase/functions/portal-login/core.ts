@@ -47,6 +47,8 @@ const OPERATOR_PORTAL_DOMAIN = 'onflyair.com'
 
 type ProfileLike = {
   allowed_email_domains?: string[] | null
+  /** Only the contacts on file, whatever their domain. */
+  portal_people_only?: boolean | null
   website?: string | null
   portal_slug?: string | null
   dba?: string | null
@@ -120,13 +122,15 @@ function emailsOnFile(c: ClientRow): string[] {
 
 /** Domains whose whole company may sign in. The desk's own list wins when it has one. */
 export function portalDomainsOf(c: ClientRow): string[] {
+  if (c.profile.portal_people_only) return []
   const manual = list(c.profile.allowed_email_domains)
     .map((d) => cleanDomain(String(d)))
     .filter((d): d is string => Boolean(d))
   if (manual.length) return [...new Set(manual)]
 
   const counts = new Map<string, number>()
-  for (const e of emailsOnFile(c)) {
+  // Each address once, so a billing contact does not count twice.
+  for (const e of new Set(emailsOnFile(c).map((x) => x.toLowerCase()))) {
     const d = cleanDomain(domainOf(e) ?? '')
     if (d) counts.set(d, (counts.get(d) ?? 0) + 1)
   }
@@ -422,11 +426,16 @@ export async function handlePortalLogin(
   }
 }
 
-/** A company link (/portal/c/…) only opens that company. */
+/**
+ * A company link (/portal/c/…) only opens that company. A link name no company
+ * uses any more (it was renamed) is ignored: the person still only gets into
+ * their own companies.
+ */
 function allowed(email: string, company: unknown, clients: ClientRow[]): ClientRow[] {
   const mine = clientsForEmail(email, clients)
   const slug = typeof company === 'string' ? cleanSlug(company) : ''
-  return slug ? mine.filter((c) => slugOf(c) === slug) : mine
+  if (!slug || !clients.some((c) => slugOf(c) === slug)) return mine
+  return mine.filter((c) => slugOf(c) === slug)
 }
 
 /**

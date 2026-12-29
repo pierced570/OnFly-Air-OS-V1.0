@@ -312,6 +312,7 @@ export const TripRequestForm = forwardRef<TripRequestFormHandle, Props>(
         })),
         profile: {
           allowed_email_domains: c.profile.allowed_email_domains ?? null,
+          portal_people_only: c.profile.portal_people_only ?? null,
           website: c.profile.website ?? null,
           front_desk_phone: c.profile.front_desk_phone ?? null,
           ops_callback_phone: c.profile.ops_callback_phone ?? null,

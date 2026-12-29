@@ -76,6 +76,7 @@ export type PortalDomainClient = {
   contacts?: Array<{ email?: string | null }>
   profile?: {
     allowed_email_domains?: string[] | null
+    portal_people_only?: boolean | null
     website?: string | null
     bases?: Array<{
       emails?: string[]
@@ -110,7 +111,9 @@ export function emailsOnFileForPortal(client: PortalDomainClient): string[] {
  */
 export function inferPortalDomainsFromOnFile(client: PortalDomainClient): string[] {
   const counts = new Map<string, number>()
-  for (const e of emailsOnFileForPortal(client)) {
+  // Each address once: a billing address that is also a contact is still one
+  // person, not a sign that the whole company uses that domain.
+  for (const e of new Set(emailsOnFileForPortal(client).map((x) => x.toLowerCase()))) {
     const d = normalizePortalDomain(domainFromEmail(e) ?? '')
     if (!d) continue
     counts.set(d, (counts.get(d) ?? 0) + 1)
@@ -134,10 +137,12 @@ export function inferPortalDomainsFromOnFile(client: PortalDomainClient): string
 
 /**
  * Domains that may sign in by *@domain (not exact contact).
+ * None at all when the desk said "only the contacts listed".
  * Manual allowlist is authoritative when set; otherwise infer from on-file.
  * Desk can always add more via allowed_email_domains.
  */
 export function effectivePortalDomains(client: PortalDomainClient): string[] {
+  if (client.profile?.portal_people_only) return []
   const manual = (client.profile?.allowed_email_domains ?? [])
     .map((d) => normalizePortalDomain(d))
     .filter((d): d is string => Boolean(d))
@@ -260,6 +265,7 @@ export function requiredPortalDomainsForClientName(name: string): string[] {
 
 /** Apply required + merged allowlist onto a client profile draft. */
 export function withEnsuredPortalDomains<T extends PortalDomainClient>(client: T): T {
+  if (client.profile?.portal_people_only) return client
   const required = requiredPortalDomainsForClientName(client.name ?? '')
   const merged = mergePortalDomainAllowlist(client)
   const seen = new Set<string>()

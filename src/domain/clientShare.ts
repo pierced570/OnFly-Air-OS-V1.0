@@ -24,6 +24,7 @@ export type SharableClient = {
     front_desk_phone?: string
     ops_callback_phone?: string
     allowed_email_domains?: string[]
+    portal_people_only?: boolean
     bases?: unknown[]
   }
 }
@@ -55,16 +56,16 @@ function contents(c: SharableClient): string {
     (c.profile.front_desk_phone ?? '').replace(/\D/g, ''),
     (c.profile.ops_callback_phone ?? '').replace(/\D/g, ''),
     [...(c.profile.allowed_email_domains ?? [])].sort(),
+    c.profile.portal_people_only === true,
     c.profile.bases?.length ?? 0,
   ])
 }
 
 const contactKey = (c: SharableContact) => low(c.email) || `name:${low(c.name)}`
 
-/** `base` plus the contacts of `other` it does not have. */
-function withContactsOf<T extends SharableClient>(base: T, other: SharableClient, skip?: SharableClient): T {
+/** `base` plus the contacts of `other` it does not have, less any in `known`. */
+function withContactsOf<T extends SharableClient>(base: T, other: SharableClient, known: ReadonlySet<string>): T {
   const have = new Set(base.contacts.map(contactKey))
-  const known = new Set((skip?.contacts ?? []).map(contactKey))
   const extra = other.contacts.filter((c) => !have.has(contactKey(c)) && !known.has(contactKey(c)))
   return extra.length ? { ...base, contacts: [...base.contacts, ...extra] } : base
 }
@@ -83,12 +84,19 @@ export function planClientShare<T extends SharableClient>(opts: {
   firstTime: boolean
 }): ClientSharePlan<T> {
   const plan: ClientSharePlan<T> = { save: [], renamed: [] }
+  // Contacts the app ships with were never typed on this computer, whichever
+  // client they sit on here. If the shared list lacks one, someone took it off.
+  const shipped = new Set(opts.stock.flatMap((s) => s.contacts.map(contactKey)))
+  const none = new Set<string>()
 
   for (const mine of opts.local) {
-    const theirs =
-      opts.shared.find(
-        (s) => s.id === mine.id || s.supabase_id === mine.id || (!!mine.supabase_id && s.supabase_id === mine.supabase_id),
-      ) ?? opts.shared.find((s) => sameName(s.name, mine.name))
+    const byId = opts.shared.find(
+      (s) => s.id === mine.id || s.supabase_id === mine.id || (!!mine.supabase_id && s.supabase_id === mine.supabase_id),
+    )
+    const byName = opts.shared.find((s) => sameName(s.name, mine.name))
+    // Two computers can have given different companies the same id before they
+    // ever shared a list, so the first time the name decides.
+    const theirs = opts.firstTime ? (byName ?? byId) : (byId ?? byName)
     const changedHere = opts.unsaved.has(mine.id)
     if (!opts.firstTime && !changedHere) continue
 
@@ -102,8 +110,8 @@ export function planClientShare<T extends SharableClient>(opts: {
     const stock = opts.stock.find((s) => sameName(s.name, mine.name))
     const mineWins = changedHere || (stock && contents(theirs) === contents(stock))
     const result: T = mineWins
-      ? { ...withContactsOf(mine, theirs, changedHere ? undefined : stock), id: theirs.id, supabase_id: theirs.supabase_id }
-      : withContactsOf(theirs, mine, stock)
+      ? { ...withContactsOf(mine, theirs, changedHere ? none : shipped), id: theirs.id, supabase_id: theirs.supabase_id }
+      : withContactsOf(theirs, mine, shipped)
     if (contents(result) !== contents(theirs)) plan.save.push(result)
   }
   return plan

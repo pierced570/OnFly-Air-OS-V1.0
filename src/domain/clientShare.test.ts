@@ -52,6 +52,23 @@ describe('sharing the client list a computer kept to itself', () => {
     expect(plan({ local: [{ ...STOCK, id: 'client-mine' }], shared: [theirs], stock: [STOCK] }).save).toEqual([])
   })
 
+  it('goes by the name, not the id, when two computers used one id for two companies', () => {
+    const psa = [contact('a@psa.test'), contact('b@psa.test')]
+    const stock = client('stock', 'Big Air', { contacts: psa })
+    const shared = [client('fin-1', 'Our Own Co', { supabase_id: 'u1' }), client('fin-2', 'Big Air', { supabase_id: 'u2', contacts: psa })]
+    const out = plan({ local: [client('fin-1', 'Big Air', { contacts: psa })], shared, stock: [stock] })
+    expect(out.save).toEqual([])
+    expect(out.renamed).toEqual([{ from: 'fin-1', to: 'fin-2' }])
+  })
+
+  it('does not put a company’s shipped contacts back on a client they were taken off', () => {
+    const psa = [contact('a@psa.test'), contact('b@psa.test')]
+    const stock = client('stock', 'Big Air', { contacts: psa })
+    const shared = [client('fin-1', 'Our Own Co', { contacts: [contact('me@ours.test')] })]
+    const local = [client('fin-1', 'Our Own Co', { contacts: [...psa, contact('me@ours.test')] })]
+    expect(plan({ local, shared, stock: [stock] }).save).toEqual([])
+  })
+
   it('after the first time, saves only what changed here while signed out', () => {
     const shared = [client('a', 'Acme Air', { contacts: [contact('ops@acme.test')] }), client('b', 'Bravo')]
     const local = [client('a', 'Acme Air', { notes: 'old copy' }), client('b', 'Bravo', { notes: 'call first' }), client('c', 'Fresh Co')]

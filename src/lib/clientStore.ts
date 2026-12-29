@@ -131,6 +131,8 @@ export type ClientExtendedProfile = {
    * Public mailboxes (gmail, etc.) are never valid entries.
    */
   allowed_email_domains?: string[]
+  /** True = only the contacts on this client may sign in, whatever their domain. */
+  portal_people_only?: boolean
   /**
    * Optional short slug for company portal URL `/portal/c/{slug}`.
    * When empty, derived from first allowlisted domain or company name.

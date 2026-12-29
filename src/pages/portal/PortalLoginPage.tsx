@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { PortalLanding } from '@/components/PortalLanding'
+import { effectivePortalDomains } from '@/domain/portalDomains'
 import { usePortalSession } from '@/hooks/usePortalSession'
 import { getClientByPortalSlug, safePortalNextPath } from '@/lib/portalShareLinks'
 import { portalCompanies } from '@/lib/portalSignIn'
@@ -54,7 +55,7 @@ export default function PortalLoginPage() {
       loginFocus
       onSignedIn={setSession}
       companyName={company?.name}
-      companyDomains={company?.profile.allowed_email_domains}
+      companyDomains={company ? effectivePortalDomains(company) : null}
       companySlug={companySlug}
       nextHref={nextHref}
       email={link?.email}

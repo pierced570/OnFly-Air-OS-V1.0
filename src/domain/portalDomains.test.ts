@@ -153,4 +153,29 @@ describe('portalDomains', () => {
       resolveClientIdByPortalEmail('desk@acme-freight.com', [c]),
     ).toBe('acme')
   })
+
+  it('lets in only the contacts listed when the desk says so', () => {
+    const c = {
+      id: 'acme',
+      name: 'Acme Regional',
+      contacts: [{ email: 'a@parent.test' }, { email: 'b@parent.test' }],
+      profile: { portal_people_only: true, website: 'https://parent.test' },
+    }
+    expect(effectivePortalDomains(c)).toEqual([])
+    expect(resolveClientIdByPortalEmail('b@parent.test', [c])).toBe('acme')
+    expect(resolveClientIdByPortalEmail('stranger@parent.test', [c])).toBeNull()
+    // Nothing fills the domain back in behind the desk's back.
+    expect(withEnsuredPortalDomains(c)).toBe(c)
+  })
+
+  it('does not open an outside billing firm because its address is on file twice', () => {
+    const c = {
+      id: 'acme',
+      name: 'Acme Air',
+      invoice_email: 'Bills@outside.test',
+      contacts: [{ email: 'ops@acme.test' }, { email: 'desk@acme.test' }, { email: 'bills@outside.test' }],
+      profile: {},
+    }
+    expect(effectivePortalDomains(c)).toEqual(['acme.test'])
+  })
 })

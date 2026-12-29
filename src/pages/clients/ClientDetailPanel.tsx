@@ -45,13 +45,7 @@ import {
   type ContactKind,
   type ContactRole,
 } from '@/lib/clientStore'
-import {
-  formatPortalDomainList,
-  inferPortalDomainsFromOnFile,
-  mergePortalDomainAllowlist,
-  parsePortalDomainList,
-  suggestPortalDomainFromWebsite,
-} from '@/domain/portalDomains'
+import { PortalWho } from '@/pages/clients/PortalWho'
 import { DeskPortalSharePanel } from '@/components/DeskPortalSharePanel'
 import { TeamNotesPanel, TeamNotesPinned } from '@/components/notes/TeamNotes'
 
@@ -222,7 +216,6 @@ function InfoTab({
   profile: NonNullable<ClientProfile['profile']>
   patchProfile: (p: Partial<NonNullable<ClientProfile['profile']>>) => void
 }) {
-  const suggested = suggestPortalDomainFromWebsite(profile.website)
   return (
     // grid-cols-1: without it the single phone column grows to its widest
     // unbroken line (a long portal link) and the page scrolls sideways.
@@ -281,22 +274,9 @@ function InfoTab({
             }
           />
         </label>
+        <PortalWho client={client} patchProfile={patchProfile} inputClass={input} />
         <label className={label}>
-          Portal email domains
-          <input
-            className={`${input} avionic`}
-            value={formatPortalDomainList(profile.allowed_email_domains)}
-            onChange={(e) => {
-              const domains = parsePortalDomainList(e.target.value)
-              patchProfile({
-                allowed_email_domains: domains.length ? domains : undefined,
-              })
-            }}
-            placeholder="company.com"
-          />
-        </label>
-        <label className={label}>
-          Company portal slug
+          Company link name
           <input
             className={`${input} avionic`}
             value={profile.portal_slug ?? ''}
@@ -308,56 +288,9 @@ function InfoTab({
                   : null,
               })
             }}
-            placeholder="acme (optional — defaults from domain)"
+            placeholder="acme (optional)"
           />
         </label>
-        <p className="text-[11px] leading-relaxed text-muted">
-          Verified emails will be routed to the correct client portal. Anyone
-          with an address at these domains sees this client&apos;s shipments.
-          Exact contacts on file still work one-by-one even if their domain is
-          not listed. Public mailboxes are never allowed. Share{' '}
-          <span className="avionic text-ink">/portal/c/&#123;slug&#125;</span>{' '}
-          so logistics lands on this company.
-        </p>
-        {inferPortalDomainsFromOnFile(client).length > 0 ? (
-          <p className="text-[11px] text-muted">
-            From emails on file:{' '}
-            <span className="avionic text-ink">
-              {formatPortalDomainList(inferPortalDomainsFromOnFile(client))}
-            </span>
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-3">
-          {suggested &&
-            !(profile.allowed_email_domains ?? []).includes(suggested) && (
-              <button
-                type="button"
-                className="text-xs text-gold"
-                onClick={() => {
-                  const domains = parsePortalDomainList(
-                    [...(profile.allowed_email_domains ?? []), suggested].join(
-                      ', ',
-                    ),
-                  )
-                  patchProfile({ allowed_email_domains: domains })
-                }}
-              >
-                + Add {suggested} from website
-              </button>
-            )}
-          <button
-            type="button"
-            className="text-xs text-gold"
-            onClick={() => {
-              const domains = mergePortalDomainAllowlist(client)
-              patchProfile({
-                allowed_email_domains: domains.length ? domains : undefined,
-              })
-            }}
-          >
-            + Sync domains from emails on file
-          </button>
-        </div>
         <DeskPortalSharePanel clientId={client.id} />
         <label className={label}>
           Notes

@@ -45,6 +45,19 @@ const CLIENTS: ClientRow[] = [
     contact_emails: ['one@bravo.test', 'two@bravo.test', 'x@other.test', 'shared@broker.test'],
   }),
   client({ id: 'u-solo', name: 'Solo Owner', contact_emails: ['owner@gmail.com'] }),
+  client({
+    id: 'u-reg',
+    name: 'Regional Co',
+    invoice_email: 'bills@outside.test',
+    contact_emails: ['one@parent.test', 'two@parent.test', 'bills@outside.test'],
+    profile: { portal_people_only: true, allowed_email_domains: ['parent.test'] },
+  }),
+  client({
+    id: 'u-twice',
+    name: 'Twice Co',
+    invoice_email: 'AP@billing.test',
+    contact_emails: ['ops@twice.test', 'desk@twice.test', 'ap@billing.test'],
+  }),
   client({ id: 'u-site', name: 'Site Co', profile: { website: 'https://www.siteco.test/about', dba: 'Site' } }),
 ]
 
@@ -162,6 +175,19 @@ describe('asking for a code', () => {
     expect(url.search).toBe('?company=acme&next=%2Fportal%2Fhistory')
     expect(url.search).not.toContain(codeIn())
     expect(new URLSearchParams(url.hash.slice(1)).get('code')).toBe(codeIn())
+  })
+
+  it('sends nothing to someone at the parent company who is not listed', async () => {
+    await ask({ action: 'request_code', email: 'stranger@parent.test' })
+    expect(w.mail).toEqual([])
+    await ask({ action: 'request_code', email: 'one@parent.test' })
+    expect(w.mail.map((m) => m.to)).toEqual(['one@parent.test'])
+  })
+
+  it('still works from a company link whose name has since changed', async () => {
+    expect((await signIn('one@parent.test', { company: 'old-name' })).session.client.name).toBe('Regional Co')
+    expect(await ask({ action: 'request_code', email: 'one@parent.test', company: 'acme' })).toEqual({ ok: true })
+    expect(w.mail).toHaveLength(1)
   })
 
   it('stops after five in an hour, and says so when the email will not go', async () => {
@@ -289,7 +315,7 @@ describe('the copied rules', () => {
       expect(portalDomainsOf(c), c.name).toEqual(effectivePortalDomains(forApp(c)))
       expect(slugOf(c), c.name).toBe(portalSlugFromClient(forApp(c)))
     }
-    for (const email of ['dana@acme.test', 'new@acme.test', 'three@bravo.test', 'x@other.test', 'y@other.test', 'owner@gmail.com', 'me@gmail.com', 'shared@broker.test', 'a@siteco.test', 'pierce@onflyair.com']) {
+    for (const email of ['dana@acme.test', 'new@acme.test', 'three@bravo.test', 'x@other.test', 'y@other.test', 'owner@gmail.com', 'me@gmail.com', 'shared@broker.test', 'a@siteco.test', 'pierce@onflyair.com', 'one@parent.test', 'stranger@parent.test', 'new@twice.test', 'someone@billing.test', 'ap@billing.test']) {
       expect(clientsForEmail(email, CLIENTS).map((c) => c.id), email).toEqual(resolveAllClientIdsByPortalEmail(email, app))
     }
   })

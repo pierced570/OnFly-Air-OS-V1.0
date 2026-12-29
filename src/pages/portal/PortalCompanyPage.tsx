@@ -7,6 +7,7 @@
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { PortalAtmosphere } from '@/components/PortalGlass'
 import { PortalLanding } from '@/components/PortalLanding'
+import { effectivePortalDomains } from '@/domain/portalDomains'
 import { usePortalSession } from '@/hooks/usePortalSession'
 import {
   getClientByPortalSlug,
@@ -40,7 +41,7 @@ export default function PortalCompanyPage() {
     <PortalLanding
       onSignedIn={setSession}
       companyName={client?.name}
-      companyDomains={client?.profile.allowed_email_domains}
+      companyDomains={client ? effectivePortalDomains(client) : null}
       companySlug={slug}
       nextHref={nextHref}
     />
