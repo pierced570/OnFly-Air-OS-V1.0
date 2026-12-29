@@ -5,7 +5,8 @@
 
 import { buildTripInvoiceLines } from '@/domain/tripInvoiceBuild'
 import { resolveAircraftMtowLbs } from '@/lib/resolveAircraftMtow'
-import { computeReferralShareAmount } from '@/domain/referrals'
+import { computeReferralShareAmount, toCents } from '@/domain/referrals'
+import { takeHome } from '@/domain/takeHome'
 import {
   newVendorLine,
   sumVendorLineAmounts,
@@ -22,6 +23,10 @@ import { payloadKindOf, type TripStoreRow } from '@/lib/tripStore'
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100
+}
+
+function agreed(value: number | null | undefined): number | null {
+  return value != null && Number.isFinite(Number(value)) ? Number(value) : null
 }
 
 function flightDateFromTrip(trip: TripStoreRow): string | null {
@@ -66,22 +71,6 @@ export function ensureFinancialFromBookedTrip(trip: TripStoreRow): FinancialReco
     shareOverrideRaw != null && Number.isFinite(Number(shareOverrideRaw))
       ? Number(shareOverrideRaw)
       : null
-
-  // The percentage agreed when the referrer was put on the trip wins over
-  // whatever the referrer list says today.
-  const agreedPercent =
-    trip.referral?.percent != null && Number.isFinite(Number(trip.referral.percent))
-      ? Number(trip.referral.percent)
-      : null
-
-  const referral_share_amount = referralName
-    ? computeReferralShareAmount({
-        share_mode: agreedPercent != null ? 'percent_margin' : (person?.share_mode ?? 'flat'),
-        share_value: agreedPercent != null ? agreedPercent : (person?.share_value ?? 0),
-        margin,
-        override_amount: shareOverride,
-      })
-    : 0
 
   const selected = trip.offers.find((o) => o.state === 'selected')
   const po =
@@ -147,6 +136,27 @@ export function ensureFinancialFromBookedTrip(trip: TripStoreRow): FinancialReco
       }
     }
   }
+
+  // The terms agreed when the referrer was put on the trip win over whatever
+  // the referrer list says today. Worked out before the investor's fee, which
+  // nobody has decided at booking: Referrals has the final figure.
+  const agreedPercent = agreed(trip.referral?.percent)
+  const agreedFlat = agreed(trip.referral?.flat)
+  const takeHomeSoFar = takeHome({
+    client_price_cents: toCents(Number(clientPrice)),
+    operator_cost_cents: toCents(Number(combinedVendorCost)),
+    tax_cents: toCents(tax_total),
+    investor_fee_cents: null,
+  })
+  const referral_share_amount = referralName
+    ? computeReferralShareAmount({
+        share_mode:
+          agreedPercent != null ? 'percent_margin' : agreedFlat != null ? 'flat' : (person?.share_mode ?? 'flat'),
+        share_value: agreedPercent ?? agreedFlat ?? person?.share_value ?? 0,
+        take_home: takeHomeSoFar.cents / 100,
+        override_amount: shareOverride,
+      })
+    : 0
 
   // Keep ground/FBO lines; upsert up to two aircraft operator slots.
   const priorLines = existing?.vendor_lines ?? []

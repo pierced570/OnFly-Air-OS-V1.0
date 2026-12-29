@@ -162,6 +162,36 @@ describe('ensureFinancialFromBookedTrip', () => {
     expect(getFinancial(row.id)?.referral_name).toBe('Casey Broker')
   })
 
+  it('works the referral out on what is left after the tax inside the price', () => {
+    const trip = stubTrip({
+      id: 'trip-ref-2',
+      candidates: [{ aircraft_id: 'a1', tail: 'N123AB', type_name: 'Citation', mtow_lbs: 10_000 }] as never,
+      quick: {
+        client_name: 'Acme Air',
+        cargo_only: true,
+        operator_name: 'Sky Op',
+        aircraft_type: 'Citation',
+        tail: 'N123AB',
+        vendor_cost: 9000,
+        client_price: 10625,
+        pay_terms: 'Net 30',
+        legs: [],
+      } as never,
+      referral: { id: null, name: 'Riley Sample', share_amount: null, percent: 10 },
+    })
+    const row = ensureFinancialFromBookedTrip(trip)
+    // $10,625 holds $625 of tax, so $1,000 is left and 10% of it is $100.
+    expect(row.tax_total).toBe(625)
+    expect(row.referral_share_amount).toBe(100)
+
+    const flat = ensureFinancialFromBookedTrip({
+      ...trip,
+      id: 'trip-ref-3',
+      referral: { id: null, name: 'Riley Sample', share_amount: null, percent: null, flat: 250 },
+    })
+    expect(flat.referral_share_amount).toBe(250)
+  })
+
   it('logs FET vs other tax on financials while client invoice stays all-in', () => {
     const trip = stubTrip({
       id: 'trip-tax-1',

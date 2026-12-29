@@ -35,6 +35,7 @@ import {
   submitDeskManualQuote,
   type OfferContactOverride,
 } from '@/lib/offerFlow'
+import { getReferral } from '@/lib/referralStore'
 import { updateRequestStatus } from '@/lib/requestStore'
 import {
   emptyDeskDraft,
@@ -206,12 +207,15 @@ export async function requestQuotesForNewJob(
   if (input.referral?.name.trim()) {
     // Same field Award now fills, so the referrer follows the trip to booking.
     const referral = input.referral
+    const person = referral.percent == null ? getReferral(referral.id) : undefined
+    const flat = person?.share_mode === 'flat' ? person.share_value : null
     mutateTrip(trip.id, (t) => {
       t.referral = {
         id: referral.id || null,
         name: referral.name.trim(),
-        share_amount: null,
+        share_amount: flat,
         percent: referral.percent,
+        flat,
       }
     })
   }

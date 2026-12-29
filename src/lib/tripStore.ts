@@ -49,7 +49,6 @@ import {
 import { raiseException } from '@/lib/exceptionStore'
 import { getEtaDefaults } from '@/lib/etaDefaultsStore'
 import { getReferral } from '@/lib/referralStore'
-import { computeReferralShareAmount } from '@/domain/referrals'
 import {
   MOMENT_JOB_BOOKED,
   MOMENT_REQUEST_LOGGED,
@@ -697,8 +696,10 @@ export type TripStoreRow = {
     name: string
     /** A fixed dollar amount for this trip. Null = worked out from the percentage. */
     share_amount: number | null
-    /** The percentage of the margin agreed when the referrer was put on the trip. */
+    /** The percentage of take-home agreed when the referrer was put on the trip. */
     percent?: number | null
+    /** The flat dollar fee agreed then, for a referrer on a flat fee. */
+    flat?: number | null
   } | null
 }
 
@@ -1388,23 +1389,16 @@ export function createQuickDispatchTrip(meta: QuickDispatchMeta): TripStoreRow {
       const person = meta.referral_id ? getReferral(meta.referral_id) : undefined
       if (!person) return null
       const onPercent = person.share_mode === 'percent_margin'
-      // A percentage is worked out from the trip's margin whenever it is
+      // A percentage is worked out from the trip's take-home whenever it is
       // read, so a later price change carries through. Only a one-off or a
       // flat amount is fixed here.
-      const fixed =
-        meta.referral_share_amount != null || !onPercent
-          ? computeReferralShareAmount({
-              share_mode: person.share_mode,
-              share_value: person.share_value,
-              margin: meta.client_price - meta.vendor_cost,
-              override_amount: meta.referral_share_amount,
-            })
-          : null
+      const fixed = meta.referral_share_amount ?? (onPercent ? null : person.share_value)
       return {
         id: person.id,
         name: person.name,
         share_amount: fixed,
         percent: onPercent ? person.share_value : null,
+        flat: onPercent ? null : person.share_value,
       }
     })(),
     portal_pickup_stop: meta.pickup_stop

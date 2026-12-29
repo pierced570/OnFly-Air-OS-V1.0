@@ -127,6 +127,8 @@ export type LogRow = {
   referral: string
   referral_id: string
   referral_percent: number | null
+  /** The flat dollar fee agreed at booking, for a referrer on a flat fee. */
+  referral_flat: number | null
   /** yyyy-mm-dd the trip flies (or was booked) — the month referrals count it in. */
   trip_date: string
 }
@@ -210,6 +212,7 @@ export type LogTripInput = {
     name: string
     share_amount?: number | null
     percent?: number | null
+    flat?: number | null
   } | null
 }
 
@@ -676,8 +679,10 @@ export function buildLogRow(trip: LogTripInput, extras?: LogTripExtras): LogRow 
   const referral =
     text(trip.referral?.name) || text(quick?.referred_by) || text(fin?.referral_name)
   const referralId = text(trip.referral?.id) || text(quick?.referral_id)
-  const pct = Number(trip.referral?.percent)
-  const referralPercent = Number.isFinite(pct) && trip.referral?.percent != null ? pct : null
+  const agreed = (v: number | null | undefined) =>
+    v != null && Number.isFinite(Number(v)) ? Number(v) : null
+  const referralPercent = agreed(trip.referral?.percent)
+  const referralFlat = agreed(trip.referral?.flat)
 
   /* Trip date -------------------------------------------------------- */
   const tripDate =
@@ -723,6 +728,7 @@ export function buildLogRow(trip: LogTripInput, extras?: LogTripExtras): LogRow 
     referral,
     referral_id: referralId,
     referral_percent: referralPercent,
+    referral_flat: referralFlat,
     trip_date: tripDate,
   }
 }

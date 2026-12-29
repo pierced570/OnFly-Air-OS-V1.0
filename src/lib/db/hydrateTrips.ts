@@ -114,6 +114,7 @@ function readReferral(raw: unknown): TripStoreRow['referral'] {
     name,
     share_amount: num(r.share_amount),
     percent: num(r.percent),
+    flat: num(r.flat),
   }
 }
 
