@@ -1473,6 +1473,9 @@ export default function QuickDispatchPage({
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Cargo, pieces, anything the operator should know…"
         />
+        <span className="mt-1 block text-[11px] text-muted">
+          For your team and the operator. Clients see only the piece sizes, never what you type here.
+        </span>
       </label>
 
       <label className={label}>

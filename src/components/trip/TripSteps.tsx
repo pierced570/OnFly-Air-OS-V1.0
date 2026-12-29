@@ -13,7 +13,6 @@ import { isLoadingPlanRequiredError } from '@/domain/loadingPlan'
 import type { TripStep, TripStepKind } from '@/domain/tripGlance'
 import { portalTrackingUrlForTrip } from '@/lib/etaSheetSender'
 import {
-  createInvoiceForTrip,
   flushPersistTrip,
   getTrip,
   safeTransitionTrip,
@@ -25,7 +24,6 @@ const RUN_HERE: ReadonlySet<TripStepKind> = new Set<TripStepKind>([
   'start_tracking',
   'open_tracking',
   'mark_delivered',
-  'create_invoice',
   'mark_invoiced',
   'close',
 ])
@@ -35,7 +33,6 @@ export function useTripSteps(
   /** Open the tool for a step that is not a state change. */
   onOpen: (kind: TripStepKind) => void,
 ) {
-  const [busy, setBusy] = useState<TripStepKind | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const run = useCallback(
@@ -47,7 +44,7 @@ export function useTripSteps(
         return
       }
       const trip = getTrip(tripId)
-      if (!trip || busy) return
+      if (!trip) return
       setError(null)
 
       if (kind === 'open_tracking') {
@@ -57,18 +54,9 @@ export function useTripSteps(
         return
       }
 
-      if (kind === 'create_invoice') {
-        setBusy(kind)
-        // Drafts the invoice only. Nothing is emailed from here.
-        void createInvoiceForTrip(trip.id, { skipEmail: true })
-          .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-          .finally(() => setBusy(null))
-        return
-      }
-
       if (kind === 'mark_delivered') {
         const ok = window.confirm(
-          `Log this trip as complete?\n\n${trip.lane}\n\nMoves it out of Live tracking and drafts the invoice.`,
+          `Log this trip as complete?\n\n${trip.lane}\n\nMoves it out of Live tracking. Next step: send the invoice.`,
         )
         if (!ok) return
       }
@@ -93,10 +81,10 @@ export function useTripSteps(
         if (isLoadingPlanRequiredError(e)) onOpen('plan_loading')
       }
     },
-    [tripId, busy, onOpen],
+    [tripId, onOpen],
   )
 
-  return { run, busy, error, clearError: () => setError(null) }
+  return { run, error, clearError: () => setError(null) }
 }
 
 /** A step that goes to another screen instead of acting here. */
@@ -106,8 +94,6 @@ function StepButton({
   step,
   rank,
   paired,
-  busy,
-  disabled,
   label,
   link,
   onRun,
@@ -116,8 +102,6 @@ function StepButton({
   rank: 'primary' | 'secondary'
   /** The primary button has a quiet action beside it. */
   paired?: boolean
-  busy: boolean
-  disabled?: boolean
   label?: string
   link?: StepLink | null
   onRun: (kind: TripStepKind) => void
@@ -136,12 +120,11 @@ function StepButton({
     <button
       type="button"
       className={className}
-      disabled={busy || disabled}
       data-testid={testId}
       data-step={step.kind}
       onClick={() => onRun(step.kind)}
     >
-      {busy ? 'Working…' : text}
+      {text}
     </button>
   )
 }
@@ -150,14 +133,12 @@ function StepButton({
 export function TripStepButtons({
   primary,
   secondary,
-  busy,
   onRun,
   linkFor,
   labelFor,
 }: {
   primary: TripStep | null
   secondary: TripStep | null
-  busy: TripStepKind | null
   onRun: (kind: TripStepKind) => void
   /** A step that goes somewhere else instead of acting here. */
   linkFor?: (kind: TripStepKind) => StepLink | null
@@ -173,8 +154,6 @@ export function TripStepButtons({
         step={primary}
         rank="primary"
         paired={secondary != null}
-        busy={busy === primary.kind}
-        disabled={busy != null}
         label={labelFor?.(primary)}
         link={linkFor?.(primary.kind)}
         onRun={onRun}
@@ -183,8 +162,6 @@ export function TripStepButtons({
         <StepButton
           step={secondary}
           rank="secondary"
-          busy={busy === secondary.kind}
-          disabled={busy != null}
           label={labelFor?.(secondary)}
           link={linkFor?.(secondary.kind)}
           onRun={onRun}

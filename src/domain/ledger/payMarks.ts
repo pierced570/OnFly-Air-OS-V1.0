@@ -124,12 +124,13 @@ export function withMarks(bundle: LedgerBundle, marks: TripMark[]): LedgerBundle
 // Pay states
 
 /** What a state rests on. */
-export type PayBasis = 'hand' | 'sheet' | 'books'
+export type PayBasis = 'hand' | 'sheet' | 'books' | 'sent'
 
 export const PAY_BASIS_LABELS: Record<PayBasis, string> = {
   hand: 'marked by hand',
   sheet: 'per the old sheet',
   books: 'on the books',
+  sent: 'emailed from the app',
 }
 
 function basisOf(events: MoneyEvent[]): PayBasis | null {
@@ -186,7 +187,10 @@ export function clientPay(stored: LedgerBundle, marks: TripMark[]): ClientPay {
   // went out, or when the trip came from the old sheet's "client invoiced" column.
   const numbered = Boolean(invoice && (invoice.qb_invoice_id || invoice.doc_number))
   const invoicedBasis: PayBasis | null = numbered
-    ? 'books'
+    ? // A number with no QuickBooks record behind it is the app's own invoice.
+      invoice?.qb_invoice_id || trip.source !== 'booking'
+      ? 'books'
+      : 'sent'
     : invoicedMark
       ? 'hand'
       : trip.source === 'sheet_import' && price > 0

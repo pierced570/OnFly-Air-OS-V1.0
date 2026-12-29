@@ -5,9 +5,11 @@
  * operator's invoice must be to the quote to be accepted without a person.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { formatBps, type LedgerSettings } from '@/domain/ledger'
+import { DEFAULT_PAY_LINES, loadInvoicePayText, PAY_LINES_MAX, saveInvoicePayText } from '@/lib/invoicePayLines'
 import { updateLedgerSettings, type LedgerState } from '@/lib/ledgerStore'
+import { getSession } from '@/lib/staffStore'
 import { ResultNote, useAction } from '@/pages/ledger/ledgerUi'
 
 /** "2.5" → 250 basis points, or null when it is not a percentage from 0 to 100. */
@@ -23,6 +25,22 @@ export function SheetRules({ state }: { state: LedgerState }) {
   const [fee, setFee] = useState(String(s.funder_fee_bps / 100))
   const [variance, setVariance] = useState(String(s.invoice_variance_bps / 100))
   const action = useAction()
+  const [pay, setPay] = useState('')
+  const [paySaved, setPaySaved] = useState('')
+  useEffect(() => {
+    if (!state.saves) return
+    let live = true
+    void loadInvoicePayText()
+      .then((text) => {
+        if (!live) return
+        setPay(text)
+        setPaySaved(text)
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [state.saves])
 
   function patch(): Partial<LedgerSettings> | null {
     const f = percentToBps(fee)
@@ -37,12 +55,24 @@ export function SheetRules({ state }: { state: LedgerState }) {
     }
   }
 
+  async function saveAll(p: Partial<LedgerSettings>) {
+    const saved = await updateLedgerSettings(p)
+    if (!saved.ok || pay.trim() === paySaved.trim()) return saved
+    try {
+      await saveInvoicePayText(pay, getSession()?.name ?? 'Staff')
+      setPaySaved(pay)
+      return saved
+    } catch (e) {
+      return { ok: false as const, message: `How clients pay you did not save. ${e instanceof Error ? e.message : ''}` }
+    }
+  }
+
   return (
     <details className="lgr-glass lgr-card lgr-details">
       <summary>
         <span>
           Settings
-          <small>The investor, and how close an operator’s invoice must be to the quote.</small>
+          <small>The investor, how clients pay you, and how close an operator’s invoice must be to the quote.</small>
         </span>
       </summary>
       <div className="lgr-form lgr-form--3">
@@ -69,6 +99,18 @@ export function SheetRules({ state }: { state: LedgerState }) {
           />
         </label>
       </div>
+      <label className="lgr-field mt-4">
+        <span>How clients pay you (printed on every invoice)</span>
+        <textarea
+          className="lgr-input lgr-input--area"
+          rows={4}
+          maxLength={PAY_LINES_MAX}
+          value={pay}
+          placeholder={DEFAULT_PAY_LINES.join('\n')}
+          onChange={(e) => setPay(e.target.value)}
+        />
+        <small className="lgr-meta">Your bank details for ACH, or where to mail a check. Left empty, the invoice says what you see here in grey.</small>
+      </label>
       <div className="lgr-meta lgr-rules-note">
         The investor fee comes off the take-home on a trip the investor paid for. An operator invoice within{' '}
         {formatBps(s.invoice_variance_bps)} of its quote is accepted on its own; anything else waits for a person.
@@ -81,7 +123,7 @@ export function SheetRules({ state }: { state: LedgerState }) {
           onClick={() => {
             const p = patch()
             void action.run(async () =>
-              p ? updateLedgerSettings(p) : { ok: false, message: 'Check the numbers: percentages are 0 to 100.' },
+              p ? saveAll(p) : { ok: false, message: 'Check the numbers: percentages are 0 to 100.' },
             )
           }}
         >

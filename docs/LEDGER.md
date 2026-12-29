@@ -331,3 +331,10 @@ never changed, and choosing the same file again only finishes what is missing.
 6. Open "Settings" at the foot of the sheet and check the investor's name and
    fee.
 7. Leave `QB_WRITES_ENABLED` unset and `QUICKBOOKS_LINK_ON` false.
+
+## Client invoices while QuickBooks is off
+
+- The app writes and emails its own invoice: a one-page PDF (`src/domain/invoicePdf.ts`) with one all-in price. Tax, the operator's name and the job's Notes are never on it.
+- A booked trip holds a draft. Financials says "Invoiced" only once the email has gone out. If the email fails, the desk sees why and the trip stays a draft.
+- "How clients pay you" is typed in Financials > Settings and printed on every invoice. Only staff with Financials can change it (migration 0068).
+- When QuickBooks is switched on again, its own invoice, number and pay link take over.

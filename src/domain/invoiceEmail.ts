@@ -185,11 +185,9 @@ export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
                 client ? ` · ${escapeHtml(client)}` : ''
               } — trip details below; track live on your portal.</div>`
 
-  // The gold button is the payment. With no pay link the PDF is the way to pay,
-  // so that line is a plain gold-edged note, not something that looks clickable.
-  const payAction = payUrl
-    ? emailButton(payUrl, 'View and pay →')
-    : `<span style="display:inline-block;border:1px solid ${T.gold};border-radius:12px;padding:11px 16px;font-size:13px;font-weight:700;color:${T.goldLt};line-height:1.25">Open attached PDF to pay</span>`
+  // The gold button is the payment. With no pay link there is no button at all:
+  // the line above it already says the invoice is attached.
+  const payAction = payUrl ? emailButton(payUrl, 'View and pay →') : ''
 
   const balanceCard = `${emailEyebrow('BALANCE DUE')}
                     ${
@@ -198,9 +196,9 @@ export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
                         : `<div style="margin-top:8px;font-size:18px;font-weight:600;color:${T.text}">See attached PDF</div>`
                     }
                     <div style="margin-top:8px;font-size:13px;color:${T.sub};line-height:1.45">
-                      Open the attached PDF invoice for full line items. ACH available online.
+                      ${payUrl ? 'Open the attached PDF invoice for full line items. ACH available online.' : 'Your invoice is attached as a PDF, with how to pay on it.'}
                     </div>
-                    <div style="margin-top:16px">${payAction}</div>
+                    ${payAction ? `<div style="margin-top:16px">${payAction}</div>` : ''}
                     ${
                       contractUrl
                         ? `<div style="margin-top:16px;padding-top:14px;${emailDividerStyle('top')};font-size:13px;line-height:1.45">

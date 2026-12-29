@@ -17,6 +17,7 @@ import { applyChainToLegs } from '@/domain/tripLegs'
 import { MOMENT_AIRBORNE, MOMENT_LANDED } from '@/domain/allTimeInfo'
 import {
   getTrip,
+  isTripViewOnly,
   mutateTrip,
   recordTripMoment,
   safeTransitionTrip,
@@ -98,13 +99,17 @@ export function applyAdsbActualsToTrip(
       })
     })
 
-    void import('@/lib/db/persistTrip').then((m) => {
-      const fresh = getTrip(tripId)
-      if (fresh) void m.persistTripSnapshot(fresh).catch(() => {})
-    })
+    // On a client's tracking page this only moves the picture. The desk saves it.
+    const saves = !isTripViewOnly(tripId)
+    if (saves) {
+      void import('@/lib/db/persistTrip').then((m) => {
+        const fresh = getTrip(tripId)
+        if (fresh) void m.persistTripSnapshot(fresh).catch(() => {})
+      })
+    }
 
     // All Time Info: the actual takeoff and landing the feed just gave, once each.
-    for (const u of updates) {
+    for (const u of saves ? updates : []) {
       if (u.actual_start) {
         recordTripMoment(
           tripId,

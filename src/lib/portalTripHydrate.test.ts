@@ -82,7 +82,7 @@ describe('portal ETA + award hydrate', () => {
             body: 'Need a forklift',
           },
         ],
-        cargo_notes: 'Priority AOG part',
+        cargo_notes: '48x40x36 @ 400\noperator wants 5200, try 5000',
         cargo_only: true,
       },
       [],
@@ -102,7 +102,9 @@ describe('portal ETA + award hydrate', () => {
     expect(view.pickupStreet).toBe('Hangar 5 · CAK')
     expect(view.dropoffStreet).toBe('Signature HPN')
     expect(view.stops.length).toBeGreaterThan(0)
-    expect(view.cargo.cargoLines).toContain('Priority AOG part')
+    // Sizes come through; what the desk typed does not.
+    expect(view.cargo.cargoLines).toContain('48 x 40 x 36 in, 400 lb')
+    expect(JSON.stringify(view)).not.toMatch(/5200|try 5000/)
     expect(view.code).toBe('TN285')
     expect(stub.portal_chat).toHaveLength(1)
     expect(stub.portal_chat?.[0]?.body).toBe('Need a forklift')

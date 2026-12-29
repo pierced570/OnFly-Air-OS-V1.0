@@ -3,6 +3,7 @@
  * Builds milestones, ETA rows, and aircraft position (ADS-B or ETA-inferred).
  */
 
+import { clientCargoLines } from '@/domain/clientCargoLines'
 import type { AdsbPosition } from '@/adapters/adsb'
 import { destDwellComplete, icaoMatch, proposeAdsbActuals } from '@/domain/adsbActuals'
 import { resolveFeedPosition } from '@/domain/adsbFeedActuals'
@@ -2061,11 +2062,9 @@ export function tripToTrackingInput(trip: {
       cargoLines.push(wt)
     }
   }
-  if (trip.quick?.notes?.trim()) {
-    const note = trip.quick.notes.trim()
-    if (!cargoLines.some((l) => l.toLowerCase() === note.toLowerCase())) {
-      cargoLines.push(note)
-    }
+  // The Notes box is the desk's own: a client reads only the piece sizes out of it.
+  for (const line of clientCargoLines(trip.quick?.notes)) {
+    if (!cargoLines.includes(line)) cargoLines.push(line)
   }
   const deskPax = [...trip.events]
     .reverse()

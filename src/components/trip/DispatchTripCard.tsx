@@ -171,7 +171,6 @@ export function StageTripCard({
           <TripStepButtons
             primary={view.next.primary}
             secondary={view.next.secondary}
-            busy={steps.busy}
             onRun={steps.run}
           />
         </TripStepRow>
@@ -197,23 +196,25 @@ export function StageTripCard({
           </Link>
         ) : null}
 
+        {stage !== 'requests' ? (
+          <FoldSection
+            name="send"
+            scope={trip.id}
+            tone="card"
+            title="Send invoice and ETA sheet"
+            summary={
+              view.sendsHeldReason
+                ? 'On hold for this ground job'
+                : `Invoice ${invoiceSent ? 'sent' : 'not sent'} · ETA sheet ${etaSent ? 'sent' : 'not sent'}`
+            }
+            open={isOpen('send')}
+            onToggle={() => toggleFold('send')}
+          >
+            <BookedTripActionsPanel tripId={trip.id} parts="send" frame="plain" />
+          </FoldSection>
+        ) : null}
         {stage === 'approved' ? (
           <>
-            <FoldSection
-              name="send"
-              scope={trip.id}
-              tone="card"
-              title="Send invoice and ETA sheet"
-              summary={
-                view.sendsHeldReason
-                  ? 'On hold for this ground job'
-                  : `Invoice ${invoiceSent ? 'sent' : 'not sent'} · ETA sheet ${etaSent ? 'sent' : 'not sent'}`
-              }
-              open={isOpen('send')}
-              onToggle={() => toggleFold('send')}
-            >
-              <BookedTripActionsPanel tripId={trip.id} parts="send" frame="plain" />
-            </FoldSection>
             <FoldSection
               name="loading"
               scope={trip.id}

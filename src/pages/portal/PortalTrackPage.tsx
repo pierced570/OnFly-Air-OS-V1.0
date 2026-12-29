@@ -17,6 +17,7 @@ import { PortalOneClickLogin } from '@/components/PortalOneClickLogin'
 import {
   getTrip,
   listTripsStable,
+  markTripViewOnly,
   subscribeTrips,
   type TripStoreRow,
 } from '@/lib/tripStore'
@@ -37,7 +38,7 @@ import {
 } from '@/lib/portalTrackStore'
 import { canPersist } from '@/lib/db/client'
 import { tripToTrackingInput } from '@/domain/portalTracking'
-import { ensurePortalTripTrackingReady } from '@/lib/portalTripHydrate'
+import { ensurePortalTripTrackingReady, refreshPortalTracking } from '@/lib/portalTripHydrate'
 import {
   portalShipmentFromCard,
   portalShipmentFromTrip,
@@ -59,6 +60,7 @@ import { buildPortalOpenRequestCards } from '@/domain/portalClientApp'
 import type { PortalTripCard } from '@/domain/portalAuth'
 
 const REFRESH_MS = 30_000
+const TRACKING_REFRESH_MS = 60_000
 
 function useClock(ms = REFRESH_MS): string {
   const [now, setNow] = useState(() => new Date().toISOString())
@@ -67,6 +69,18 @@ function useClock(ms = REFRESH_MS): string {
     return () => window.clearInterval(id)
   }, [ms])
   return now
+}
+
+/** The desk's latest times and state, read again about once a minute while the page is open. */
+function useFreshTracking(tripId: string | null | undefined, token: string | null | undefined): void {
+  useEffect(() => {
+    if (!tripId || !canPersist()) return
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return
+      void refreshPortalTracking({ tripId, token }).catch(() => undefined)
+    }, TRACKING_REFRESH_MS)
+    return () => window.clearInterval(id)
+  }, [tripId, token])
 }
 
 function PortalTrackStatus({
@@ -370,6 +384,7 @@ export default function PortalTrackPage() {
   const [resolving, setResolving] = useState(Boolean(token && !tripId))
   const [remoteTrip, setRemoteTrip] = useState<TripStoreRow | null>(null)
   const [etaReadyTick, setEtaReadyTick] = useState(0)
+  useFreshTracking(tripId, token)
 
   useEffect(() => {
     if (!token) return
@@ -378,6 +393,7 @@ export default function PortalTrackPage() {
     void (async () => {
       const id = await resolvePortalTrackTripId(token)
       if (cancelled) return
+      if (id) markTripViewOnly(id)
       setTripId(id)
       if (id) {
         const session = await getPortalAuthSession()
@@ -454,10 +470,12 @@ export function PortalTripTrackPage() {
   const [loading, setLoading] = useState(false)
   const [etaReadyTick, setEtaReadyTick] = useState(0)
   const guest = readPortalGuestTrack()
+  useFreshTracking(signedIn ? id : null, null)
 
   useEffect(() => {
     if (!id || !signedIn) return
     let cancelled = false
+    markTripViewOnly(id)
     setLoading(true)
     void (async () => {
       const ready = await ensurePortalTripTrackingReady({ tripId: id })

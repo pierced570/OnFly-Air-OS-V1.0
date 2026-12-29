@@ -137,7 +137,9 @@ describe('client pay state', () => {
     const b = makeBundle({ invoice: { amount_cents: 700_000, doc_number: '1001' } })
     const c = clientPay(b, [])
     expect(c.state).toBe('invoiced')
-    expect(c.basis).toBe('books')
+    expect(c.basis).toBe('sent')
+    const inQuickBooks = makeBundle({ invoice: { amount_cents: 700_000, doc_number: '1001', qb_invoice_id: 'qb-1' } })
+    expect(clientPay(inQuickBooks, []).basis).toBe('books')
   })
 
   it('a trip from the old sheet with an invoiced amount is invoiced, per the old sheet', () => {

@@ -4,8 +4,8 @@
 
 import {
   buildInvoiceItineraryLines,
-  buildInvoiceStopNotes,
 } from '@/domain/qbInvoice'
+import { clientCargoLines } from '@/domain/clientCargoLines'
 import { formatClientTailLines } from '@/domain/sharedTripOperators'
 import { parseLooseDurationMinutes } from '@/domain/quickDispatchChain'
 import { formatClientLocal } from '@/domain/timeFmt'
@@ -117,19 +117,10 @@ export function invoiceTripFacts(
     pickupEtaLocal,
   })
 
-  const stopNotes = buildInvoiceStopNotes({
-    pickupAddress,
-    dropoffAddress,
-  })
-  const notes = trip.quick?.notes?.trim() || null
-  // Prefer structured stop notes; keep freeform notes if they aren't duplicates.
-  // Never pass through leftover QBO (ENTER …) template paste.
-  const extraNotes =
-    notes &&
-    !/\(\s*ENTER[^)]*\)/i.test(notes) &&
-    !stopNotes.some((s) => notes.toLowerCase().includes(s.toLowerCase()))
-      ? notes
-      : null
+  // The job's Notes box is the desk's own: an invoice carries only the size and
+  // weight of the pieces out of it, never what was typed.
+  const cargo = clientCargoLines(trip.quick?.notes)
+  const extraNotes = cargo.length ? `Cargo: ${cargo.join('; ')}` : null
 
   // Always emit itinerary from QD legs even when ETA clocks are still TBD —
   // never leave the QBO memo / email middle as blank (ENTER …) template copy.

@@ -284,7 +284,7 @@ export class MockAccountingAdapter implements AccountingAdapter {
     return max
   }
 
-  async getInvoicePdfBase64(_qbInvoiceId: string) {
+  async getInvoicePdfBase64(_qbInvoiceId: string): Promise<string | null> {
     // Minimal PDF header as base64 for mock attach path
     const minimal =
       'JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPD4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA2MTIgNzkyXQo+PgplbmRvYmoKeHJlZgowIDQKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDQKL1Jvb3QgMSAwIFIKPj4Kc3RhcnR4cmVmCjE5OQolJUVPRgo='
@@ -334,6 +334,43 @@ export class MockAccountingAdapter implements AccountingAdapter {
       console.warn('[MockQB] branded send-invoice-email failed', error ?? data)
     }
     return { id: `mock-mail-${opts.poNumber}` }
+  }
+}
+
+/**
+ * QuickBooks is switched off and the app is live: the invoice is the app's own
+ * PDF, emailed by the app. Nothing is made up here. There is no pay link, no
+ * QuickBooks number and no customer id, and an email that did not go out is an
+ * error the desk sees, never a quiet "sent".
+ */
+export class OwnInvoiceAdapter extends MockAccountingAdapter {
+  async createInvoice(req: CreateInvoiceRequest): Promise<CreateInvoiceResult> {
+    const made = await super.createInvoice(req)
+    return { ...made, qbInvoiceId: `onfly-${made.qbInvoiceNumber}`, url: '', customerId: '', mock: false }
+  }
+
+  async getInvoicePdfBase64(): Promise<string | null> {
+    return null
+  }
+
+  async sendInvoiceEmail(opts: SendInvoiceEmailOpts) {
+    if (isInvoicePoPlaceholder(opts.poNumber)) {
+      throw new Error('Enter a real PO number before sending the invoice')
+    }
+    if (!opts.pdfBase64) throw new Error('The invoice PDF is missing, so nothing was sent.')
+    if (!opts.html?.trim() || hasInvoicePlaceholderCopy(opts.html) || hasInvoicePlaceholderCopy(opts.text)) {
+      throw new Error('Trip details are missing on this invoice. Fill in the tail and route, then send.')
+    }
+    if (!supabase || !isSupabaseConfigured) throw new Error('Not connected, so nothing was sent.')
+    const { data, error } = await supabase.functions.invoke('send-invoice-email', {
+      body: invoiceEmailInvokeBody({ ...opts, payUrl: null }),
+    })
+    const body = data as { id?: string; error?: string; detail?: string } | null
+    if (error || body?.error || !body?.id) {
+      const why = error ? await readFunctionsErrorDetail(error) : [body?.error, body?.detail].filter(Boolean).join(': ')
+      throw new Error(`The invoice did not go out to ${opts.to.join(', ')}. ${why || 'The mail service gave no answer.'}`)
+    }
+    return { id: String(body.id) }
   }
 }
 
@@ -578,7 +615,7 @@ export function createAccountingAdapter(): AccountingAdapter {
   if (mode === 'real' && !isSupabaseConfigured) {
     console.warn('[qb] real mode needs Supabase — using mock')
   }
-  return new MockAccountingAdapter()
+  return isSupabaseConfigured ? new OwnInvoiceAdapter() : new MockAccountingAdapter()
 }
 
 export function isRealQbEnabled(): boolean {

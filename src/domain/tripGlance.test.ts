@@ -285,8 +285,13 @@ describe('tripNextStep', () => {
   })
 
   it('after it lands: invoice, then close', () => {
-    expect(tripNextStep({ state: 'delivered', invoice: null }).primary?.kind).toBe('create_invoice')
-    expect(tripNextStep({ state: 'delivered', invoice: { id: 'x' } }).primary?.kind).toBe('mark_invoiced')
+    // A draft on the trip is not a sent invoice: sending is still the next step.
+    for (const invoice of [null, { id: 'x' }]) {
+      const next = tripNextStep({ state: 'delivered', invoice })
+      expect(next.primary).toEqual({ kind: 'send_paperwork', label: 'Send invoice' })
+      expect(next.secondary?.kind).toBe('mark_invoiced')
+    }
+    expect(tripNextStep({ state: 'delivered', events: [{ kind: 'invoice_emailed' }] }).primary?.kind).toBe('mark_invoiced')
     expect(tripNextStep({ state: 'invoiced' }).primary?.kind).toBe('close')
   })
 

@@ -340,7 +340,6 @@ export type TripStepKind =
   | 'start_tracking'
   | 'mark_delivered'
   | 'open_tracking'
-  | 'create_invoice'
   | 'mark_invoiced'
   | 'close'
 
@@ -423,9 +422,10 @@ export function tripNextStep(input: NextStepInput): TripNextStep {
       }
 
     case 'delivered':
-      return input.invoice
+      // Sent already, or billed some other way: one tap says so.
+      return kinds.has('invoice_emailed') || input.sendsHeld
         ? { primary: step('mark_invoiced', 'Mark invoiced'), secondary: null }
-        : { primary: step('create_invoice', 'Create invoice'), secondary: step('mark_invoiced', 'Mark invoiced') }
+        : { primary: step('send_paperwork', 'Send invoice'), secondary: step('mark_invoiced', 'Mark invoiced') }
 
     case 'invoiced':
       return { primary: step('close', 'Close trip'), secondary: null }

@@ -515,6 +515,29 @@ export async function fetchPortalTripById(
   return stubTripFromPortalRow(tripRow, legs, etaChain, award)
 }
 
+/**
+ * Read the trip again while a client's tracking page stays open, so a new time
+ * or a new state from the desk shows without a reload. What the desk holds wins.
+ */
+export async function refreshPortalTracking(opts: { tripId: string; token?: string | null }): Promise<void> {
+  const remote = opts.token ? await fetchPortalTripByToken(opts.token) : await fetchPortalTripById(opts.tripId)
+  if (!remote) return
+  if (!getTrip(opts.tripId)) {
+    ensureTripInSession(remote)
+    return
+  }
+  mutateTrip(opts.tripId, (t) => {
+    t.state = remote.state
+    if (remote.eta_chain.length) t.eta_chain = remote.eta_chain
+    if (remote.legs.some((l) => l.est_start)) t.legs = remote.legs
+    if (remote.promised_delivery) t.promised_delivery = remote.promised_delivery
+    if (remote.quick?.tail && t.quick) {
+      t.quick = { ...t.quick, tail: remote.quick.tail, aircraft_type: remote.quick.aircraft_type || t.quick.aircraft_type }
+    }
+    t.portal_chat = mergePortalChatMessages(t.portal_chat, remote.portal_chat)
+  })
+}
+
 /** Ensure session trip has ETA chain + award facts for live tracking. */
 export async function ensurePortalTripTrackingReady(opts: {
   tripId: string

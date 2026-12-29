@@ -11,7 +11,6 @@ import { finderHref } from '@/domain/networkHub'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { clearAwbFlag, tripNeedsAwb } from '@/lib/awbFlagFlow'
 import {
-  createInvoiceForTrip,
   getTrip,
   listTripsStable,
   safeTransitionTrip,
@@ -68,6 +67,9 @@ const FRAME = 'rounded-lg border border-border bg-surface p-4'
 const SOURCING = ['draft', 'routed', 'quoted_estimated', 'offers_out', 'quoted_hard']
 const CHAT_POLL_MS = 8000
 
+/** A trip can be billed from the day it is booked until it is closed. */
+const CAN_BILL: ReadonlySet<string> = new Set(['booked', 'in_progress', 'delivered', 'invoiced'])
+
 export default function TripPage() {
   const { id } = useParams()
   // A fresh record per trip: rows opened on one trip do not stay open on the next.
@@ -85,7 +87,6 @@ function TripRecord({ id }: { id: string | undefined }) {
   )
   const groundOk = useGroundQuotesAllowed()
   const trip = id ? getTrip(id) : null
-  const [invoiceBusy, setInvoiceBusy] = useState(false)
   // Loading plan: why a release was refused, and a nudge to open the plan card.
   const [loadBlock, setLoadBlock] = useState<string | null>(null)
   // Cancelling or losing a trip takes a second tap.
@@ -257,7 +258,6 @@ function TripRecord({ id }: { id: string | undefined }) {
           <TripStepButtons
             primary={view.next.primary}
             secondary={view.next.secondary}
-            busy={steps.busy}
             onRun={steps.run}
             linkFor={linkFor}
           />
@@ -322,7 +322,7 @@ function TripRecord({ id }: { id: string | undefined }) {
           <TripThreadPanel trip={trip} />
         </FoldSection>
 
-        {trip.state === 'booked' ? (
+        {CAN_BILL.has(trip.state) ? (
           <FoldSection
             name="send"
             title="Send invoice and ETA sheet"
@@ -394,24 +394,9 @@ function TripRecord({ id }: { id: string | undefined }) {
             >
               Open load manifest
             </Link>
-            {trip.state === 'delivered' && !trip.invoice && (
-              <button
-                type="button"
-                disabled={invoiceBusy}
-                className="mt-3 min-h-11 rounded-md bg-gold px-3 py-2 text-xs font-medium text-ink"
-                onClick={() => {
-                  setInvoiceBusy(true)
-                  void createInvoiceForTrip(trip.id, { skipEmail: true }).finally(() =>
-                    setInvoiceBusy(false),
-                  )
-                }}
-              >
-                {invoiceBusy ? 'Creating…' : 'Create invoice'}
-              </button>
-            )}
             {trip.invoice && (
               <p className="mt-3 text-xs text-onplan">
-                Invoice {trip.invoice.qb_invoice_id} · {trip.invoice.status} · $
+                Invoice {view.po ? `PO ${view.po} ` : ''}· {invoiceSent ? 'sent' : 'not sent yet'} · $
                 {trip.invoice.total.toLocaleString()}
               </p>
             )}

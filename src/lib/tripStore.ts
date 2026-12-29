@@ -112,6 +112,23 @@ function schedulePersist(tripId: string): void {
   void flushPersistTrip(tripId)
 }
 
+/** Trips a client is looking at. See `markTripViewOnly`. */
+const viewOnlyIds = new Set<string>()
+
+/**
+ * A client's tracking page shows a trip; it never saves one. Its copy can be
+ * hours old, or hold only what a client may see, and saving it would put blank
+ * prices and old times over the desk's own.
+ */
+export function markTripViewOnly(tripId: string): void {
+  viewOnlyIds.add(tripId)
+}
+
+/** Counts only while a client page is on screen: staff who walk back to the desk save as usual. */
+export function isTripViewOnly(tripId: string): boolean {
+  return viewOnlyIds.has(tripId) && typeof window !== 'undefined' && window.location.pathname.startsWith('/portal')
+}
+
 /** Flush one trip to Supabase (best-effort). */
 export async function flushPersistTrip(tripId: string): Promise<void> {
   const prev = persistQueues.get(tripId) ?? Promise.resolve()
@@ -119,7 +136,7 @@ export async function flushPersistTrip(tripId: string): Promise<void> {
     .catch(() => {})
     .then(async () => {
       try {
-        if (deletedTripIds.has(tripId)) return
+        if (deletedTripIds.has(tripId) || isTripViewOnly(tripId)) return
         const m = await import('@/lib/db/persistTrip')
         const row = trips.get(tripId)
         if (!row) return
@@ -2429,6 +2446,7 @@ export function safeTransitionTrip(
       })
     }
   })
+  if (isTripViewOnly(id)) return result
   void import('@/lib/db/persistTrip').then((m) =>
     m
       .syncTripTransition({
@@ -2770,7 +2788,9 @@ export async function createInvoiceForTrip(
   try {
   const total = t.quick?.client_price ?? t.hard_quote?.total ?? 0
   if (!(total > 0)) return null
-  const { createAccountingAdapter } = await import('@/adapters/accounting')
+  const { createAccountingAdapter, isRealQbEnabled } = await import('@/adapters/accounting')
+  /** False while QuickBooks is off: then this is a draft, and only a sent email makes it an invoice. */
+  const inBooks = isRealQbEnabled()
   const { getClient, listInvoiceEmails } = await import('@/lib/clientStore')
   const { ONFLY_INFO_BCC } = await import('@/domain/onflyEmails')
   const { invoiceTripFacts } = await import('@/lib/invoiceTripFacts')
@@ -2870,7 +2890,7 @@ export async function createInvoiceForTrip(
   }
 
   // Persist QBO customer id on the client directory when we learn it
-  if (t.client_id && created.customerId && !client?.qb_customer_id) {
+  if (inBooks && t.client_id && created.customerId && !client?.qb_customer_id) {
     const { updateClient } = await import('@/lib/clientStore')
     updateClient(t.client_id, { qb_customer_id: created.customerId })
   }
@@ -2902,6 +2922,7 @@ export async function createInvoiceForTrip(
     ),
   ]
   const shouldEmail =
+    inBooks &&
     opts?.skipEmail === false &&
     uniqueTo.length > 0 &&
     t.quick?.send_invoice === true
@@ -2947,17 +2968,19 @@ export async function createInvoiceForTrip(
     // suffixed DocNumber (that looked like "typed 00002 → sent 00003").
     row.po_number = po
     if (row.quick) row.quick.po = po
-    row.documents.push({
-      id: crypto.randomUUID(),
-      kind: 'other',
-      title: `Invoice ${po}${
-        created.qbInvoiceNumber && created.qbInvoiceNumber !== po
-          ? ` (QB ${created.qbInvoiceNumber})`
-          : ''
-      }`,
-      at: inv.created_at,
-      url: inv.url,
-    })
+    if (inBooks) {
+      row.documents.push({
+        id: crypto.randomUUID(),
+        kind: 'other',
+        title: `Invoice ${po}${
+          created.qbInvoiceNumber && created.qbInvoiceNumber !== po
+            ? ` (QB ${created.qbInvoiceNumber})`
+            : ''
+        }`,
+        at: inv.created_at,
+        url: inv.url,
+      })
+    }
     row.events.push({
       at: inv.created_at,
       actor: 'system',
@@ -2998,18 +3021,23 @@ export async function createInvoiceForTrip(
           note: l.note,
         })),
         client_invoiced_amount: total,
-        qb_invoice_id: inv.qb_invoice_id,
-        qb_invoice_number: po,
-        invoice_date: txnDate,
         po_number: po,
         operator_po: po,
-        bill_logged_in_qb: true,
+        // A draft is not an invoice: Financials says "Invoiced" once it has gone out.
+        ...(inBooks
+          ? {
+              qb_invoice_id: inv.qb_invoice_id,
+              qb_invoice_number: po,
+              invoice_date: txnDate,
+              bill_logged_in_qb: true,
+            }
+          : {}),
       })
     }
   } catch (e) {
     console.warn('[invoice] financials tax sync failed', e)
   }
-  if (wasDelivered) {
+  if (wasDelivered && inBooks) {
     try {
       safeTransitionTrip(tripId, 'invoiced', 'system', {
         qb_invoice_id: inv.qb_invoice_id,
@@ -3085,7 +3113,8 @@ export async function sendTripInvoiceEmail(
   if (!trip?.invoice) {
     throw new Error('Could not create invoice — client total or PO # missing?')
   }
-  const { createAccountingAdapter } = await import('@/adapters/accounting')
+  const { createAccountingAdapter, isRealQbEnabled } = await import('@/adapters/accounting')
+  const inBooks = isRealQbEnabled()
   const { getClient } = await import('@/lib/clientStore')
   const { ONFLY_INFO_BCC } = await import('@/domain/onflyEmails')
   const { isInvoicePoPlaceholder } = await import('@/domain/invoiceEmail')
@@ -3113,7 +3142,6 @@ export async function sendTripInvoiceEmail(
         .filter((e) => e.includes('@')),
     ),
   ]
-  const pdf = await acct.getInvoicePdfBase64(trip.invoice.qb_invoice_id)
   const { invoiceTripFacts } = await import('@/lib/invoiceTripFacts')
   const { buildInvoiceCustomerMemo } = await import('@/domain/qbInvoice')
   const facts = invoiceTripFacts(trip, { poNumber: po, clientName })
@@ -3136,11 +3164,21 @@ export async function sendTripInvoiceEmail(
     poNumber: po,
     clientName: facts.clientName,
     amountUsd: facts.amountUsd,
-    payUrl: trip.invoice.url || null,
+    // Only QuickBooks has a page to pay on. The app's own invoice says how on the PDF.
+    payUrl: inBooks ? trip.invoice.url || null : null,
     contractUrl: facts.contractUrl,
     toEmail: to[0]!,
     customerMemo: memo,
   })
+  const pdf = inBooks
+    ? await acct.getInvoicePdfBase64(trip.invoice.qb_invoice_id)
+    : await (await import('@/lib/ownInvoicePdf')).ownInvoicePdfBase64({
+        trip,
+        facts,
+        client,
+        poNumber: po,
+        invoiceEmail: to[0]!,
+      })
   await acct.sendInvoiceEmail({
     to,
     cc,
@@ -3159,7 +3197,36 @@ export async function sendTripInvoiceEmail(
       payload: { to, cc, bcc, po_number: po },
     })
   })
+  if (!inBooks) await markOwnInvoiceSent(tripId, po)
   return { poNumber: po, emailed: true }
+}
+
+/** The app's own invoice went out: Financials and the trip say so, from today. */
+async function markOwnInvoiceSent(tripId: string, po: string): Promise<void> {
+  const trip = trips.get(tripId)
+  if (!trip) return
+  try {
+    const { ensureFinancialFromBookedTrip, financialIdForTrip } = await import('@/lib/ensureFinancialFromTrip')
+    const { getFinancial, upsertFinancial } = await import('@/lib/financialsStore')
+    ensureFinancialFromBookedTrip(trip)
+    const fin = getFinancial(financialIdForTrip(tripId))
+    if (fin) {
+      upsertFinancial({
+        ...fin,
+        qb_invoice_number: po,
+        invoice_date: fin.invoice_date || (await import('@/lib/ownInvoicePdf')).officeDay(),
+      })
+    }
+  } catch (e) {
+    console.warn('[invoice] sent, but Financials was not updated', e)
+  }
+  if (trip.state === 'delivered') {
+    try {
+      safeTransitionTrip(tripId, 'invoiced', 'dispatcher', { doc_number: po })
+    } catch (e) {
+      console.warn('[invoice] sent, but the trip did not move to Invoiced', e)
+    }
+  }
 }
 
 /** ETA-sheet-chrome invoice email + QBO memo fields for send. */

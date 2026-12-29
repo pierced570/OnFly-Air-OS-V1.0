@@ -57,6 +57,7 @@ import {
   type ClientContact,
 } from '@/lib/clientStore'
 import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
+import { previewInvoicePdf } from '@/lib/ownInvoicePdf'
 import { clientLastPoHint } from '@/lib/resolveClientLastPo'
 
 type Props = {
@@ -261,12 +262,6 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
       ) : null}
       {msg ? <p className="text-xs text-onplan">{msg}</p> : null}
 
-      {!trip.invoice && (trip.quick?.client_price ?? 0) > 0 ? (
-        <p className="text-xs text-gold">
-          Invoice draft is not on this trip yet. Send retries QuickBooks.
-        </p>
-      ) : null}
-
       {client ? (
         <ClientDirectory
           contacts={client.contacts}
@@ -291,7 +286,7 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
       <div className="space-y-2 rounded-md border border-border/50 bg-ink/40 p-2.5">
         <div className="text-sm font-medium text-cream">1. Send invoice</div>
         <p className="text-[11px] text-muted">
-          QuickBooks payment request (ACH) using the approved client total
+          Emails your OnFly Air invoice as a PDF, for the approved client total
           {trip.hard_quote?.total != null
             ? ` ($${Math.round(trip.hard_quote.total).toLocaleString('en-US')})`
             : ''}
@@ -336,6 +331,7 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
           onChange={setInvoiceSel}
           title="Invoice recipients"
         />
+        <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={
@@ -379,8 +375,30 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
               .finally(() => setBusy(null))
           }}
         >
-          {busy === 'invoice' ? 'Sending invoice…' : 'Send QuickBooks payment request'}
+          {busy === 'invoice' ? 'Sending invoice…' : 'Send invoice'}
         </button>
+        <button
+          type="button"
+          disabled={busy !== null || !poDraft.trim()}
+          className="min-h-11 rounded-md border border-border px-3 py-2 text-xs text-cream hover:border-gold/40 disabled:opacity-40"
+          onClick={() => {
+            // Opened on the tap, filled when the file is ready, so no browser blocks it.
+            const tab = window.open('', '_blank')
+            setErr(null)
+            void previewInvoicePdf({ tripId: trip.id, poNumber: poDraft.trim(), to: invoiceSel.to[0] ?? '' })
+              .then((url) => {
+                if (tab) tab.location.href = url
+                else window.location.assign(url)
+              })
+              .catch((e) => {
+                tab?.close()
+                setErr(e instanceof Error ? e.message : String(e))
+              })
+          }}
+        >
+          See the invoice first
+        </button>
+        </div>
       </div>
 
       <div className="space-y-2 rounded-md border border-border/50 bg-ink/40 p-2.5">
