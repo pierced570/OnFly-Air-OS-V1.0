@@ -76,14 +76,18 @@ export function listAirports(): AirportInfo[] {
   return SORTED
 }
 
+/** Old codes still on past trips. Palm Beach (KPBI) became KDJT on July 9, 2026. */
+const RENAMED: Record<string, string> = { KPBI: 'KDJT', PBI: 'KDJT' }
+
 /**
  * Resolve ICAO, IATA, or bare US 3-letter (HPN → KHPN).
  * For 3-letter tokens, prefer IATA / K-prefix over obscure 3-letter ICAOs
  * (e.g. CVG → KCVG Cincinnati, not Campo Verde "CVG").
  */
 export function lookupAirport(code: string): AirportInfo | null {
-  const key = code.trim().toUpperCase()
-  if (!key) return null
+  const typed = code.trim().toUpperCase()
+  if (!typed) return null
+  const key = RENAMED[typed] ?? typed
 
   if (key.length === 3) {
     const viaIata = IATA_INDEX[key]

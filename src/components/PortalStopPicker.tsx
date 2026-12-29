@@ -78,7 +78,8 @@ export function PortalStopPicker({
       return
     }
     if (kind === 'fbo') {
-      const first = fieldFbos[0]
+      // With several on the field a person picks: the wrong one is the wrong gate.
+      const first = fieldFbos.length === 1 ? fieldFbos[0] : undefined
       if (first) {
         onChange(
           fboStop({
@@ -86,6 +87,7 @@ export function PortalStopPicker({
             fbo_id: first.id,
             name: first.name,
             address: formatFboAddress(first) || null,
+            phone: first.phone,
           }),
         )
       } else {
@@ -168,6 +170,7 @@ export function PortalStopPicker({
                   fbo_id: hit.id,
                   name: hit.name,
                   address: formatFboAddress(hit) || null,
+                  phone: hit.phone,
                 }),
               )
             }}
@@ -176,7 +179,8 @@ export function PortalStopPicker({
             {fieldFbos.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
-                {f.is_24hr ? ' · 24/7' : ''}
+                {f.is_24hr ? ' · 24 hours' : ''}
+                {f.forklift ? ' · forklift' : ''}
               </option>
             ))}
           </select>

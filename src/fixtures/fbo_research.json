@@ -1,0 +1,4751 @@
+{
+"checked_on": "2026-12-28",
+"fbos": [
+{
+"id": "f896aa7a-af43-5b2e-85e2-0a954611f95d",
+"airport_icao": "CYUL",
+"name": "Aviation Etcetera",
+"phone": "514-633-7000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "9625 Ryan Avenue",
+"city": "Dorval",
+"state": "QC",
+"zip": "H9P 1A2",
+"website": "https://aviationetcetera.com/",
+"notes": "Toll-free 800-319-7849. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://aviationetcetera.com/",
+"for": "address, hours"
+},
+{
+"url": "https://www.avjet.ca/fbo-montreal-trudeau-cyul?lang=en",
+"for": "phone"
+},
+{
+"url": "https://acukwik.com/Basic-Info/CYUL/AVIATION-ETCETERA-YUL",
+"for": "phone, postal code, hours"
+}
+]
+},
+{
+"id": "b26834c6-66dd-5d29-9b8b-572088729df8",
+"airport_icao": "CYUL",
+"name": "Execaire Aviation (Shell Aerocentre)",
+"phone": "514-636-5870",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": null,
+"street": "10175 Ryan Avenue",
+"city": "Dorval",
+"state": "QC",
+"zip": "H9P 1A2",
+"website": "https://www.innotech-execaire.com/aviation-services/",
+"notes": "FBO hours not found; the 24/7 claim on their site is for the flight operations center. Their contact page gives 10225 Ryan and 514-636-7070, which is the company office. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.innotech-execaire.com/aviation-services/",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "b3b257a0-22a9-5188-8ba1-e035a5087576",
+"airport_icao": "CYUL",
+"name": "Signature Aviation YUL (Starlink Aviation)",
+"phone": "514-631-7500",
+"after_hours_phone": "877-782-8247",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "9025 Ryan Avenue",
+"city": "Dorval",
+"state": "QC",
+"zip": "H9P 2M8",
+"website": "https://www.signatureaviation.com/locations/YUL",
+"notes": "Starlink's page lists 877-782-8247 as its 24-hour service line. Postal code conflict: Signature says H9P 2M8, Starlink says H9P 1A2. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/YUL",
+"for": "phone, address, hours"
+},
+{
+"url": "https://starlinkaviation.com/fbo-services/signature-flight-support/",
+"for": "24-hour line, address"
+}
+]
+},
+{
+"id": "ad3af503-9cb3-5258-8198-6b80ef5d0013",
+"airport_icao": "CYUL",
+"name": "Skyservice Montreal",
+"phone": "514-636-3300",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "9785 Ryan Avenue",
+"city": "Dorval",
+"state": "QC",
+"zip": "H9P 1A2",
+"website": "https://www.skyservice.com/fbo/montreal-cyul/",
+"notes": "Maintenance is in separate buildings on Ryan Avenue; use 9785 for the FBO. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.skyservice.com/fbo/montreal-cyul/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "f81f9a25-030a-5909-861f-ec4307e2011e",
+"airport_icao": "CYYZ",
+"name": "Execaire Aviation",
+"phone": "905-677-6901",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "Hangar 8, 2450 Derry Road East",
+"city": "Mississauga",
+"state": "ON",
+"zip": "L5S 1B2",
+"website": "https://skycharter.com/fbo",
+"notes": "Was Skycharter. Toll free 888-559-4713. One directory says 24 hours on request, so call ahead overnight. Handles up to a 737-800. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://acejet.com/airports/cyyz/fbos/execaire-aviation/",
+"for": "phone, 24/7"
+},
+{
+"url": "https://acukwik.com/FBO-Listing/CYYZ/EXECAIRE-AVIATION",
+"for": "phone, address, 24 hours on request"
+},
+{
+"url": "https://ainonline.com/aviation-news/business-aviation/2024-10-20/execaire-join-avfuel-network-toronto-pearson-fbo",
+"for": "address"
+}
+]
+},
+{
+"id": "c6c43d99-5c52-57eb-81bb-bb0e81b7edb7",
+"airport_icao": "CYYZ",
+"name": "Signature Aviation YYZ",
+"phone": "905-677-5777",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "2450 Derry Road East",
+"city": "Toronto",
+"state": "ON",
+"zip": "L5S 1B2",
+"website": "https://www.signatureaviation.com/locations/YYZ",
+"notes": "A forklift is not on this location's list, though Signature lists one at other airports: call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/YYZ",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "9ddf337b-4040-517a-acb4-069f45c6121a",
+"airport_icao": "CYYZ",
+"name": "Skyservice Toronto Midfield",
+"phone": "905-677-3300",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "6120 Midfield Road",
+"city": "Mississauga",
+"state": "ON",
+"zip": "L5P 1B1",
+"website": "https://www.skyservice.com/fbo/toronto-midfield-cyyz/",
+"notes": "The same page also shows postal code L5P 0A2. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://www.skyservice.com/fbo/toronto-midfield-cyyz/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://aviapages.com/fbo/skyservice-business-aviation-64332",
+"for": "24/7"
+}
+]
+},
+{
+"id": "1f6e4cc0-e4c9-53ab-a705-6c1f7b6ba560",
+"airport_icao": "KABE",
+"name": "Lehigh Valley Aviation Services",
+"phone": "610-266-7343",
+"after_hours_phone": "800-359-5842",
+"is_24hr": false,
+"hours": "0500-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "600 Hayden Circle",
+"city": "Allentown",
+"state": "PA",
+"zip": "18109",
+"website": "https://www.flyabe.com/lvas/",
+"notes": "AirNav: call 610-266-7343 at least 48 hours ahead for after-hours service. Run by the airport authority. Toll-free 800-796-0050. The after-hours number is the same as the airport's toll-free line. Authority also does air cargo ground handling, but no details are published, so call to confirm cargo and forklift.",
+"sources": [
+{
+"url": "https://www.flyabe.com/lvas/contact-us/",
+"for": "phone, address, hours, after-hours number"
+},
+{
+"url": "https://www.airnav.com/airport/kabe/lnaa",
+"for": "after-hours notice"
+}
+]
+},
+{
+"id": "a26b1ac8-7a8c-5738-93ab-e8906b0508f0",
+"airport_icao": "KALB",
+"name": "Million Air Albany",
+"phone": "518-242-2444",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "16 Jetway Drive",
+"city": "Albany",
+"state": "NY",
+"zip": "12211",
+"website": "https://www.millionair.com/locations/alb/",
+"notes": "AirNav says the front desk is staffed 05:00 to 22:00; outside that a lineman handles arrivals and takes payment details. No forklift or cargo handling mentioned: call to confirm. Email info.alb@millionair.com.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/alb/",
+"for": "phone, hours, ground handling"
+},
+{
+"url": "https://www.albanyairport.com/general-aviation",
+"for": "phone"
+},
+{
+"url": "https://airnav.com/airport/KALB/MILLION_AIR",
+"for": "address, front desk hours"
+}
+]
+},
+{
+"id": "b3eb1c15-0067-5415-a154-b9cda2b9a536",
+"airport_icao": "KALO",
+"name": "Livingston Aviation",
+"phone": "319-234-1783",
+"after_hours_phone": "319-961-3137",
+"is_24hr": false,
+"hours": "Monday - Friday 6AM - 8PM, Weekends 6AM - 8PM",
+"forklift": false,
+"cargo_handling": null,
+"street": "2814 Betsworth Drive",
+"city": "Waterloo",
+"state": "IA",
+"zip": "50703",
+"website": "https://livingstonaviation.com/fbo-services/",
+"notes": "Own site: available 24/7 after hours by calling 319-961-3137; callback rate $60 per hour. Street address is from directories. FlightAware shows a different after-hours number, 641-220-2515. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://livingstonaviation.com/fbo-services/",
+"for": "hours, after-hours number and rate"
+},
+{
+"url": "https://flyalo.com/about/",
+"for": "phone"
+},
+{
+"url": "https://skyvector.com/fbo/ALO/livingston-aviation-inc",
+"for": "address"
+}
+]
+},
+{
+"id": "634763a6-0ca7-5e26-974e-ad60de734a80",
+"airport_icao": "KATL",
+"name": "Signature Aviation ATL",
+"phone": "404-761-1960",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1200 Toffie Terrace",
+"city": "Atlanta",
+"state": "GA",
+"zip": "30354",
+"website": "https://www.signatureaviation.com/locations/ATL",
+"notes": "Own page lists a belt loader but no forklift. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/ATL",
+"for": "phone, address, hours, belt loader"
+}
+]
+},
+{
+"id": "158a4361-3690-5766-af45-81e44ac124a7",
+"airport_icao": "KAVP",
+"name": "Ascension FBO Scranton",
+"phone": "570-457-4485",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "5:00 AM to 10:00 PM",
+"forklift": true,
+"cargo_handling": true,
+"street": "101 Hangar Road",
+"city": "Avoca",
+"state": "PA",
+"zip": "18641",
+"website": "https://ascensionfbo.com/location/scranton/",
+"notes": "On call overnight on the same number (AirNav: Mon-Fri 10pm-6am, Sat-Sun 9pm-6am). The FBO's page also advertises 24/7 availability. No fee published. Page lists freight handling with forklift. No capacity published. Aviation Technologies publishes a 24-hour hotline, 570-290-1702, for aircraft maintenance. It is not confirmed as an FBO line.",
+"sources": [
+{
+"url": "https://ascensionfbo.com/location/scranton/",
+"for": "phone, hours, forklift, ground/cargo freight handling"
+},
+{
+"url": "https://www.airnav.com/airport/KAVP/ASCENSION",
+"for": "address, on-call hours"
+},
+{
+"url": "https://flyavp.com/aviation-technologies/",
+"for": "same phone, separate maintenance hotline"
+}
+]
+},
+{
+"id": "d4c24d1a-fd58-51a6-bafb-f899adc5b7b7",
+"airport_icao": "KAZO",
+"name": "Duncan Aviation AZO",
+"phone": "269-343-2548",
+"after_hours_phone": "269-209-6967",
+"is_24hr": false,
+"hours": "24-hour, full-service FBO (Duncan). The airport's page says open daily 4:00 AM - 11:00 PM.",
+"forklift": false,
+"cargo_handling": null,
+"street": "5605 Portage Road",
+"city": "Kalamazoo",
+"state": "MI",
+"zip": "49002",
+"website": "https://www.duncanaviation.aero/services/fbo/azo",
+"notes": "Sources disagree on this one. Call before relying on it. No terms published. A directory lists an after-hours number. Phone and address are solid; only the hours conflict. Duncan says 24-hour, but the airport and a directory both say 4am to 11pm. Do not plan an 11pm to 4am arrival without calling. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://www.duncanaviation.aero/files/fact-sheets/fbo_capabilities-duncan_aviation.pdf",
+"for": "24-hour claim"
+},
+{
+"url": "https://flyazo.com/general-aviation/general-aviation-services/",
+"for": "phone, address, 4am to 11pm"
+},
+{
+"url": "https://acukwik.com/Basic-Info/KAZO/DUNCAN-AVIATION-AZO",
+"for": "after-hours phone, 0400-2300"
+}
+]
+},
+{
+"id": "119409f4-c69c-5744-9e2f-3ed573d0e471",
+"airport_icao": "KBDL",
+"name": "Atlantic Aviation BDL",
+"phone": "860-627-3300",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "Executive Terminal Bldg 85-205, 36 Perimeter Road",
+"city": "Windsor Locks",
+"state": "CT",
+"zip": "06096",
+"website": "https://www.atlanticaviation.com/locations/BDL",
+"notes": "Airport's page gives the street as 85-205 Fire House Road. Confirm the gate before sending a truck. No forklift listed for this location.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/BDL",
+"for": "phone, address, hours"
+},
+{
+"url": "https://bradleyairport.com/about/aircraft-services/",
+"for": "airport's listing, different street name"
+}
+]
+},
+{
+"id": "8cdd8df1-339a-56a4-8f13-cbc4845296c2",
+"airport_icao": "KBDL",
+"name": "Signature Aviation BDL",
+"phone": "860-623-4955",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "100 Signature Way",
+"city": "East Granby",
+"state": "CT",
+"zip": "06026",
+"website": "https://www.signatureaviation.com/locations/BDL",
+"notes": "Forklift in the amenity list; no capacity given.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/BDL",
+"for": "phone, address, hours, forklift in amenities"
+},
+{
+"url": "https://bradleyairport.com/about/aircraft-services/",
+"for": "airport's listing, same phone"
+}
+]
+},
+{
+"id": "33266089-83a8-5993-8d94-e33892b6f8ce",
+"airport_icao": "KBFI",
+"name": "Modern Aviation BFI",
+"phone": "206-762-6000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "8285 Perimeter Road South",
+"city": "Seattle",
+"state": "WA",
+"zip": "98108",
+"website": "https://modern-aviation.com/seattle-fbo/",
+"notes": "Ramp takes aircraft up to a 747. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://modern-aviation.com/seattle-fbo/",
+"for": "phone, address, hours, commercial ground handling"
+},
+{
+"url": "https://kingcounty.gov/en/dept/executive-services/transit-transportation-roads/airport/tenant-information/tenant-directory",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "9cc16cc9-0932-54d8-826b-388ede8c7b4f",
+"airport_icao": "KBFI",
+"name": "Signature Aviation BFI",
+"phone": "206-763-0350",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "24 hours a day Monday - Friday, 6am to 10pm Saturday and Sunday",
+"forklift": true,
+"cargo_handling": null,
+"street": "7149 Perimeter Road South",
+"city": "Seattle",
+"state": "WA",
+"zip": "98108",
+"website": "https://www.signatureaviation.com/locations/BFI",
+"notes": "Signature says call-out is not available here. Listed on the location page. No capacity published. 24 hours on weekdays only. No service 10pm to 6am on weekends.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/BFI",
+"for": "phone, address, hours, no call-out, forklift"
+}
+]
+},
+{
+"id": "b975017d-22c6-5fe4-9e49-fbf9fb79102f",
+"airport_icao": "KBFI",
+"name": "Skyservice Seattle",
+"phone": "206-762-6376",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours",
+"forklift": false,
+"cargo_handling": true,
+"street": "8555 Perimeter Road South",
+"city": "Seattle",
+"state": "WA",
+"zip": "98108",
+"website": "https://www.skyservice.com/fbo/seattle-kbfi/",
+"notes": "Fueling between 0100 and 0400 needs prior approval, per AirNav. Cargo servicing is on its FBO network page, not its own site, with no detail. Toll free 866-410-6376. Older directories show 0600 to 2200. No forklift mentioned.",
+"sources": [
+{
+"url": "https://www.skyservice.com/fbo/seattle-kbfi/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.paragonaviationgroup.com/fbos/skyservice-kbfi",
+"for": "24 hours, cargo servicing"
+},
+{
+"url": "https://www.airnav.com/airport/KBFI/SKYSERVICE",
+"for": "24/7, overnight fueling limit"
+}
+]
+},
+{
+"id": "74336983-cbb3-5c33-9ee8-95a41c7ba136",
+"airport_icao": "KBGR",
+"name": "BGR Aviation (Bangor International Airport)",
+"phone": "207-992-4582",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours",
+"forklift": true,
+"cargo_handling": true,
+"street": "188 Maine Avenue",
+"city": "Bangor",
+"state": "ME",
+"zip": "04401",
+"website": "https://fbo.flybangor.com/",
+"notes": "4,000 lb forklift on an older airport page (about 2020), along with 15,000 lb cargo loaders and a 40,000 lb main deck loader. The current cargo page lists forklifts with no capacity. Second line 207-992-4583. Dispatch email bgrdispatch@flybangor.com. Call to confirm current forklift capacity.",
+"sources": [
+{
+"url": "https://fbo.flybangor.com/contact-us/",
+"for": "phone, address"
+},
+{
+"url": "https://fbo.flybangor.com/cargo-services/",
+"for": "cargo handling, forklifts, loaders"
+},
+{
+"url": "https://flybangor.com/ata/",
+"for": "4,000 lb forklift, loader capacities"
+}
+]
+},
+{
+"id": "33ee6c39-0379-5c01-8de8-ef3ca4af78ae",
+"airport_icao": "KBHM",
+"name": "Atlantic Aviation BHM",
+"phone": "205-849-5520",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": true,
+"cargo_handling": true,
+"street": "4243 E. Lake Blvd.",
+"city": "Birmingham",
+"state": "AL",
+"zip": "35217",
+"website": "https://www.atlanticaviation.com/locations/bhm/",
+"notes": "Own page: 'cargo, ground & forklift services'; no capacity published. Redevelopment under way, due early 2027, so check ramp and gate access.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/bhm/",
+"for": "phone, address, hours, cargo handling, forklift"
+}
+]
+},
+{
+"id": "e8116e30-e17b-5751-b1f5-a852a0f6a738",
+"airport_icao": "KBHM",
+"name": "Million Air Birmingham",
+"phone": "659-223-3660",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "4725 65th Place North",
+"city": "Birmingham",
+"state": "AL",
+"zip": "35206",
+"website": "https://www.millionair.com/locations/bhm/",
+"notes": "East side of the field. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/bhm/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KBHM/MILLION_AIR",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "2ce6b628-ea83-537c-acf1-2b128a9a5d71",
+"airport_icao": "KBNA",
+"name": "Atlantic Aviation BNA",
+"phone": "615-360-8109",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "635 Hangar Lane",
+"city": "Nashville",
+"state": "TN",
+"zip": "37217",
+"website": "https://www.atlanticaviation.com/locations/bna/",
+"notes": "New terminal opened 2024. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/bna/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "2adc6d52-4531-5e56-819c-a71a8082c873",
+"airport_icao": "KBNA",
+"name": "Signature Aviation BNA",
+"phone": "615-361-3000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "767 Hangar Lane",
+"city": "Nashville",
+"state": "TN",
+"zip": "37217",
+"website": "https://www.signatureaviation.com/locations/BNA",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/BNA",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "1f4d166e-43d0-501a-b39b-c6028bc286c9",
+"airport_icao": "KBTR",
+"name": "Signature Aviation BTR",
+"phone": "225-356-1401",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6am to 9pm, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "4303 Chuck Yeager Boulevard",
+"city": "Baton Rouge",
+"state": "LA",
+"zip": "70807",
+"website": "https://www.signatureaviation.com/locations/BTR",
+"notes": "Call-out hours are available upon request. Forklift in the amenity list; no capacity given.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/BTR",
+"for": "phone, address, hours, call-out, forklift in amenities"
+},
+{
+"url": "https://www.flybtr.com/about-btr/contact",
+"for": "airport's listing, same phone"
+}
+]
+},
+{
+"id": "1c736f7b-6442-586e-be75-71dc3b87b6db",
+"airport_icao": "KBTR",
+"name": "Velocity BTR",
+"phone": "225-355-9052",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Fueling 0500-2200, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "4490 Blanche Noyes Avenue",
+"city": "Baton Rouge",
+"state": "LA",
+"zip": "70807",
+"website": "https://velocityfbo.com",
+"notes": "Formerly BTR Jet Center. Hours are from a directory, not its own page. No cargo or forklift service listed.",
+"sources": [
+{
+"url": "https://velocityfbo.com/contact/",
+"for": "phone, address"
+},
+{
+"url": "https://airnav.com/airport/KBTR/BTR_JET_CENTER",
+"for": "fueling hours"
+},
+{
+"url": "https://velocityfbo.com/locations/baton-rouge-kbtr/",
+"for": "services"
+}
+]
+},
+{
+"id": "4c1bfba6-75c5-5483-a6bc-5fe6fe102f56",
+"airport_icao": "KBTV",
+"name": "Heritage Aviation",
+"phone": "802-863-3626",
+"after_hours_phone": "802-863-3626",
+"is_24hr": false,
+"hours": "5:00am - 10:00pm, seven days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "228 Aviation Avenue",
+"city": "South Burlington",
+"state": "VT",
+"zip": "05403",
+"website": "https://flyheritage.com/services/fbo/",
+"notes": "Published airport remark: FBO closed 0200-0900 daily (these remarks are normally in UTC, which matches 10pm to 5am local), except with 1 hour prior permission on 802-863-3626. FBO's own site offers 24/7 on-call support for grounded aircraft on the same number, option 2. No fee found. Also published: toll free 877-326-5288 (FBO site) and 802-264-6100 (FlightAware). One directory says 24/7; the FBO's own page says 5am to 10pm. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://flyheritage.com/services/fbo/",
+"for": "hours, services"
+},
+{
+"url": "https://flyheritage.com/contact_us/",
+"for": "phone"
+},
+{
+"url": "https://www.airnav.com/airport/BTV",
+"for": "after-hours permission"
+}
+]
+},
+{
+"id": "8cf5a695-740d-5612-acf2-05e3253f826e",
+"airport_icao": "KBUF",
+"name": "Signature Aviation BUF",
+"phone": "716-633-1000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "50 North Airport Drive",
+"city": "Cheektowaga",
+"state": "NY",
+"zip": "14225",
+"website": "https://www.signatureaviation.com/locations/BUF",
+"notes": "Not applicable, open 24 hours. Listed on the location page and on AirNav. No capacity published. Phone is from AirNav and other directories; one directory shows 716-631-5700 instead. Cargo handling is not mentioned.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/BUF",
+"for": "address, hours, forklift"
+},
+{
+"url": "https://www.airnav.com/airport/KBUF/SIGNATURE",
+"for": "phone, forklift, hours"
+}
+]
+},
+{
+"id": "be236616-9d3b-5d76-9393-0dc3bc243bc8",
+"airport_icao": "KCAK",
+"name": "Avflight Akron-Canton",
+"phone": "330-494-6104",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "M-F 0600-2200, S-S 0700-2000",
+"forklift": true,
+"cargo_handling": true,
+"street": "5400 Lauby Rd #4",
+"city": "North Canton",
+"state": "OH",
+"zip": "44720",
+"website": "https://www.avflight.com/network/north-canton-oh-kcak/",
+"notes": "AirNav: after-hours facility fee applies (no amount given); fuel available 24/7; holidays 8am-8pm; reservations recommended. AirNav lists 'Forklift Available'; no capacity published. Forklift and cargo come from AirNav only; Avflight's own page does not list them. Address conflict: own page says 5400 Lauby Rd #4, AirNav says 5400 North Hangar Lane, Building #4. Confirm truck gate by phone. Old directories show other numbers (330-499-3316, 844-383-5225).",
+"sources": [
+{
+"url": "https://www.avflight.com/network/north-canton-oh-kcak/",
+"for": "phone, hours, address"
+},
+{
+"url": "https://www.airnav.com/airport/KCAK/AVFLIGHT",
+"for": "cargo handling, forklift, after-hours fee, second address"
+}
+]
+},
+{
+"id": "1ad62ab6-2835-5e42-bef4-0d18da4827b5",
+"airport_icao": "KCAK",
+"name": "Castle Aviation",
+"phone": "330-498-9333",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Monday - Friday 0800 - 2300, Saturday & Sunday 0800 - 2000",
+"forklift": true,
+"cargo_handling": true,
+"street": "4919 Mount Pleasant St NW",
+"city": "North Canton",
+"state": "OH",
+"zip": "44720",
+"website": "https://www.castleair.com/fbo-services",
+"notes": "Own page: after hours incur hourly charges (rate not published). Directories say fuel is available 24/7 with an after-hours fee. Own page: 'GPU, LAV, Potable Water & Forklift'; no capacity published. Also an air cargo operator based here. AirNav wording is 'Freight Services', so ask if they handle other operators' freight. Their FAQ gives 4793 Mt. Pleasant as the passenger terminal, so confirm which building. AOPA says 24/7 and FlightAware says 0700-2300 weekdays; own page used.",
+"sources": [
+{
+"url": "https://www.castleair.com/fbo-services",
+"for": "phone, address, hours, forklift, after-hours charge"
+},
+{
+"url": "https://www.castleair.com/faqs",
+"for": "passenger terminal address"
+}
+]
+},
+{
+"id": "81740b33-55b3-5031-a98f-75c13aac71bf",
+"airport_icao": "KCHA",
+"name": "Wilson Air Center Chattanooga",
+"phone": "423-855-2299",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "24/7 (FlightAware)",
+"forklift": false,
+"cargo_handling": true,
+"street": "932 Jubilee Drive",
+"city": "Chattanooga",
+"state": "TN",
+"zip": "37421",
+"website": "https://www.wilsonair.com/cha-chattanooga/",
+"notes": "Sources disagree on this one. Call before relying on it. Phone and address are solid; only the hours conflict. FlightAware says 24/7, another directory says 6am to 10pm, and the FBO's own site gives no hours: call before an overnight. No forklift mentioned.",
+"sources": [
+{
+"url": "https://www.wilsonair.com/cha-chattanooga/",
+"for": "phone, address"
+},
+{
+"url": "https://chattairport.com/fixed-base-operator",
+"for": "airline and freight handling for any size aircraft"
+},
+{
+"url": "https://www.flightaware.com/resources/airport/KCHA/services/FBO/Wilson_Air_Center_Chattanooga",
+"for": "24/7"
+}
+]
+},
+{
+"id": "2e017402-3ce3-5e6a-96f8-f85e3256dcdc",
+"airport_icao": "KCHS",
+"name": "Atlantic Aviation CHS",
+"phone": "843-746-7600",
+"after_hours_phone": "843-860-5046",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": true,
+"cargo_handling": true,
+"street": "6060 S. Aviation Avenue, Suite 99",
+"city": "North Charleston",
+"state": "SC",
+"zip": "29406",
+"website": "https://www.atlanticaviation.com/locations/CHS",
+"notes": "Forklift services listed; no capacity given. AceJet shows an older phone, 843-552-2696, and shorter hours.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/CHS",
+"for": "phone, address, hours, cargo and forklift services"
+},
+{
+"url": "https://iflychs.com/charleston-international-airport/",
+"for": "24 hours, after-hours number"
+}
+]
+},
+{
+"id": "1fd1deb2-f03f-5b16-b163-3d5b126ff20f",
+"airport_icao": "KCHS",
+"name": "Signature Aviation CHS",
+"phone": "843-414-9200",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "5875 South Aviation Avenue",
+"city": "North Charleston",
+"state": "SC",
+"zip": "29406",
+"website": "https://www.signatureaviation.com/locations/CHS",
+"notes": "AceJet shows a different phone, 843-767-7100. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/CHS",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "b900b736-c2ba-5ab7-a9ef-1739260c5dbb",
+"airport_icao": "KCID",
+"name": "Signature Aviation CID",
+"phone": "319-366-1925",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0400L - 2200L",
+"forklift": true,
+"cargo_handling": null,
+"street": "3525 Beech Way SW",
+"city": "Cedar Rapids",
+"state": "IA",
+"zip": "52404",
+"website": "https://www.signatureaviation.com/locations/CID",
+"notes": "Call-out available on request. Forklift in the amenity list; no capacity given. The same page also says 4pm to 10pm in one place, which conflicts with 0400-2200. Call to confirm hours.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/CID",
+"for": "phone, address, hours, call-out, forklift in amenities"
+},
+{
+"url": "https://flycid.com/business/general-aviation/",
+"for": "airport's listing, same phone"
+}
+]
+},
+{
+"id": "11c042d5-efa0-5921-b7b3-052462f6ff6b",
+"airport_icao": "KCKB",
+"name": "V1 Aviation",
+"phone": "304-848-6700",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0700-2300 daily (directory listings; not on the FBO's own page)",
+"forklift": false,
+"cargo_handling": null,
+"street": "2000 Aviation Way",
+"city": "Bridgeport",
+"state": "WV",
+"zip": "26330",
+"website": "https://flyckb.com/airport-tenants/",
+"notes": "AirNav: after-hours call-out service with prior arrangement and/or a call-out fee; call for details. Phone and address are from the airport's page; hours are from directories only, and one directory says 5 am to 11 pm. 304-842-3400 is the airport office. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://flyckb.com/airport-tenants/",
+"for": "phone, address"
+},
+{
+"url": "https://www.airnav.com/airport/KCKB/V1",
+"for": "after-hours call-out"
+},
+{
+"url": "https://skyvector.com/fbo/CKB/v1-aviation",
+"for": "hours"
+}
+]
+},
+{
+"id": "fb88173d-529b-5e18-b56b-8d829edabd1d",
+"airport_icao": "KCLT",
+"name": "Modern Aviation Charlotte (CLT Executive Terminal)",
+"phone": "704-359-0440",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "5400 Airport Drive",
+"city": "Charlotte",
+"state": "NC",
+"zip": "28208",
+"website": "https://modern-aviation.com/charlotte/",
+"notes": "No forklift or cargo handling found for this location. Older Wilson-era listings mention freight handling; call to confirm it still applies.",
+"sources": [
+{
+"url": "https://modern-aviation.com/charlotte/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.cltairport.com/business/prospective-partners/air-service-support/",
+"for": "phone, address"
+},
+{
+"url": "https://www.ainonline.com/aviation-news/business-aviation/2025-07-01/fbo-changes-hands-charlotte-douglas-international",
+"for": "change of operator"
+}
+]
+},
+{
+"id": "f6d4834c-0cc2-5631-97ba-66ebbb27f95b",
+"airport_icao": "KCVG",
+"name": "PremierFBO",
+"phone": "859-534-4301",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day",
+"forklift": false,
+"cargo_handling": null,
+"street": "2042 Tower Drive",
+"city": "Hebron",
+"state": "KY",
+"zip": "41048",
+"website": "https://premierprivatejets.com/fbo/premierfbo-cincinnati-cvg/",
+"notes": "Former Wheels Up FBO. Page lists ground handling but not cargo or a forklift: call to confirm both. The airport's page shows zip 41018, the FBO's own page 41048.",
+"sources": [
+{
+"url": "https://premierprivatejets.com/fbo/premierfbo-cincinnati-cvg/",
+"for": "phone, address, hours, ground handling"
+},
+{
+"url": "https://www.airnav.com/airport/KCVG/PREMIER",
+"for": "phone, address"
+},
+{
+"url": "https://www.cvgairport.com/general-aviation/",
+"for": "airport's own FBO listing"
+}
+]
+},
+{
+"id": "a23da764-33e7-56f1-933f-53fc8b5f9d19",
+"airport_icao": "KCVG",
+"name": "Worldwide Flight Services (CVG cargo)",
+"phone": "",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": true,
+"street": "1121 Aviation Blvd",
+"city": "Hebron",
+"state": "KY",
+"zip": "41048",
+"website": "https://www.wfs.aero/locations/hebron-us/",
+"notes": "No hours published. Confirm the ramp or dock before sending a truck.",
+"sources": [
+{
+"url": "https://www.wfs.aero/locations/hebron-us/",
+"for": "phone, address, air cargo"
+}
+]
+},
+{
+"id": "6629f950-8310-50ec-8ccb-19fb12341b79",
+"airport_icao": "KDAY",
+"name": "PremierFBO",
+"phone": "937-265-4500",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "7 AM to 8 PM, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "501 N. Dixie Drive",
+"city": "Vandalia",
+"state": "OH",
+"zip": "45377",
+"website": "https://premierprivatejets.com/fbo/dayton-ohio-day/",
+"notes": "By request; call the main number. Took over the Stevens Aerospace FBO (2024) and Aviation Sales (January 2025). 501 N. Dixie is also listed as the airport's own address, so ask which gate. Old number 937-454-3400 is Stevens. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://premierprivatejets.com/fbo/dayton-ohio-day/",
+"for": "phone, address, hours, after-hours by request"
+},
+{
+"url": "https://www.airnav.com/airport/KDAY/PREMIERFBO",
+"for": "phone, address, after-hours number"
+}
+]
+},
+{
+"id": "0c48dd89-fb10-5125-bfa9-38f08a39051d",
+"airport_icao": "KDAY",
+"name": "Wright Bros. Aero",
+"phone": "937-890-8900",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours, seven days a week",
+"forklift": false,
+"cargo_handling": true,
+"street": "3700 McCauley Drive",
+"city": "Vandalia",
+"state": "OH",
+"zip": "45377",
+"website": "https://wrightbrosaero.com",
+"notes": "Loads and unloads air freight; belt loaders listed. No forklift spelled out, call to confirm. Airport's own services page shows a different number, 937-669-8242. GlobalAir shows shorter weekend hours (Sat-Sun 0500-2330).",
+"sources": [
+{
+"url": "https://wrightbrosaero.com/services/fbo",
+"for": "phone, toll-free 800-981-1117, hours, belt loaders and ground equipment, ramp takes a 747-8"
+},
+{
+"url": "https://www.airnav.com/airport/KDAY/WRIGHT_BROS_AERO",
+"for": "address, phone, 24/7"
+},
+{
+"url": "https://www.wbaday.com/logistics-services/",
+"for": "airfreight loading and unloading, offered with the FBO"
+}
+]
+},
+{
+"id": "b68ff524-56ad-550d-9b6d-68acc4d0d073",
+"airport_icao": "KDAY",
+"name": "Wright Bros. Aero (Air Cargo office)",
+"phone": "937-454-8475",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Fri 0600-1930, Sat-Sun closed",
+"forklift": false,
+"cargo_handling": true,
+"street": "3600 McCauley Drive",
+"city": "Vandalia",
+"state": "OH",
+"zip": "45377",
+"website": "https://www.wbaday.com/air-cargo-services/",
+"notes": "Use the FBO line, 937-890-8900, nights and weekends. Forklift not spelled out, call to confirm.",
+"sources": [
+{
+"url": "https://www.wbaday.com/air-cargo-services/",
+"for": "phone, address, hours, cargo handling"
+}
+]
+},
+{
+"id": "a79b0bc4-8bfa-5927-a1a6-9b044998eabf",
+"airport_icao": "KDFW",
+"name": "DFW Corporate Aviation",
+"phone": "972-973-3700",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "5:00 a.m. - 12:00 a.m. daily",
+"forklift": false,
+"cargo_handling": null,
+"street": "1816 North 24th Avenue",
+"city": "DFW Airport",
+"state": "TX",
+"zip": "75261",
+"website": "https://www.dfwairport.com/explore/plan/corporateaviation/",
+"notes": "Midnight to 5 a.m. must be confirmed with Corporate Aviation in advance; after-hours fee $250 per hour on the current airport page (an older airport page says $100 per hour). Airport page lists a belt loader ($100 per use per day) and air stairs ($200), but no forklift or cargo handling. Call to confirm forklift.",
+"sources": [
+{
+"url": "https://www.dfwairport.com/explore/plan/corporateaviation/",
+"for": "hours, after-hours fee, address, equipment"
+},
+{
+"url": "https://www.dfwairport.com/corporateaviation/",
+"for": "phone, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KDFW/A",
+"for": "phone"
+}
+]
+},
+{
+"id": "c3873c77-a1af-5eab-a3c0-2018f3c570ef",
+"airport_icao": "KDJT",
+"name": "Atlantic Aviation",
+"phone": "561-683-4121",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "3800 Southern Boulevard",
+"city": "West Palm Beach",
+"state": "FL",
+"zip": "33406",
+"website": "https://www.atlanticaviation.com/locations/djt/",
+"notes": "Street is also signed as President Donald J. Trump Blvd. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/djt/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "b60e6a16-e430-5abf-8204-e7d2731d056d",
+"airport_icao": "KDJT",
+"name": "Jet Aviation Palm Beach",
+"phone": "561-233-7200",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours, seven days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1515 Perimeter Road",
+"city": "West Palm Beach",
+"state": "FL",
+"zip": "33406",
+"website": "https://www.jetaviation.com/location/palm-beach/",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.jetaviation.com/location/palm-beach/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "7c802f8f-6a3d-5a2e-b35b-d5ceb55cb7ec",
+"airport_icao": "KDJT",
+"name": "Signature Aviation (North)",
+"phone": "561-478-8700",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "817 Morrison Field Road",
+"city": "West Palm Beach",
+"state": "FL",
+"zip": "33406",
+"website": "https://www.signatureaviation.com/locations/DJT-N",
+"notes": "Same phone as the South terminal, so say which one. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/DJT-N",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "3b4ca9b1-4a4e-53ae-8568-eafb4f6b611d",
+"airport_icao": "KDJT",
+"name": "Signature Aviation (South)",
+"phone": "561-478-8700",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1500 Perimeter Road",
+"city": "West Palm Beach",
+"state": "FL",
+"zip": "33406",
+"website": "https://www.signatureaviation.com/locations/DJT-S",
+"notes": "Same phone as the North terminal, so say which one. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/DJT-S",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "941c6757-495a-5c5b-83e8-b49399efd1fe",
+"airport_icao": "KDSM",
+"name": "Modern Aviation DSM",
+"phone": "515-285-6551",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "2700 McKinley Avenue",
+"city": "Des Moines",
+"state": "IA",
+"zip": "50321",
+"website": "https://modern-aviation.com/des-moines-fbo/",
+"notes": "Formerly Elliott Aviation. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://modern-aviation.com/des-moines-fbo/",
+"for": "phone, address, hours, ground handling"
+}
+]
+},
+{
+"id": "5195bb0f-8d6c-5d66-8e4e-77bcf382c0c5",
+"airport_icao": "KDSM",
+"name": "Signature Aviation DSM",
+"phone": "515-256-5330",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "6213 SW 28th Street",
+"city": "Des Moines",
+"state": "IA",
+"zip": "50321",
+"website": "https://www.signatureaviation.com/locations/DSM",
+"notes": "New terminal opened December 2023. Airport's page still shows 5600 Fleur Drive. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/DSM",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.flydsm.com/airport-business/operations/general-aviation",
+"for": "airport's listing, same phone, older address"
+}
+]
+},
+{
+"id": "8820f782-fe12-55f6-9a68-b7156c7c8b83",
+"airport_icao": "KDTS",
+"name": "Atlantic Aviation DTS",
+"phone": "850-424-6890",
+"after_hours_phone": "850-830-0494",
+"is_24hr": false,
+"hours": "Mon-Sun: 0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "1001 Airport Road, Building 15",
+"city": "Destin",
+"state": "FL",
+"zip": "32541",
+"website": "https://www.atlanticaviation.com/locations/DTS",
+"notes": "On call 24/7 on the after-hours number. Call-out fees apply; amount not published. AirNav also shows 850-837-6135. The after-hours number comes from directories. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/DTS",
+"for": "phone, address, hours"
+},
+{
+"url": "https://aviapages.com/fbo/atlantic-aviation-destin",
+"for": "24/7 on call"
+},
+{
+"url": "https://www.fltplan.com/AirportInformation/KDTS.htm",
+"for": "after-hours phone"
+}
+]
+},
+{
+"id": "6350405e-f29c-5056-96a1-61eac1f85d1f",
+"airport_icao": "KDTW",
+"name": "Avflight Detroit Metro Cargo",
+"phone": "734-921-3636",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "M-F 0800-1900, Sat-Sun 0900-1800",
+"forklift": false,
+"cargo_handling": true,
+"street": "10100 Middlebelt Road",
+"city": "Detroit",
+"state": "MI",
+"zip": "48242",
+"website": "https://www.avflight.com/network/detroit-dtw-cargo/",
+"notes": "Cargo terminal on the airfield, not a passenger FBO. Listed number is the cargo service charge desk. Forklift not spelled out, call to confirm.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/detroit-dtw-cargo/",
+"for": "phone, address, hours, cargo warehousing and handling"
+}
+]
+},
+{
+"id": "9de86ce0-0c3f-5332-9fd5-86938aa74349",
+"airport_icao": "KDTW",
+"name": "Signature Aviation DTW",
+"phone": "734-941-7880",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "31705 East Service Drive, Building 530",
+"city": "Romulus",
+"state": "MI",
+"zip": "48242",
+"website": "https://www.signatureaviation.com/locations/DTW",
+"notes": "Signature's page writes the city as Detroit; directories write Romulus, same zip. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/DTW",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "74de4f53-1a3f-568c-938a-492ca767a7f6",
+"airport_icao": "KECP",
+"name": "Sheltair ECP",
+"phone": "850-233-4717",
+"after_hours_phone": "850-630-9748",
+"is_24hr": false,
+"hours": "0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "5325 Johnny Reaver Road",
+"city": "Panama City Beach",
+"state": "FL",
+"zip": "32409",
+"website": "https://www.sheltairaviation.com/locations/ecp/",
+"notes": "On call after hours; fees apply. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.sheltairaviation.com/locations/ecp/",
+"for": "phone, address, hours, after-hours number"
+},
+{
+"url": "https://www.airnav.com/airport/kecp/sheltair",
+"for": "after-hours fee applies"
+}
+]
+},
+{
+"id": "2ee2e2c9-ae98-5b40-a5ab-2d1d095832a0",
+"airport_icao": "KESN",
+"name": "Easton Jet Service",
+"phone": "410-820-8770",
+"after_hours_phone": "410-253-8701",
+"is_24hr": false,
+"hours": "Daily 7 AM to 7 PM (7 to 6 winter)",
+"forklift": false,
+"cargo_handling": null,
+"street": "9415 Jet Lane",
+"city": "Easton",
+"state": "MD",
+"zip": "21601",
+"website": "https://eastonjet.com/",
+"notes": "Own site: 24-hour FBO service with a $125 call-out fee. 410-253-8701 is the direct line-service number. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://eastonjet.com/",
+"for": "phone, address, hours, call-out fee, line-service number"
+}
+]
+},
+{
+"id": "c9a0ffdb-d2cf-59b4-9560-43702fa7192a",
+"airport_icao": "KESN",
+"name": "Maryland Air",
+"phone": "410-822-0400",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0800-1800 (FlightAware listing)",
+"forklift": false,
+"cargo_handling": null,
+"street": "29137 Newnam Rd, Ste 5",
+"city": "Easton",
+"state": "MD",
+"zip": "21601",
+"website": "https://eastonairport.com/facilities/",
+"notes": "AirNav: 24-hour service outside business hours with a possible fee; directories give the same number for after hours. Hours are from directories only. Toll-free 800-451-5693. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://eastonairport.com/pilot-information/",
+"for": "phone"
+},
+{
+"url": "https://eastonairport.com/facilities/",
+"for": "address"
+},
+{
+"url": "https://flightaware.com/resources/airport/KESN/services/FBO/Maryland_Air",
+"for": "hours"
+}
+]
+},
+{
+"id": "ae410073-a3fa-5956-bfac-521cf69ae76a",
+"airport_icao": "KEVV",
+"name": "United Companies Air Center",
+"phone": "812-426-1221",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6:00am - 11pm Central, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "6101 Flightline Drive",
+"city": "Evansville",
+"state": "IN",
+"zip": "47725",
+"website": "https://tristateaero.com/fbo-services/",
+"notes": "After-hours service on request by prior arrangement. A fee may apply; amount not published. GlobalAir and FlightAware say 24 hours; the FBO's own site says 6am to 11pm, so the FBO's site is used. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://tristateaero.com/air-center/",
+"for": "hours"
+},
+{
+"url": "https://tristateaero.com/contact",
+"for": "phone, address"
+},
+{
+"url": "https://flyevv.com/about-evansville-regional-airport/general-aviation",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "faa5a38f-a966-5216-ad86-5a3030f88bd5",
+"airport_icao": "KFTY",
+"name": "Hill Aircraft",
+"phone": "404-691-3330",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Daily 6AM to 11PM EST",
+"forklift": true,
+"cargo_handling": true,
+"street": "3948 Aviation Circle",
+"city": "Atlanta",
+"state": "GA",
+"zip": "30336",
+"website": "https://hillaircraft.com",
+"notes": "On request with advance reservation. One directory lists a $75 after-hours fee. AirNav lists cargo forklift handling; no capacity given. Toll-free 800-827-8305. Belt loaders on site. Forklift comes from AirNav, call to confirm.",
+"sources": [
+{
+"url": "https://hillaircraft.com/contact/",
+"for": "phone, hours, after-hours"
+},
+{
+"url": "https://www.airnav.com/airport/KFTY/HILL",
+"for": "address, forklift"
+},
+{
+"url": "https://fltchart-2026.pages.dev/KFTY/Hill-Aircraft",
+"for": "after-hours fee"
+}
+]
+},
+{
+"id": "f4f0d088-1e4e-5897-994b-3c4fc73d9b36",
+"airport_icao": "KFTY",
+"name": "Signature Aviation FTY",
+"phone": "404-443-0231",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6am to 10pm, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "3956 Aviation Circle",
+"city": "Atlanta",
+"state": "GA",
+"zip": "30336",
+"website": "https://www.signatureaviation.com/locations/FTY",
+"notes": "Call-out available on request. AceJet shows a different phone, 404-699-4000, and 24/7. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/FTY",
+"for": "phone, address, hours, call-out"
+},
+{
+"url": "https://www.airnav.com/airport/KFTY/SIGNATURE",
+"for": "same phone and hours"
+}
+]
+},
+{
+"id": "95e630a8-58a2-52b7-ae24-7e24f65d1910",
+"airport_icao": "KFWA",
+"name": "Fort Wayne Aero Center",
+"phone": "260-446-3456",
+"after_hours_phone": "260-747-2624",
+"is_24hr": false,
+"hours": "5:00 AM to 11:00 PM daily",
+"forklift": true,
+"cargo_handling": true,
+"street": "4401 Altitude Drive",
+"city": "Fort Wayne",
+"state": "IN",
+"zip": "46809",
+"website": "https://fwaerocenter.com",
+"notes": "Between 11 p.m. and 5 a.m. call 260-747-2624. Forklift services listed; no capacity given. Lists cargo loading and offloading. The overnight number is the airport's 24/7 Public Safety Department.",
+"sources": [
+{
+"url": "https://fwaerocenter.com/contact",
+"for": "phone, hours, after-hours number"
+},
+{
+"url": "https://fwaerocenter.com/pilot-info",
+"for": "address"
+},
+{
+"url": "https://fwaerocenter.com/services",
+"for": "cargo loading and unloading, forklift services"
+}
+]
+},
+{
+"id": "5e16edcd-83a5-5852-943f-f3fda17c8155",
+"airport_icao": "KGMU",
+"name": "Vantage Aviation GMU",
+"phone": "864-232-7100",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6 AM-9 PM",
+"forklift": false,
+"cargo_handling": null,
+"street": "100 Tower Drive",
+"city": "Greenville",
+"state": "SC",
+"zip": "29607",
+"website": "https://vantageair.com/fbo/greenville-downtown-airport-gmu/",
+"notes": "After-hours service is listed by GlobalAir; no terms or fee published. AirNav shows shorter weekend hours: 8am to 5pm, limited service to 8pm. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://vantageair.com/fbo/greenville-downtown-airport-gmu/",
+"for": "address, hours, ground handling"
+},
+{
+"url": "https://www.airnav.com/airport/KGMU/VANTAGE",
+"for": "phone, address"
+},
+{
+"url": "https://www.greenvilledowntownairport.com/services",
+"for": "phone"
+}
+]
+},
+{
+"id": "423ed0ec-f753-5060-b064-f14ae9f717a7",
+"airport_icao": "KGNV",
+"name": "University Air Center",
+"phone": "352-335-4681",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day",
+"forklift": false,
+"cargo_handling": null,
+"street": "4701 NE 40th Terrace",
+"city": "Gainesville",
+"state": "FL",
+"zip": "32609",
+"website": "https://uac.aero",
+"notes": "One directory (AceJet) shows 7am-8pm weekdays; call ahead overnight. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://uac.aero/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://gra-gnv.com/flygainesville.com/services-and-amenities/general-aviation/",
+"for": "airport's listing, 24 hours, phone, address"
+}
+]
+},
+{
+"id": "4aa9b002-7cd9-52b7-b63a-5faa5814694b",
+"airport_icao": "KGPT",
+"name": "Million Air Gulfport-Biloxi",
+"phone": "228-701-0400",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "1100 Hangar Street",
+"city": "Gulfport",
+"state": "MS",
+"zip": "39501",
+"website": "https://www.millionair.com/locations/gpt/",
+"notes": "Call main number for after hours; AirNav says after-hours service has a fee (no amount given). Airport page says 0500-2200 daily and on call. Toll-free 800-875-7703. One directory gives ZIP 39503. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/gpt/",
+"for": "phone, address, hours, after hours"
+},
+{
+"url": "https://www.airnav.com/airport/KGPT/MILLION_AIR",
+"for": "toll-free number, after-hours fee"
+},
+{
+"url": "https://www.flygpt.com/about-gpt/general-aviation/",
+"for": "second set of hours"
+}
+]
+},
+{
+"id": "c0bffba5-a89b-5e3c-b5af-0b2f2be89167",
+"airport_icao": "KGRR",
+"name": "Avflight Grand Rapids",
+"phone": "616-226-4477",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0500-2200 Daily",
+"forklift": false,
+"cargo_handling": true,
+"street": "4211 Cassard Lane SE",
+"city": "Grand Rapids",
+"state": "MI",
+"zip": "49512",
+"website": "https://www.avflight.com/network/grand-rapids-mi-kgrr/",
+"notes": "Call-out by prior arrangement and/or a fee. Cargo loading comes from an older airport page, call to confirm it and forklift.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/grand-rapids-mi-kgrr/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://airnav.com/airport/KGRR/AVFLIGHT",
+"for": "after-hours call-out"
+},
+{
+"url": "https://www.grr.org/general-aviation",
+"for": "cargo loading and unloading (airport's page, about 2020)"
+}
+]
+},
+{
+"id": "29331744-3547-5693-9ca0-20ccad21d730",
+"airport_icao": "KGRR",
+"name": "Signature Aviation GRR",
+"phone": "616-336-4711",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6am to 10pm, 7 days a week",
+"forklift": false,
+"cargo_handling": true,
+"street": "4514 Betty Ford Drive SE",
+"city": "Grand Rapids",
+"state": "MI",
+"zip": "49512",
+"website": "https://www.signatureaviation.com/locations/GRR",
+"notes": "Call-out available on request. Cargo loading comes from an older airport page, call to confirm it and forklift. Older listings show 5304 Ross Drive SE.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/GRR",
+"for": "phone, address, hours, call-out"
+},
+{
+"url": "https://www.grr.org/general-aviation",
+"for": "cargo loading and unloading (airport's page, about 2020)"
+}
+]
+},
+{
+"id": "d2739bb8-0237-503a-a823-b5060dc3dc93",
+"airport_icao": "KGSP",
+"name": "Cerulean Aviation (Air Cargo)",
+"phone": "864-655-5681",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours, 7 days a week",
+"forklift": false,
+"cargo_handling": true,
+"street": "3090 Tradeport Drive, Suite 2",
+"city": "Greer",
+"state": "SC",
+"zip": "29651",
+"website": "https://www.ceruleanaviation.com/air-cargo/",
+"notes": "Second number 864-848-6226. Handles palletized and loose freight and truck loading; no forklift spelled out, call to confirm. A 2019 airport plan showed 0400-2300 hours.",
+"sources": [
+{
+"url": "https://www.ceruleanaviation.com/air-cargo/",
+"for": "phone, address, hours, palletized and loose freight handling, truck loading and unloading"
+}
+]
+},
+{
+"id": "30fabf4b-f61a-5728-b971-2b9e04b6b949",
+"airport_icao": "KGSP",
+"name": "Cerulean Aviation (General Aviation)",
+"phone": "864-655-5221",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "2104 GSP Drive",
+"city": "Greer",
+"state": "SC",
+"zip": "29651",
+"website": "https://www.ceruleanaviation.com",
+"notes": "Run by the airport. Contacts page gives the office as 2000 GSP Drive, Suite 1. Customs fact sheet lists 864-655-5690 after hours and an older main number 864-848-6224.",
+"sources": [
+{
+"url": "https://www.ceruleanaviation.com/general-aviation/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KGSP/CERULEAN",
+"for": "address, phone"
+}
+]
+},
+{
+"id": "4b75c7c9-c13a-5976-8e7e-6682b3a0f6db",
+"airport_icao": "KHOU",
+"name": "Atlantic Aviation HOU",
+"phone": "713-644-6431",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, seven days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "7930 Airport Boulevard",
+"city": "Houston",
+"state": "TX",
+"zip": "77061",
+"website": "https://www.atlanticaviation.com/locations/hou/",
+"notes": "Forklift services listed; no capacity given.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/hou/",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "8e4e6480-eff3-5f8a-a944-d7e3f423aa49",
+"airport_icao": "KHOU",
+"name": "Galaxy FBO",
+"phone": "713-782-7878",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "8912 Paul B Koonce Street",
+"city": "Houston",
+"state": "TX",
+"zip": "77061",
+"website": "https://galaxyfbo.com/locations/khou/",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://galaxyfbo.com/locations/khou/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "701e3839-e250-56c9-8496-6834c0906e88",
+"airport_icao": "KHOU",
+"name": "Jet Aviation Houston",
+"phone": "713-358-9100",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "8620 W. Monroe Road",
+"city": "Houston",
+"state": "TX",
+"zip": "77061",
+"website": "https://www.jetaviation.com/location/houston/",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.jetaviation.com/location/houston/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "8440359f-201c-51d0-82bf-70919a2c2804",
+"airport_icao": "KHOU",
+"name": "Million Air Houston",
+"phone": "713-640-4000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7, 365 days a year",
+"forklift": false,
+"cargo_handling": null,
+"street": "7555 Ipswich Road",
+"city": "Houston",
+"state": "TX",
+"zip": "77061",
+"website": "https://www.millionair.com/locations/hou/",
+"notes": "Toll-free 888-589-9059. 713-640-4061 is the maintenance hot line. Handles aircraft up to a 757. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/hou/",
+"for": "phone, address, transport-size aircraft handling"
+}
+]
+},
+{
+"id": "56e65855-112e-535d-9499-52ea931c78fe",
+"airport_icao": "KHOU",
+"name": "Signature Aviation HOU",
+"phone": "713-353-5300",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "8402 Nelms Street",
+"city": "Houston",
+"state": "TX",
+"zip": "77061",
+"website": "https://www.signatureaviation.com/locations/HOU",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/HOU",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "3c150be8-7e79-511d-8af9-9e46f456ee00",
+"airport_icao": "KHOU",
+"name": "Wilson Air Center Houston",
+"phone": "713-649-8700",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24-hour operation (fueling)",
+"forklift": false,
+"cargo_handling": true,
+"street": "9000 Randolph Street",
+"city": "Houston",
+"state": "TX",
+"zip": "77061",
+"website": "https://wilsonair.com/hou-houston/",
+"notes": "Lists freight handling. Phone and address are from its own page; hours are from AirNav. Forklift not spelled out, call to confirm.",
+"sources": [
+{
+"url": "https://wilsonair.com/hou-houston/",
+"for": "phone, address"
+},
+{
+"url": "https://wilsonair.com/hou-primary-services/",
+"for": "freight handling"
+},
+{
+"url": "https://airnav.com/airport/KHOU/WILSON",
+"for": "24-hour fueling"
+}
+]
+},
+{
+"id": "010abc86-7eef-5711-9872-91689c2b4f89",
+"airport_icao": "KHPN",
+"name": "Atlantic Aviation HPN East (Hangar D3)",
+"phone": "914-761-3000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "184 Airport Rd, Hangar D3",
+"city": "White Plains",
+"state": "NY",
+"zip": "10604",
+"website": "https://www.atlanticaviation.com/locations/HPNE",
+"notes": "No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/HPNE",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "efce6151-6267-59fe-80ba-03c58eb33bd3",
+"airport_icao": "KHPN",
+"name": "Atlantic Aviation HPN West (Hangar T)",
+"phone": "914-328-9800",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun: 0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "67 Tower Road, Hangar T",
+"city": "White Plains",
+"state": "NY",
+"zip": "10604",
+"website": "https://www.atlanticaviation.com/locations/HPNW",
+"notes": "No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/HPNW",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "2aa58786-74f4-5e97-8924-e431c9833556",
+"airport_icao": "KHPN",
+"name": "Million Air White Plains",
+"phone": "914-946-0100",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "136 Tower Road, Hangar M",
+"city": "White Plains",
+"state": "NY",
+"zip": "10604",
+"website": "https://www.millionair.com/locations/hpn/",
+"notes": "No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/hpn/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "08f95126-0276-5692-a973-95113a0ce511",
+"airport_icao": "KHPN",
+"name": "Signature Aviation HPN East",
+"phone": "914-682-7770",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0600 to 2200, seven days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "2 Hangar Road, Box 1",
+"city": "White Plains",
+"state": "NY",
+"zip": "10604",
+"website": "https://www.signatureaviation.com/locations/HPN-E",
+"notes": "Own page lists 'Forklift'; no capacity published. The same page's FAQ says it closes at 9 pm, so confirm late arrivals. No cargo handling found. Call to confirm forklift.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/HPN-E",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "00816ac6-1c7f-5f0e-87d1-035243752494",
+"airport_icao": "KHPN",
+"name": "Signature Aviation HPN West",
+"phone": "914-428-3730",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "85 Tower Road",
+"city": "White Plains",
+"state": "NY",
+"zip": "10604",
+"website": "https://www.signatureaviation.com/locations/HPN-W",
+"notes": "Own page lists 'Forklift'; no capacity published. No cargo handling found. Call to confirm forklift.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/HPN-W",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "077bdd6b-2b5e-561f-8cd9-0347d4ec0ce7",
+"airport_icao": "KHRL",
+"name": "Gulf Aviation",
+"phone": "956-423-7317",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Monday - Friday 6am-9pm; Saturday/Sunday 7am-6pm",
+"forklift": false,
+"cargo_handling": null,
+"street": "5001 Bodenhamer Drive",
+"city": "Harlingen",
+"state": "TX",
+"zip": "78550",
+"website": "http://gulf-aviation.net",
+"notes": "Available outside those hours on request with advance notice. No fee published. Hours differ between every source and one fuel company page says 24/7: call ahead. Does airline ground handling and fuels freight carriers. No forklift mentioned.",
+"sources": [
+{
+"url": "https://flythevalley.com/general-aviation/",
+"for": "phone, services"
+},
+{
+"url": "https://www.airnav.com/airport/KHRL/GULF",
+"for": "phone, after-hours terms"
+},
+{
+"url": "https://www.globalair.com/airport/fbo-at-hrl-gulf-aviation-4441.aspx",
+"for": "hours"
+}
+]
+},
+{
+"id": "1aa0d4f6-aa0f-5c87-b8b0-f71a429055cb",
+"airport_icao": "KHRL",
+"name": "Sun Valley Aviation",
+"phone": "956-421-4545",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Monday - Friday 7 AM - 10 PM; Saturday/Sunday 7 AM - 7 PM",
+"forklift": false,
+"cargo_handling": null,
+"street": "1 Lodestar Avenue",
+"city": "Harlingen",
+"state": "TX",
+"zip": "78550",
+"website": "https://www.svatexas.com/",
+"notes": "Fueling offered 24/7. Extra charges may apply outside business hours; amount not published. A map site marks an old listing as closed; the airport and the FBO's own site both show it operating. No forklift or cargo handling mentioned.",
+"sources": [
+{
+"url": "https://www.svatexas.com/contact-us",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.svatexas.com/services",
+"for": "after-hours charges"
+}
+]
+},
+{
+"id": "91873b40-f868-5839-8ad9-5ba7b3ca269e",
+"airport_icao": "KHSV",
+"name": "Signature Aviation HSV",
+"phone": "256-772-9341",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "2000 Houston Goodson Way",
+"city": "Huntsville",
+"state": "AL",
+"zip": "35824",
+"website": "https://www.signatureaviation.com/locations/HSV",
+"notes": "Not applicable, open 24 hours. Listed on the location page. No capacity published. The airport's own page shows a different number, 256-772-2004. Signature's page shows 256-772-9341.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/HSV",
+"for": "phone, address, hours, forklift"
+},
+{
+"url": "https://portofhuntsville.com/airport/signature-aviation/",
+"for": "alternate phone"
+}
+]
+},
+{
+"id": "4b1f1783-7f15-53dd-a263-da20afd9b338",
+"airport_icao": "KHSV",
+"name": "Worldwide Flight Services (HSV cargo)",
+"phone": "256-870-4227",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": true,
+"street": "2846 Wall Triana Highway, Suite B",
+"city": "Huntsville",
+"state": "AL",
+"zip": "35824",
+"website": "https://portofhuntsville.com/intermodal-cargo/air-cargo-service-providers/",
+"notes": "Located at the International Intermodal Center. Second number listed by both sources: 786-740-7424. The airport's general cargo line is 256-772-9395 and is published as staffed 24 hours a day.",
+"sources": [
+{
+"url": "https://portofhuntsville.com/intermodal-cargo/air-cargo-service-providers/",
+"for": "phone, listed as the air cargo ground handler"
+},
+{
+"url": "https://www.wfs.aero/locations/huntsville-us/",
+"for": "address, second phone"
+},
+{
+"url": "https://www.portofhuntsville.com/air-cargo/",
+"for": "airport cargo line 256-772-9395, staffed 24/7"
+}
+]
+},
+{
+"id": "ca69f91f-055f-518a-b416-a0f73a181457",
+"airport_icao": "KIAD",
+"name": "Atlantic Aviation IAD",
+"phone": "703-661-0150",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "23411 Autopilot Drive",
+"city": "Dulles",
+"state": "VA",
+"zip": "20166",
+"website": "https://www.atlanticaviation.com/locations/IAD",
+"notes": "Alternate number 800-926-0150. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/IAD",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.globalair.com/articles/atlantic-aviation-opens-fbo-at-washington-dulles-international-airport/5956",
+"for": "took over the Jet Aviation facility"
+}
+]
+},
+{
+"id": "e68b83e7-632c-5027-b43d-9e4d3ecf77a7",
+"airport_icao": "KIAD",
+"name": "Signature Aviation IAD",
+"phone": "703-572-0001",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "23950 Wind Sock Drive, Suite 2000",
+"city": "Dulles",
+"state": "VA",
+"zip": "20166",
+"website": "https://www.signatureaviation.com/locations/IAD",
+"notes": "Own page: after-hours call-out does not apply here. AirNav lists 'Forklift'; no capacity published. Own page lists a belt loader and transport category handling. Forklift comes from AirNav; call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/IAD",
+"for": "phone, address, hours, ground equipment"
+},
+{
+"url": "https://www.airnav.com/airport/KIAD/SIGNATURE",
+"for": "forklift"
+}
+]
+},
+{
+"id": "1080df08-9f93-5e83-a09d-0eba2a0ab52a",
+"airport_icao": "KICT",
+"name": "Signature Aviation ICT",
+"phone": "316-522-2010",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1980 S Airport Road",
+"city": "Wichita",
+"state": "KS",
+"zip": "67209",
+"website": "https://www.signatureaviation.com/locations/ICT",
+"notes": "No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/ICT",
+"for": "address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KICT/SIGNATURE",
+"for": "phone"
+}
+]
+},
+{
+"id": "c12b5ddf-487c-59d7-9a08-365628b6bd78",
+"airport_icao": "KICT",
+"name": "Yingling Aviation",
+"phone": "316-943-3246",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "2010 S. Airport Road",
+"city": "Wichita",
+"state": "KS",
+"zip": "67209",
+"website": "https://yinglingaviation.com/contact",
+"notes": "Toll-free 800-835-0083. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://yinglingaviation.com/contact",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KICT/YINGLING",
+"for": "staffed 24/7"
+}
+]
+},
+{
+"id": "5e849628-eac3-5dac-bcc1-ab9250a66c26",
+"airport_icao": "KIND",
+"name": "Air General (IND cargo)",
+"phone": "317-270-5385",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Monday - Friday 05:00-20:00, Saturday 05:00-12:00, Sunday closed",
+"forklift": false,
+"cargo_handling": true,
+"street": "7899 S. Service Road, Suite R",
+"city": "Indianapolis",
+"state": "IN",
+"zip": "46241",
+"website": "",
+"notes": "Airline freight handler. The hours and phone are published for United Cargo shipments; charter freight not confirmed.",
+"sources": [
+{
+"url": "https://www.unitedcargo.com/en/us/learn/news/operational-bulletins/new-facility-address-at-IND.html",
+"for": "phone, address, hours (August 2024)"
+}
+]
+},
+{
+"id": "90712400-f3c3-512e-8641-fa250d63b1a2",
+"airport_icao": "KIND",
+"name": "Million Air Indianapolis",
+"phone": "317-554-8400",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "6921 Pierson Drive",
+"city": "Indianapolis",
+"state": "IN",
+"zip": "46241",
+"website": "https://www.millionair.com/locations/ind/",
+"notes": "Toll free 800-365-6734. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/ind/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://airnav.com/airport/KIND/MILLION_AIR",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "103d683d-529d-53d4-87e1-73b53cb6dc56",
+"airport_icao": "KIND",
+"name": "Signature Aviation IND",
+"phone": "317-248-4900",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "6390 Turner Drive",
+"city": "Indianapolis",
+"state": "IN",
+"zip": "46241",
+"website": "https://www.signatureaviation.com/locations/IND",
+"notes": "Not applicable, open 24 hours. A forklift was not found on this location's page: call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/IND",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "52369e43-8cb9-5491-8cb0-688abb270887",
+"airport_icao": "KIND",
+"name": "Worldwide Flight Services (IND cargo)",
+"phone": "317-771-8740",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": true,
+"street": "7001 Pierson Drive",
+"city": "Indianapolis",
+"state": "IN",
+"zip": "46241",
+"website": "https://www.wfs.aero/locations/indianapolis-us/",
+"notes": "Sources disagree on this one. Call before relying on it. Location page looks about four years old. Second site: 7800 Col. H. Weir Cook Memorial Drive, 317-409-4500. The airport's list shows 317-391-4205. No hours published. Confirm before use.",
+"sources": [
+{
+"url": "https://www.wfs.aero/locations/indianapolis-us/",
+"for": "phones, addresses, cargo"
+},
+{
+"url": "https://www.wfs.aero/our-network/",
+"for": "ground, cargo and ramp services"
+},
+{
+"url": "https://www.ind.com/business/airport-service-providers",
+"for": "airport listing, different phone"
+}
+]
+},
+{
+"id": "ecf96bba-27d5-57a0-90de-30ff97207717",
+"airport_icao": "KJAN",
+"name": "Atlantic Aviation JAN",
+"phone": "601-939-9366",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun: 0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "120 North Hangar Drive",
+"city": "Jackson",
+"state": "MS",
+"zip": "39208",
+"website": "https://www.atlanticaviation.com/locations/JAN",
+"notes": "On-call service with prior arrangement. No fee published. Directories conflict: one shows 24 hours, one shows phone 601-939-5212. Page lists ground services but not cargo or a forklift: call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/JAN",
+"for": "phone, address, hours, on-call terms"
+}
+]
+},
+{
+"id": "f508c89f-efdf-55ea-b528-55e77e66e27c",
+"airport_icao": "KJAX",
+"name": "Sheltair JAX",
+"phone": "904-741-0904",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "14600 Whirlwind Ave",
+"city": "Jacksonville",
+"state": "FL",
+"zip": "32218",
+"website": "https://www.sheltairaviation.com/locations/jax/",
+"notes": "A directory also lists an after-hours line, 904-885-9602, not found on their own page. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.sheltairaviation.com/locations/jax/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "89e11ec3-7422-5cb6-ae58-7ead7e5bbf42",
+"airport_icao": "KJAX",
+"name": "Signature Aviation JAX",
+"phone": "904-741-2201",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "14700 Yonge Drive",
+"city": "Jacksonville",
+"state": "FL",
+"zip": "32218",
+"website": "https://www.signatureaviation.com/locations/JAX",
+"notes": "An older Signature page for this location lists 'Fork Lift' and 'Belt Loader'; no capacity published. The current Signature page does not list a forklift, only the older one does. Call to confirm forklift. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/JAX",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.signatureaviation.com/fbo-pages/1231-P73/",
+"for": "forklift, belt loader"
+}
+]
+},
+{
+"id": "ef9fa526-d879-5f76-bfa8-7c1d2e01fd64",
+"airport_icao": "KJFK",
+"name": "AGI Cargo (formerly Alliance Ground International)",
+"phone": "",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": true,
+"street": "Building 22, JFK Airport",
+"city": "Jamaica",
+"state": "NY",
+"zip": "11430",
+"website": "https://agi.aero/",
+"notes": "No JFK phone published. Corporate office in Miami is 305-740-3252. Also at Buildings 21 and 86.",
+"sources": [
+{
+"url": "https://agi.aero/?p=4306",
+"for": "JFK buildings 21, 22 and 86, freighter and charter handling"
+},
+{
+"url": "https://agi.aero/privacy-policy/",
+"for": "corporate phone"
+}
+]
+},
+{
+"id": "b977cec0-83dc-5422-819c-a490209be3d2",
+"airport_icao": "KJFK",
+"name": "Modern Aviation JFK",
+"phone": "347-566-6620",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "145 General Aviation Way (Building 145)",
+"city": "Jamaica",
+"state": "NY",
+"zip": "11430",
+"website": "https://modern-aviation.com/new-york-city-jfk/",
+"notes": "Page says it supports commercial aircraft. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://modern-aviation.com/new-york-city-jfk/",
+"for": "phone, address, hours, ground handling"
+},
+{
+"url": "https://www.flightaware.com/resources/airport/KJFK/services/FBO/Modern_Aviation",
+"for": "narrow and wide body handling"
+}
+]
+},
+{
+"id": "961d7b93-afc4-554a-a299-019d500c7b49",
+"airport_icao": "KJFK",
+"name": "Worldwide Flight Services (JFK cargo)",
+"phone": "718-880-3509",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": true,
+"street": "Building 78, Cargo Area D",
+"city": "Jamaica",
+"state": "NY",
+"zip": "11430",
+"website": "https://www.wfs.aero/locations/jfk-new-york-us/",
+"notes": "Several JFK buildings: 78 (718-880-3509), 151 (718-928-2904), 66 (718-751-5106), 73 (516-220-2011). Region office 718-244-0900. No hours published. Page is dated.",
+"sources": [
+{
+"url": "https://www.wfs.aero/locations/jfk-new-york-us/",
+"for": "phones and buildings"
+},
+{
+"url": "https://www.wfs.aero/wp-content/uploads/2023/02/PRESS-RELEASE-SF-Airlines-chooses-WFS-to-handle-new-747F-scheduled-cargo-services-at-New-York-JFK.pdf",
+"for": "freighter handling"
+}
+]
+},
+{
+"id": "d37a132b-1440-5b11-8590-75f8612b23d1",
+"airport_icao": "KJWN",
+"name": "Contour Flight Support",
+"phone": "615-350-5000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24 hours, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "110 Tune Airport Drive",
+"city": "Nashville",
+"state": "TN",
+"zip": "37209",
+"website": "https://www.contouraviation.com/fbo",
+"notes": "The 8am to 5pm weekday hours seen online are for maintenance, not the FBO. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.contouraviation.com/fbo",
+"for": "phone, address"
+},
+{
+"url": "https://flynashville.com/nashville-airport-authority/john-c-tune-airport",
+"for": "phone, FBO staff available 24/7"
+},
+{
+"url": "https://www.airnav.com/airport/KJWN/CONTOUR_FLIGHT_SUPPORT",
+"for": "24-hour FBO and fueling"
+}
+]
+},
+{
+"id": "be51fa95-c028-5920-ba25-2d58743c9581",
+"airport_icao": "KLAX",
+"name": "Atlantic Aviation LAX",
+"phone": "310-258-9884",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": true,
+"cargo_handling": true,
+"street": "6411 W. Imperial Highway",
+"city": "Los Angeles",
+"state": "CA",
+"zip": "90045",
+"website": "https://www.atlanticaviation.com/locations/lax/",
+"notes": "Own page: 'charter, international, cargo, ground handling and forklift services'; no capacity published. LAX needs prior permission to land; request it on the same number.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/lax/",
+"for": "phone, address, hours, cargo handling, forklift, prior permission"
+}
+]
+},
+{
+"id": "d429eddf-bb90-5ab1-9864-52c0ec581dc1",
+"airport_icao": "KLAX",
+"name": "Signature Aviation LAX",
+"phone": "310-304-2970",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "6201 W Imperial Hwy",
+"city": "Los Angeles",
+"state": "CA",
+"zip": "90045",
+"website": "https://www.signatureaviation.com/locations/LAX",
+"notes": "Own page and AirNav list 'Forklift'; no capacity published. Phone conflict: own page 310-304-2970, AirNav 310-410-9605. Test both before using on a quote. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/LAX",
+"for": "phone, address, hours, forklift"
+},
+{
+"url": "https://www.airnav.com/airport/KLAX/SIGNATURE",
+"for": "forklift, belt loader, second phone"
+}
+]
+},
+{
+"id": "09b8c986-c0eb-5926-abe5-59c9fcaab826",
+"airport_icao": "KLEX",
+"name": "Signature Aviation LEX",
+"phone": "859-255-7724",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "4308 Hangar Drive",
+"city": "Lexington",
+"state": "KY",
+"zip": "40510",
+"website": "https://www.signatureaviation.com/locations/LEX",
+"notes": "Own page lists 'Forklift' and a belt loader; no capacity published. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/LEX",
+"for": "hours, address, forklift"
+},
+{
+"url": "https://www.bluegrassairport.com/fixed-base-operator-fbo/",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "3d9a6a2f-f1a4-5338-9883-99922fdfb892",
+"airport_icao": "KLEX",
+"name": "WestLEX",
+"phone": "859-425-3230",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Every day 7:00 am to 8:00 pm",
+"forklift": false,
+"cargo_handling": null,
+"street": "4464 Gumbert Road",
+"city": "Lexington",
+"state": "KY",
+"zip": "40510",
+"website": "https://www.bluegrassairport.com/westlex/",
+"notes": "Self-service fuel is available 24 hours. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.bluegrassairport.com/westlex/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "6c3bd3e4-d557-5c7e-aa76-1ed0231c9069",
+"airport_icao": "KLFT",
+"name": "Signature Aviation LFT",
+"phone": "337-234-3100",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "123 Grissom Drive",
+"city": "Lafayette",
+"state": "LA",
+"zip": "70508",
+"website": "https://www.signatureaviation.com/locations/LFT",
+"notes": "Not applicable, open 24 hours. A forklift is not on this location's list, though Signature lists one at other airports: call to confirm. One directory shows 6am to 10pm on weekdays.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/LFT",
+"for": "phone, address, hours"
+},
+{
+"url": "https://lftairport.com/general-aviation/",
+"for": "airport page, phone, address"
+}
+]
+},
+{
+"id": "cf52e101-8827-5f1e-9408-1c63466c3c55",
+"airport_icao": "KLIT",
+"name": "Atlantic Aviation LIT",
+"phone": "501-376-7777",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun: 0500-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "2400 David Grundfest Jr. Drive, Building 500A",
+"city": "Little Rock",
+"state": "AR",
+"zip": "72206",
+"website": "https://www.atlanticaviation.com/locations/LIT",
+"notes": "On-call service with prior arrangement. No fee published. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/LIT",
+"for": "phone, address, hours, on-call terms"
+}
+]
+},
+{
+"id": "57e7cc71-47e8-5d6e-a095-b8291d8c6499",
+"airport_icao": "KLIT",
+"name": "Signature Aviation LIT",
+"phone": "501-374-6582",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "2401 Crisp Drive",
+"city": "Little Rock",
+"state": "AR",
+"zip": "72202",
+"website": "https://www.signatureaviation.com/locations/LIT",
+"notes": "Not applicable, open 24 hours. Listed on the location page. No capacity published. Cargo handling is not mentioned on the page.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/LIT",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "2f4b2e6c-413e-5876-b84c-d14a96ed6ac2",
+"airport_icao": "KMAF",
+"name": "Signature Aviation MAF",
+"phone": "432-563-2033",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "9500 North Service Road",
+"city": "Midland",
+"state": "TX",
+"zip": "79711",
+"website": "https://www.signatureaviation.com/locations/MAF",
+"notes": "The forklift shown on many other Signature pages is not on this one. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MAF",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "9a42b7ad-f8b8-5d91-8736-f5a947e04e61",
+"airport_icao": "KMBS",
+"name": "Avflight Saginaw",
+"phone": "989-695-1878",
+"after_hours_phone": "800-227-7907",
+"is_24hr": false,
+"hours": "0500-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "8430 Garfield Road, Hangar 4",
+"city": "Freeland",
+"state": "MI",
+"zip": "48623",
+"website": "https://www.avflight.com/network/freeland-mi-kmbs/",
+"notes": "On call 2200-0500, $250 call-out fee. AirportGuide mentions freight handling, but the FBO's own page does not. Call to confirm cargo and forklift.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/freeland-mi-kmbs/",
+"for": "phone, address, hours, call-out fee"
+},
+{
+"url": "https://mbsairport.org/fixed-base-operator/",
+"for": "hours, on-call number"
+}
+]
+},
+{
+"id": "623c0886-2879-56ec-8619-3838eea0fc25",
+"airport_icao": "KMCI",
+"name": "Signature Aviation MCI",
+"phone": "816-243-6440",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "880 Mexico City Avenue",
+"city": "Kansas City",
+"state": "MO",
+"zip": "64153",
+"website": "https://www.signatureaviation.com/locations/MCI",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MCI",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "d96d6c3e-ccf0-5bfa-981b-d2ee9646cad1",
+"airport_icao": "KMDH",
+"name": "Flightline",
+"phone": "618-529-3377",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Daily 7am to 8pm, 7am to 7pm on weekends",
+"forklift": false,
+"cargo_handling": null,
+"street": "634 N Airport Road",
+"city": "Murphysboro",
+"state": "IL",
+"zip": "62966",
+"website": "https://www.flightline1.com/",
+"notes": "Own site: staff available after hours with prior notice. AirNav: call-out fee may apply. Directories say 7am-7pm every day; own page is about four years old. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.flightline1.com/about/",
+"for": "hours, after hours"
+},
+{
+"url": "https://airnav.com/airport/KMDH/FLIGHTLINE",
+"for": "phone, address, call-out fee"
+},
+{
+"url": "https://www.globalair.com/airport/fbo-at-mdh-flightline-2328.aspx",
+"for": "second set of hours"
+}
+]
+},
+{
+"id": "5d1bb226-b7a9-5f8c-86f8-10ff32ac9eda",
+"airport_icao": "KMDT",
+"name": "Avflight Harrisburg",
+"phone": "717-944-4666",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 Hours / 7 Days a week",
+"forklift": false,
+"cargo_handling": true,
+"street": "3 Terminal Drive",
+"city": "Middletown",
+"state": "PA",
+"zip": "17057",
+"website": "https://www.avflight.com/network/middletown-pa-kmdt/",
+"notes": "Cargo handling comes from AirNav. Address conflict: an older airport page gives 517 Airport Drive. Confirm truck gate. No forklift found.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/middletown-pa-kmdt/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KMDT/AVFLIGHT",
+"for": "cargo handling"
+},
+{
+"url": "https://www.flyhia.com/about-hia/general-aviation/",
+"for": "second address"
+}
+]
+},
+{
+"id": "a92e36a6-51a7-532d-9fa6-180a098878ce",
+"airport_icao": "KMEM",
+"name": "Signature Aviation MEM",
+"phone": "901-345-4700",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6am to 10pm, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "2488 Winchester Road",
+"city": "Memphis",
+"state": "TN",
+"zip": "38116",
+"website": "https://www.signatureaviation.com/locations/MEM",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MEM",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "5fb26834-8284-5bd5-83bb-35a1bcd0eb62",
+"airport_icao": "KMEM",
+"name": "Wilson Air Center Memphis",
+"phone": "901-345-2992",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24/7",
+"forklift": false,
+"cargo_handling": true,
+"street": "2930 Winchester Road",
+"city": "Memphis",
+"state": "TN",
+"zip": "38118",
+"website": "https://wilsonair.com/mem-memphis/",
+"notes": "Lists freight handling as a service. Forklift not spelled out, call to confirm.",
+"sources": [
+{
+"url": "https://wilsonair.com/mem-memphis/",
+"for": "24/7, address"
+},
+{
+"url": "https://wilsonair.com/contact/",
+"for": "phone, toll-free 888-444-0319"
+},
+{
+"url": "https://wilsonair.com/primary-services/",
+"for": "freight handling"
+}
+]
+},
+{
+"id": "c3a8192b-3aa8-5397-a7e6-62a00f5934d9",
+"airport_icao": "KMGM",
+"name": "Montgomery Aviation",
+"phone": "334-288-7334",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "4525 Selma Highway",
+"city": "Montgomery",
+"state": "AL",
+"zip": "36108",
+"website": "http://montgomeryaviation.com/",
+"notes": "Toll free 800-392-8044. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.airnav.com/airport/KMGM/MONTGOMERY_AV",
+"for": "phone, hours"
+},
+{
+"url": "https://flymgm.com/wp-content/uploads/2026/05/MGM-FBO-RFP-NOTICE-TERMINATION-OF-PROCESS.pdf",
+"for": "FBO bid process ended without award"
+}
+]
+},
+{
+"id": "0c2cbdd2-ca25-532d-9445-feed68f9e66e",
+"airport_icao": "KMHT",
+"name": "Signature Aviation MHT",
+"phone": "603-782-0151",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1 Garside Way",
+"city": "Manchester",
+"state": "NH",
+"zip": "03103",
+"website": "https://www.signatureaviation.com/locations/MHT",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MHT",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "708c5c76-26be-5b06-88fe-7f8d96baeb19",
+"airport_icao": "KMKE",
+"name": "Avflight Milwaukee",
+"phone": "414-800-1590",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0400-2200 Daily",
+"forklift": false,
+"cargo_handling": true,
+"street": "401 East Layton Ave",
+"city": "Milwaukee",
+"state": "WI",
+"zip": "53207",
+"website": "https://www.avflight.com/network/milwaukee-wi-kmke/",
+"notes": "AirNav: call-out available outside those hours; no fee published. No forklift found; call to confirm.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/milwaukee-wi-kmke/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KMKE/AVFLIGHT",
+"for": "call-out"
+},
+{
+"url": "https://www.mitchellairport.com/cargo",
+"for": "listed by the airport as a cargo service provider"
+}
+]
+},
+{
+"id": "a46362a0-3c9a-55aa-b315-3bce890ed813",
+"airport_icao": "KMKE",
+"name": "Jet Aviation Milwaukee",
+"phone": "414-348-5900",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon - Sun: 05:00 - 21:00",
+"forklift": false,
+"cargo_handling": null,
+"street": "504 E Citation Way",
+"city": "Milwaukee",
+"state": "WI",
+"zip": "53207",
+"website": "https://www.jetaviation.com/location/milwaukee-usa/",
+"notes": "Formerly Jet IN. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.jetaviation.com/location/milwaukee-usa/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "1933eb90-438e-5c68-8f9f-ab348cd8b423",
+"airport_icao": "KMKE",
+"name": "Signature Aviation MKE",
+"phone": "414-747-5100",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "923 East Layton Avenue",
+"city": "Milwaukee",
+"state": "WI",
+"zip": "53207",
+"website": "https://www.signatureaviation.com/locations/MKE",
+"notes": "AirNav lists a belt loader. The forklift shown on many other Signature pages is not on this one. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MKE",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KMKE/SIGNATURE",
+"for": "belt loader"
+}
+]
+},
+{
+"id": "0e89d398-ae33-55c6-8902-bbc7742aa41c",
+"airport_icao": "KMLI",
+"name": "Elliott Aviation",
+"phone": "309-799-3183",
+"after_hours_phone": "309-737-6554",
+"is_24hr": false,
+"hours": "6:00 AM to 10:00 PM weekdays, 8:00 AM to 4:00 PM weekends",
+"forklift": false,
+"cargo_handling": null,
+"street": "6601 74th Ave.",
+"city": "Milan",
+"state": "IL",
+"zip": "61264",
+"website": "https://www.elliottaviation.com/locations-mro-services/mli-moline/",
+"notes": "After-hours service fee $150 (AirNav). After-hours line service number is from an older Elliott page. Toll-free 800-447-6711. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.elliottaviation.com/locations-mro-services/mli-moline/",
+"for": "phone, hours"
+},
+{
+"url": "https://www.elliottaviation.com/?p=648",
+"for": "address, after-hours number"
+},
+{
+"url": "https://www.airnav.com/airport/KMLI/ELLIOTT",
+"for": "hours, after-hours fee"
+}
+]
+},
+{
+"id": "c3e5cf12-4fd5-5ed1-94ba-05b51b34291a",
+"airport_icao": "KMLI",
+"name": "QCIA Airport Services",
+"phone": "309-314-1271",
+"after_hours_phone": "309-912-3230",
+"is_24hr": false,
+"hours": "Forklift shipments: 8 a.m. to 10 p.m. including weekends and holidays; Jet-A fueling 0430-2200 daily. Airport cargo page also says 24/7 availability.",
+"forklift": true,
+"cargo_handling": true,
+"street": "2200 69th Ave",
+"city": "Moline",
+"state": "IL",
+"zip": "61265",
+"website": "https://www.qcairport.com/airport-business-home/airport-business/air-cargo-services/",
+"notes": "Airport page lists 309-912-3230 as 'Charter Operations Supervisor 24/7'. After-hours fee $250 on forklift shipments, $100 on hand-carry. Per event: $500 up to 5 pallets, $750 for 6-10 pallets, $1000 for 10+ pallets, plus $250 after-hours fee. Hand-carry, 5 or fewer boxes: $150, plus $100 after hours. No lift capacity published. 24-hour flag left open because the airport page gives normal hours and also says 24/7 availability; the after-hours fee suggests they will come out. A pilot review says they call themselves not technically an FBO. A directory also shows a fueler duty phone, 309-429-9682, not confirmed on the airport's site.",
+"sources": [
+{
+"url": "https://www.qcairport.com/airport-business-home/airport-business/air-cargo-services/",
+"for": "cargo handling, forklift, rates, hours, phone"
+},
+{
+"url": "https://qcairport.com/charters",
+"for": "24/7 contact number"
+},
+{
+"url": "https://www.airnav.com/airport/KMLI/AIRPORT_SVCS",
+"for": "both phone numbers, fueling hours"
+}
+]
+},
+{
+"id": "31d22aa2-6213-5019-8d96-43248a6a859b",
+"airport_icao": "KMLU",
+"name": "Avflight Monroe",
+"phone": "318-387-0222",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "M-F 0600-2200, S-S 0600-2000",
+"forklift": false,
+"cargo_handling": null,
+"street": "5410 Operations Rd",
+"city": "Monroe",
+"state": "LA",
+"zip": "71203",
+"website": "https://www.avflight.com/network/monroe-la-kmlu/",
+"notes": "No after-hours terms found; ask when calling. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/monroe-la-kmlu/",
+"for": "address, hours"
+},
+{
+"url": "https://www.airnav.com/airport/KMLU/AVFLIGHT",
+"for": "phone, hours"
+}
+]
+},
+{
+"id": "c1923dfc-7ecf-54b2-b7a9-8e507731288a",
+"airport_icao": "KMOB",
+"name": "Signature Aviation MOB",
+"phone": "251-633-5000",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "5am to 10pm, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "371 Flave Pierce Road",
+"city": "Mobile",
+"state": "AL",
+"zip": "36608",
+"website": "https://www.signatureaviation.com/locations/MOB",
+"notes": "Call-out available on request. No fee published. 8400 Airport Boulevard is also shown for the same FBO. One directory says 24/7; Signature's page says 5am to 10pm. No forklift listed: call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MOB",
+"for": "phone, address, hours, call-out"
+},
+{
+"url": "https://airnav.com/airport/KMOB/SIGNATURE",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "ad61ca16-a317-560a-a2e9-7e7e225e5448",
+"airport_icao": "KMPV",
+"name": "Vermont Flying Service",
+"phone": "802-223-2221",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": null,
+"street": "1979 Airport Rd",
+"city": "Barre",
+"state": "VT",
+"zip": "05641",
+"website": "https://vtrans.vermont.gov/node/259",
+"notes": "No FBO hours found. One directory gives 2000 Airport Rd. Town shows as Barre or Berlin depending on the source. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://vtrans.vermont.gov/node/259",
+"for": "phone, address"
+},
+{
+"url": "https://www.flightaware.com/resources/airport/KMPV/services/FBO/Vermont_Flying_Service",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "0b93a198-f305-5793-8e15-fc1e814c920d",
+"airport_icao": "KMSN",
+"name": "Wisconsin Aviation - Madison",
+"phone": "608-268-5000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "OPEN 24/7/365",
+"forklift": false,
+"cargo_handling": null,
+"street": "3606 Corben Court",
+"city": "Madison",
+"state": "WI",
+"zip": "53704",
+"website": "https://www.wisconsinaviation.com/FBO-Madison",
+"notes": "Toll-free 800-594-5359. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.wisconsinaviation.com/FBO-Madison/contact",
+"for": "phone, address"
+},
+{
+"url": "https://www.wisconsinaviation.com/FBO-Madison/fuel",
+"for": "hours"
+}
+]
+},
+{
+"id": "27e3bd08-5231-5e31-b697-7b94ea1a929c",
+"airport_icao": "KMSP",
+"name": "Signature Aviation MSP",
+"phone": "612-726-5700",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "3800 East 70th Street",
+"city": "Minneapolis",
+"state": "MN",
+"zip": "55450",
+"website": "https://www.signatureaviation.com/locations/MSP",
+"notes": "Own page: after-hours call-out does not apply here. Own page lists 'Forklift'; no capacity published. Own page also lists transport category handling. Cargo handling not listed.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MSP",
+"for": "phone, address, hours, forklift"
+},
+{
+"url": "https://www.mspairport.com/business-at-msp/general-aviation",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "b1aac238-7a3a-51c8-b737-513ceb5a72f4",
+"airport_icao": "KMSY",
+"name": "Atlantic Aviation MSY",
+"phone": "504-466-1700",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "749 Lockheed Drive",
+"city": "Kenner",
+"state": "LA",
+"zip": "70062",
+"website": "https://www.atlanticaviation.com/locations/MSY",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/MSY",
+"for": "phone, address, hours"
+},
+{
+"url": "https://flymsy.com/business/air-service/general-aviation/",
+"for": "airport's listing"
+}
+]
+},
+{
+"id": "a2bc501e-f763-5c86-b977-94c7aa613c53",
+"airport_icao": "KMSY",
+"name": "Signature Aviation MSY",
+"phone": "504-468-7722",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "2200 Aberdeen Street",
+"city": "Kenner",
+"state": "LA",
+"zip": "70062",
+"website": "https://www.signatureaviation.com/locations/MSY",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/MSY",
+"for": "phone, address, hours"
+},
+{
+"url": "https://flymsy.com/business/air-service/general-aviation/",
+"for": "airport's listing, phone, address"
+}
+]
+},
+{
+"id": "ef4b7700-98fe-5e2d-8873-aeb7f700662b",
+"airport_icao": "KNQA",
+"name": "Millington-Memphis Airport FBO",
+"phone": "901-873-3835",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Monday - Friday 7 a.m. - 9 p.m., Saturday/Sunday 7 a.m. - 7 p.m.",
+"forklift": false,
+"cargo_handling": null,
+"street": "8182 Hornet Avenue",
+"city": "Millington",
+"state": "TN",
+"zip": "38053",
+"website": "https://millingtonairport.com/pilot-information/",
+"notes": "Fuel desk is published as 901-873-FUEL (901-873-3835 is the same number in digits). AirNav shows a 6am start. The street address is the airport's own; no separate FBO building address was found. After-hours terms, forklift and cargo handling not published: call to confirm.",
+"sources": [
+{
+"url": "https://millingtonairport.com/contact-us/",
+"for": "phone, address"
+},
+{
+"url": "https://millingtonairport.com/pilot-information/",
+"for": "fuel desk phone, airport is the FBO"
+},
+{
+"url": "https://millingtonairport.com/wp-content/uploads/2025/04/RFP-FY2025-03-19RCL-Response-to-Questions.pdf",
+"for": "hours, 2025"
+}
+]
+},
+{
+"id": "58cf6d8a-6cde-5e82-9cd5-520ab475a887",
+"airport_icao": "KOLD",
+"name": "City of Old Town (airport)",
+"phone": "207-827-7175",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0700-1600 local; closed Sunday",
+"forklift": false,
+"cargo_handling": null,
+"street": "100 Airport Road",
+"city": "Old Town",
+"state": "ME",
+"zip": "04468",
+"website": "https://old-town.org/airport",
+"notes": "Self-serve fuel 24 hours with a credit card. No call-out terms published. FlightAware shows 8am to 5pm (old). City line is 207-827-3965. No forklift or cargo handling mentioned: call first.",
+"sources": [
+{
+"url": "https://acukwik.com/Airport-Info/KOLD",
+"for": "hours"
+},
+{
+"url": "https://www.airnav.com/airport/KOLD",
+"for": "phone, address, closed Sunday, self-serve fuel"
+},
+{
+"url": "https://old-town.org/airport",
+"for": "fuel available"
+}
+]
+},
+{
+"id": "f829f322-d1c3-5513-8b43-e861cf32ee07",
+"airport_icao": "KOMA",
+"name": "Atlantic Aviation OMA",
+"phone": "402-422-6633",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "3737 Orville Plaza",
+"city": "Omaha",
+"state": "NE",
+"zip": "68110",
+"website": "https://www.atlanticaviation.com/locations/OMA",
+"notes": "Not applicable, open 24 hours. Customs office is in the same building. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/OMA",
+"for": "phone, address, hours"
+},
+{
+"url": "https://cbp.gov/sites/default/files/2024-11/koma_ga_airport_fact_sheet_20241125.pdf",
+"for": "customs office is attached to this FBO; shows a different phone, 402-345-0361"
+}
+]
+},
+{
+"id": "81e77434-105c-5f2e-a672-7214a4c18d2d",
+"airport_icao": "KOMA",
+"name": "Signature Aviation OMA",
+"phone": "402-422-6789",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "3636 Wilbur Plaza",
+"city": "Omaha",
+"state": "NE",
+"zip": "68110",
+"website": "https://www.signatureaviation.com/locations/OMA",
+"notes": "Not applicable, open 24 hours. A forklift is not on this location's list, though Signature lists one at other airports: call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/OMA",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "b631f28a-48ac-5256-9288-0f5cce8b9f53",
+"airport_icao": "KORD",
+"name": "Alliance Ground International (AGI) ORD",
+"phone": "",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sat 0800-2200, Sun 0800-1700 (warehouse desk)",
+"forklift": false,
+"cargo_handling": true,
+"street": "836 Patton Drive",
+"city": "Chicago",
+"state": "IL",
+"zip": "60666",
+"website": "https://agi.aero",
+"notes": "Sources disagree on this one. Call before relying on it. Phone left blank because sources disagree: 773-377-8187 ext. 2 (Qantas) or 773-894-3855 (Japan Airlines). Building has several towers and tenants. Call before sending a truck.",
+"sources": [
+{
+"url": "https://freight.qantas.com/en-us/freight-terminals/americas/chicago",
+"for": "address, hours, one phone number"
+},
+{
+"url": "https://www.jal.co.jp/jp/en/jalcargo/inter/locate/ord",
+"for": "address, a different phone number and hours"
+},
+{
+"url": "https://agi.aero/single-station/",
+"for": "freighter ramp handling"
+}
+]
+},
+{
+"id": "c6c32f58-bcd7-556f-8333-60a6d61facb9",
+"airport_icao": "KORD",
+"name": "Signature Aviation ORD",
+"phone": "773-686-7000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "825 Patton Drive",
+"city": "Chicago",
+"state": "IL",
+"zip": "60666",
+"website": "https://www.signatureaviation.com/locations/ORD",
+"notes": "Belt loader listed. No forklift or cargo service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/ORD",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.flychicago.com/ohare/myflight/FBO/pages/default.aspx",
+"for": "airport's listing, phone, address"
+}
+]
+},
+{
+"id": "5b45b3e0-fd88-5ff3-a6c7-13d1b7e19bd7",
+"airport_icao": "KORF",
+"name": "Signature Aviation ORF",
+"phone": "757-857-3463",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "6101 Burton Station Road",
+"city": "Norfolk",
+"state": "VA",
+"zip": "23502",
+"website": "https://www.signatureaviation.com/locations/ORF",
+"notes": "Not applicable, open 24 hours. Listed on the location page. No capacity published. Cargo handling is not mentioned on the page. Call to confirm forklift capacity.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/ORF",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "d58728d4-3895-5d16-87b1-49a04799768e",
+"airport_icao": "KORL",
+"name": "Atlantic Aviation ORL",
+"phone": "407-894-7331",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun: 0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "400 Herndon Ave",
+"city": "Orlando",
+"state": "FL",
+"zip": "32803",
+"website": "https://www.atlanticaviation.com/locations/orl",
+"notes": "On-call services with prior arrangements. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/orl",
+"for": "hours, address, on-call"
+},
+{
+"url": "https://www.airnav.com/airport/KORL/ATLANTIC",
+"for": "phone"
+}
+]
+},
+{
+"id": "51a829de-9703-5381-8e00-4698ad5ab413",
+"airport_icao": "KORL",
+"name": "Sheltair ORL",
+"phone": "407-392-0440",
+"after_hours_phone": "321-217-9701",
+"is_24hr": false,
+"hours": "0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "3051 East Livingston Street",
+"city": "Orlando",
+"state": "FL",
+"zip": "32803",
+"website": "https://www.sheltairaviation.com/locations/orl/",
+"notes": "On-call after hours for a fee (amount not published). AirNav shows the after-hours number as 347-217-9701; own page used. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.sheltairaviation.com/locations/orl/",
+"for": "phone, address, hours, after-hours number"
+}
+]
+},
+{
+"id": "d3128b88-7071-57b9-b77c-93410ba7610f",
+"airport_icao": "KOSC",
+"name": "Phoenix Aviation Services (Phoenix Flight Services)",
+"phone": "989-739-8486",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Conflict: own site and AirNav say fueling 24 hours a day; the airport listing says 0800-1700, with Sat-Sun on call",
+"forklift": false,
+"cargo_handling": null,
+"street": "5911 Mission Street",
+"city": "Oscoda",
+"state": "MI",
+"zip": "48750",
+"website": "https://www.phoenix-mi.com/phoenix-flight-services/",
+"notes": "Airport listing: weekends on call, phone the FBO at 989-739-8486. Do not treat as 24-hour until confirmed by phone. FlightAware shows 0700-1630. A state tourism page gives 4073 E Van Ettan St as the address. Second number: 989-739-7108 (parent company). They say cargo and freight companies are customers but list no cargo handling or forklift.",
+"sources": [
+{
+"url": "https://www.phoenix-mi.com/phoenix-flight-services/",
+"for": "phone, address, 24-hour fueling"
+},
+{
+"url": "https://oscairport.com/pilot-information/",
+"for": "phone"
+},
+{
+"url": "https://www.airnav.com/airport/KOSC",
+"for": "0800-1700 and weekend call-out"
+}
+]
+},
+{
+"id": "3b5116a7-fda5-5a19-9f15-938c1c8aeae5",
+"airport_icao": "KPHL",
+"name": "Atlantic Aviation PHL",
+"phone": "215-492-7060",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": true,
+"cargo_handling": null,
+"street": "8375 Enterprise Avenue",
+"city": "Philadelphia",
+"state": "PA",
+"zip": "19153",
+"website": "https://www.atlanticaviation.com/locations/phl/",
+"notes": "Forklift services listed; no capacity given.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/phl/",
+"for": "phone, address, hours, forklift and ground handling services"
+},
+{
+"url": "https://www.phl.org/business/general-aviation/fixed-base-operator",
+"for": "phone, address, operations manager line"
+}
+]
+},
+{
+"id": "3903a75f-8e58-5c53-b00c-8a322a9b92d5",
+"airport_icao": "KPHX",
+"name": "Cutter Aviation PHX",
+"phone": "602-273-1237",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "2802 East Old Tower Road",
+"city": "Phoenix",
+"state": "AZ",
+"zip": "85034",
+"website": "https://cutteraviation.com/fbo-services/airport-facility-locations-phx-phoenix-sky-harbor-az/",
+"notes": "Toll free 800-234-5382. Line and ground support 24/7 for aircraft up to airliner size; lists refueling for cargo aircraft but not cargo loading or a forklift: call to confirm.",
+"sources": [
+{
+"url": "https://cutteraviation.com/fbo-services/airport-facility-locations-phx-phoenix-sky-harbor-az/",
+"for": "address, hours"
+},
+{
+"url": "https://www.skyharbor.com/airport-business/on-airport-business/fbos/",
+"for": "phone"
+},
+{
+"url": "https://www.airnav.com/airport/KPHX/CUTTER",
+"for": "phone, ground support equipment"
+}
+]
+},
+{
+"id": "0cc2bf26-ecd6-5c7f-a193-6ac72e95fc9c",
+"airport_icao": "KPHX",
+"name": "Jackson Jet Center PHX",
+"phone": "602-273-3770",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": true,
+"street": "2710 East Old Tower Road",
+"city": "Phoenix",
+"state": "AZ",
+"zip": "85034",
+"website": "https://jacksonjetcenter.com/phoenix-az-phx-fbo",
+"notes": "The company's FAQ says the front desk runs 6am to 10pm and overnight ramp crew must be arranged ahead. Its two pages disagree on overnight staffing, so book ahead. Belt loaders and tugs shown; forklift not confirmed for Phoenix.",
+"sources": [
+{
+"url": "https://jacksonjetcenter.com/phoenix-az-phx-fbo",
+"for": "phone, address, hours, cargo and baggage handling"
+},
+{
+"url": "https://jacksonjetcenter.com/faq/",
+"for": "front desk hours, overnight terms"
+}
+]
+},
+{
+"id": "19ee44b1-7ec6-57f7-947d-03f0fc3a7a95",
+"airport_icao": "KPHX",
+"name": "Worldwide Flight Services (PHX cargo)",
+"phone": "480-698-9663",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "",
+"forklift": false,
+"cargo_handling": true,
+"street": "1251 S. 27th Street, Cargo Building C",
+"city": "Phoenix",
+"state": "AZ",
+"zip": "85034",
+"website": "https://www.wfs.aero/locations/phoenix-us/",
+"notes": "Second building: West Air Cargo, Building B21, 1329 S. 27th Street, 480-356-2038. No hours published. Page is over two years old.",
+"sources": [
+{
+"url": "https://www.wfs.aero/locations/phoenix-us/",
+"for": "phone, address, cargo handling"
+}
+]
+},
+{
+"id": "5a5c8e1a-c9e2-5a94-a4e0-fe3fff9fd056",
+"airport_icao": "KPIA",
+"name": "Byerly Aviation",
+"phone": "309-697-6300",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7 365 service",
+"forklift": false,
+"cargo_handling": true,
+"street": "6100 E.M. Dirksen Parkway",
+"city": "Peoria",
+"state": "IL",
+"zip": "61607",
+"website": "https://byerlyaviation.com",
+"notes": "AirNav: outside regular business hours by call-out, prior arrangement and/or a fee. Lists freight handling and charter handling. Own site says 24/7, AirNav says regular hours plus call-out, so call ahead overnight. Some listings write the street as 6100 W Everett M Dirksen Pkwy. Forklift not listed, call to confirm.",
+"sources": [
+{
+"url": "https://byerlyaviation.com/",
+"for": "phone, address, 24/7 service"
+},
+{
+"url": "https://www.airnav.com/airport/KPIA/BYERLY",
+"for": "after-hours call-out"
+},
+{
+"url": "https://byerlyaviation.com/fbo-services",
+"for": "freight handling"
+}
+]
+},
+{
+"id": "5c3f63a3-41ac-5598-ba47-f613976c05ff",
+"airport_icao": "KPNS",
+"name": "Innisfree Jet Center",
+"phone": "850-436-4500",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun 05:00-22:00 CT",
+"forklift": false,
+"cargo_handling": null,
+"street": "4343 Jerry L. Maygarden Road",
+"city": "Pensacola",
+"state": "FL",
+"zip": "32504",
+"website": "http://innisfreejetcenter.com",
+"notes": "By reservation ahead of time; call-out fee applies. Its amenities page and AirNav show 0600-2200. A pilot review says Pensacola Aviation Center bought it, but the airport's site still lists two separate FBOs. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://flypensacola.com/flying-into-pensacola-from-the-bahamas-mexico-canada-and-other-foreign-countries/",
+"for": "airport lists both FBOs"
+}
+]
+},
+{
+"id": "603c1470-1242-5330-9a30-b6cf117937e9",
+"airport_icao": "KPNS",
+"name": "Pensacola Aviation Center",
+"phone": "850-434-0636",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24 / 7",
+"forklift": false,
+"cargo_handling": null,
+"street": "4145 Jerry L. Maygarden Road",
+"city": "Pensacola",
+"state": "FL",
+"zip": "32504",
+"website": "https://www.pensacolaaviation.com",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.pensacolaaviation.com/html/webpages/line.html",
+"for": "hours"
+},
+{
+"url": "https://www.airnav.com/airport/KPNS/PENSACOLA_AV",
+"for": "phone, address, toll-free 800-874-6580"
+}
+]
+},
+{
+"id": "142aff9c-f277-5b55-a878-19400cb39774",
+"airport_icao": "KPVD",
+"name": "Atlantic Aviation PVD",
+"phone": "401-738-2600",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun: 0500-2400",
+"forklift": false,
+"cargo_handling": null,
+"street": "544 Airport Road",
+"city": "Warwick",
+"state": "RI",
+"zip": "02886",
+"website": "https://www.atlanticaviation.com/locations/pvd/",
+"notes": "On-call services with prior arrangements. Airport's page shows 0500-2300. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/pvd/",
+"for": "phone, address, hours, on-call service"
+},
+{
+"url": "https://flyri.com/t-f-green-airport/general-aviation-services-at-pvd/",
+"for": "airport's listing, hours 0500-2300"
+}
+]
+},
+{
+"id": "0922ab8b-d0de-5de3-a1d6-a182697267b1",
+"airport_icao": "KPWM",
+"name": "MAC Jets (Galaxy FBO from January 1, 2027)",
+"phone": "207-780-1811",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0500-midnight (FlightAware listing)",
+"forklift": false,
+"cargo_handling": null,
+"street": "100 Aviation Blvd",
+"city": "South Portland",
+"state": "ME",
+"zip": "04106",
+"website": "https://macairgroup.com/",
+"notes": "Name changes in days, so recheck the name, phone and hours after January 1. Hours are from a directory only. Toll-free 888-359-7600. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://macairgroup.com/contact-us",
+"for": "phone, address"
+},
+{
+"url": "https://macairgroup.com/news/galaxy-fbo",
+"for": "name change"
+},
+{
+"url": "https://portlandjetport.org/general-aviation",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "9a9f09c5-d597-53eb-b934-1c9088d25c82",
+"airport_icao": "KPWM",
+"name": "Northeast Air",
+"phone": "207-774-6318",
+"after_hours_phone": "855-315-4443",
+"is_24hr": false,
+"hours": "Line Counter Service Hours 5:30am-10:30pm daily",
+"forklift": false,
+"cargo_handling": null,
+"street": "1011 Westbrook Street",
+"city": "Portland",
+"state": "ME",
+"zip": "04102",
+"website": "https://northeastair.com/",
+"notes": "Own site lists 855-315-4443 as a 24-hour toll-free number. No call-out fee published. AirNav says 0530-2400 daily guaranteed; airport page used. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://northeastair.com/contact/",
+"for": "phone, 24-hour number, address"
+},
+{
+"url": "https://portlandjetport.org/general-aviation",
+"for": "hours"
+},
+{
+"url": "https://www.airnav.com/airport/KPWM/NORTHEAST_AIR",
+"for": "second set of hours"
+}
+]
+},
+{
+"id": "70620e56-207d-5007-ad18-30a951cc66a3",
+"airport_icao": "KRIC",
+"name": "Million Air Richmond",
+"phone": "804-222-3700",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "400 Portugee Road",
+"city": "Richmond",
+"state": "VA",
+"zip": "23250",
+"website": "https://www.millionair.com/locations/ric/",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/ric/",
+"for": "phone, address, hours"
+},
+{
+"url": "https://airnav.com/airport/KRIC/MILLION_AIR",
+"for": "phone, toll-free 800-962-5262"
+}
+]
+},
+{
+"id": "1db7c783-3f92-52d2-a960-9e9464db2eb5",
+"airport_icao": "KRIC",
+"name": "Richmond Jet Center",
+"phone": "804-226-7200",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Fueling 24 hours a day",
+"forklift": false,
+"cargo_handling": null,
+"street": "5745 Huntsman Road",
+"city": "Richmond",
+"state": "VA",
+"zip": "23250",
+"website": "https://www.ricjet.com",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.ricjet.com/",
+"for": "fueling hours, airline and charter ground handling"
+},
+{
+"url": "https://www.airnav.com/airport/KRIC/RICHMOND_JET_CENTER",
+"for": "phone, address, toll-free 800-296-2973"
+}
+]
+},
+{
+"id": "eb166276-d6b0-5751-be6b-7f51a03643e4",
+"airport_icao": "KROA",
+"name": "Signature Aviation ROA",
+"phone": "540-563-4401",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "22 Waypoint Drive NW",
+"city": "Roanoke",
+"state": "VA",
+"zip": "24012",
+"website": "https://www.signatureaviation.com/locations/ROA",
+"notes": "Own page: after-hours call-out does not apply here. Own page lists 'Forklift'; no capacity published. Own page also lists airstairs and transport category handling. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/ROA",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "d90de908-e742-5f0e-84fa-bc233594bd98",
+"airport_icao": "KROC",
+"name": "Avflight Rochester",
+"phone": "585-235-9040",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 Hours / 7 Days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1205 Scottsville Road",
+"city": "Rochester",
+"state": "NY",
+"zip": "14624",
+"website": "https://www.avflight.com/network/rochester-ny-kroc/",
+"notes": "Cargo is handled from Avflight's separate cargo building. One directory shows phone 585-328-5320. No forklift mentioned.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/rochester-ny-kroc/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "782b288d-5549-5f3f-8ee3-cdbd278cb199",
+"airport_icao": "KROC",
+"name": "Avflight Rochester Cargo",
+"phone": "585-235-0068",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "M-F: 0500-1900, Sat-Sun: Closed",
+"forklift": false,
+"cargo_handling": true,
+"street": "200 Freight Building Road",
+"city": "Rochester",
+"state": "NY",
+"zip": "14624",
+"website": "https://www.avflight.com/network/rochester-roc-cargo/",
+"notes": "General cargo, dangerous goods, screening, bonded warehouse, oversize and overweight cargo. No forklift mentioned.",
+"sources": [
+{
+"url": "https://www.avflight.com/network/rochester-roc-cargo/",
+"for": "phone, address, hours, cargo services"
+}
+]
+},
+{
+"id": "f920dd66-007a-56a3-a674-f1bcb9656c80",
+"airport_icao": "KROC",
+"name": "USAirports Flight Support",
+"phone": "585-527-6835",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7/365",
+"forklift": true,
+"cargo_handling": true,
+"street": "1295 Scottsville Road",
+"city": "Rochester",
+"state": "NY",
+"zip": "14624",
+"website": "https://www.usairports.com/fbo",
+"notes": "The company says its cargo handlers run forklifts, belt loaders, tugs and K-loaders. No capacity published. Best cargo fit found at this airport. Toll free 800-433-6870. Forklift is shown on the careers page, not the service list: call to confirm.",
+"sources": [
+{
+"url": "https://www.usairports.com/fbo",
+"for": "hours, narrow and wide body air cargo handling"
+},
+{
+"url": "https://www.usairports.com/careers",
+"for": "forklifts, K-loaders"
+},
+{
+"url": "https://www.aopa.org/destinations/business/14865",
+"for": "phone, hours"
+}
+]
+},
+{
+"id": "6cda6302-e2d3-5712-9c6b-4cce5c016fc0",
+"airport_icao": "KSAT",
+"name": "Million Air San Antonio",
+"phone": "210-828-8181",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": true,
+"cargo_handling": true,
+"street": "8901 Wetmore Road",
+"city": "San Antonio",
+"state": "TX",
+"zip": "78216",
+"website": "https://www.millionair.com/locations/sat/",
+"notes": "Forklift services listed; no capacity given.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/sat/",
+"for": "phone, address, hours, cargo handling, forklift"
+},
+{
+"url": "https://www.airnav.com/airport/KSAT/MILLION_AIR",
+"for": "phone, address"
+}
+]
+},
+{
+"id": "3860a28d-6c96-5098-b9b1-4438e9699eac",
+"airport_icao": "KSAT",
+"name": "Signature Aviation SAT North",
+"phone": "210-828-0551",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "557 Sandau Road",
+"city": "San Antonio",
+"state": "TX",
+"zip": "78216",
+"website": "https://www.signatureaviation.com/locations/SAT-N",
+"notes": "Belt loader listed. No forklift or cargo service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/SAT-N",
+"for": "phone, address, hours, belt loader"
+}
+]
+},
+{
+"id": "3075932a-4e29-57e9-a5fd-1898aef8681f",
+"airport_icao": "KSAT",
+"name": "Signature Aviation SAT South",
+"phone": "210-625-9100",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "1115 Paul Wilkins Road",
+"city": "San Antonio",
+"state": "TX",
+"zip": "78216",
+"website": "https://www.signatureaviation.com/locations/SAT-S",
+"notes": "Airport directory shows the North number, 210-828-0551, for both terminals. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/SAT-S",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "e6a4d588-3177-565f-a9a7-7aa9178b6994",
+"airport_icao": "KSAT",
+"name": "Velocity SAT",
+"phone": "210-805-3130",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7 fuel and line service",
+"forklift": false,
+"cargo_handling": null,
+"street": "1770 Skyplace Boulevard",
+"city": "San Antonio",
+"state": "TX",
+"zip": "78216",
+"website": "https://velocityfbo.com/locations/san-antonio-ksat/",
+"notes": "Was Skyplace FBO until Velocity bought it in August 2026. AceJet shows 6am-10pm. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://velocityfbo.com/locations/san-antonio-ksat/",
+"for": "phone, address, 24/7 service"
+},
+{
+"url": "https://www.airnav.com/airport/KSAT/VELOCITY",
+"for": "phone, address"
+},
+{
+"url": "https://www.ainonline.com/aviation-news/business-aviation/2026-08-10/velocity-fbo-network-plants-flag-lone-star-state",
+"for": "24-hour service, purchase"
+}
+]
+},
+{
+"id": "30904a51-f567-50ba-b029-a0788657ef49",
+"airport_icao": "KSAV",
+"name": "Sheltair SAV",
+"phone": "912-965-0095",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "100 Eddie Jungemann Drive",
+"city": "Savannah",
+"state": "GA",
+"zip": "31408",
+"website": "https://www.sheltairaviation.com/locations/sav/",
+"notes": "After-hours service available on call, fees apply. Amount not published. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.sheltairaviation.com/locations/sav/",
+"for": "phone, hours, after-hours terms"
+},
+{
+"url": "https://airnav.com/airport/KSAV/SHELTAIR",
+"for": "address, phone"
+}
+]
+},
+{
+"id": "40cb6ac6-41ca-5caf-bfe9-3649a6ef3740",
+"airport_icao": "KSAV",
+"name": "Signature Aviation SAV",
+"phone": "912-964-1557",
+"after_hours_phone": "912-313-6310",
+"is_24hr": false,
+"hours": "6am to 10pm, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "38 Corporate Road",
+"city": "Savannah",
+"state": "GA",
+"zip": "31408",
+"website": "https://www.signatureaviation.com/locations/SAV",
+"notes": "Call-out available on request. No fee published. An older directory shows 1229 Bob Harmon Road; Signature's own page shows 38 Corporate Road. Signature has been opening a new terminal here in phases, so confirm the gate.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/SAV",
+"for": "phone, address, hours, call-out"
+},
+{
+"url": "https://airnav.com/airport/KSAV/SIGNATURE",
+"for": "after-hours phone"
+}
+]
+},
+{
+"id": "1fc5630a-5078-53ce-86bc-c4e36b7d455e",
+"airport_icao": "KSDF",
+"name": "Atlantic Aviation SDF",
+"phone": "502-368-1515",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": true,
+"cargo_handling": true,
+"street": "1131 Standiford Ave.",
+"city": "Louisville",
+"state": "KY",
+"zip": "40213",
+"website": "https://www.atlanticaviation.com/locations/sdf",
+"notes": "Own page: 'charter, international, cargo, ground handling and forklift services'; no capacity published. Overflow ramp at 5015 Crittenden Drive, so confirm which gate.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/sdf",
+"for": "phone, address, hours, cargo handling, forklift"
+}
+]
+},
+{
+"id": "3dfef60e-5ada-5046-ab15-6855aeac53d2",
+"airport_icao": "KSEA",
+"name": "Signature Aviation SEA",
+"phone": "206-433-5481",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "7am to 9pm, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "18291 Starling Road",
+"city": "Seattle",
+"state": "WA",
+"zip": "98158",
+"website": "https://www.signatureaviation.com/locations/SEA",
+"notes": "Call-out available on request. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/SEA",
+"for": "phone, address, hours, call-out"
+}
+]
+},
+{
+"id": "e519292c-0400-52d5-8ea5-76047795a779",
+"airport_icao": "KSGF",
+"name": "Midwest Premier SGF Aviation",
+"phone": "417-868-0590",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Open 24 hours a day",
+"forklift": false,
+"cargo_handling": null,
+"street": "2801 N. General Aviation Avenue",
+"city": "Springfield",
+"state": "MO",
+"zip": "65803",
+"website": "https://www.flyspringfield.com",
+"notes": "Owned and run by the airport. One directory (AceJet) shows 6am-10pm. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.flyspringfield.com/resources/media/user/1766500700-RFP_MTX_hangars.pdf",
+"for": "24 hours, airport-owned FBO, street"
+},
+{
+"url": "https://www.airnav.com/airport/KSGF",
+"for": "phone"
+}
+]
+},
+{
+"id": "cd22d1e3-4022-509d-b797-a419b30565cb",
+"airport_icao": "KSHV",
+"name": "Signature Aviation SHV",
+"phone": "318-636-1000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day/7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "6209 Interstate Drive",
+"city": "Shreveport",
+"state": "LA",
+"zip": "71109",
+"website": "https://www.signatureaviation.com/locations/SHV",
+"notes": "Forklift listed; no capacity given. Belt loader also listed. Some AirNav pages show a different phone, 318-524-8461.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/SHV",
+"for": "phone, address, hours, forklift and belt loader"
+}
+]
+},
+{
+"id": "4cc2913d-6f2e-5a4c-8bbe-d864b7152c16",
+"airport_icao": "KSRQ",
+"name": "Ascension FBO Sarasota",
+"phone": "941-355-2902",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "6:00 AM to 10:00 PM",
+"forklift": false,
+"cargo_handling": null,
+"street": "8191 N. Tamiami Trail",
+"city": "Sarasota",
+"state": "FL",
+"zip": "34243",
+"website": "https://ascensionfbo.com/location/sarasota/",
+"notes": "After hours available; AirNav says prior arrangement and/or a call-out fee. Formerly Dolphin Aviation. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://ascensionfbo.com/location/sarasota/",
+"for": "phone, hours, after hours"
+},
+{
+"url": "https://acukwik.com/Basic-Info/KSRQ/ASCENSION-FBO-NETWORK",
+"for": "address"
+},
+{
+"url": "https://www.iflightplanner.com/Airports/KSRQ/Dolphin-Aviation_415",
+"for": "former name"
+}
+]
+},
+{
+"id": "f067a449-fc9b-59ec-95da-3d8d965850d4",
+"airport_icao": "KSRQ",
+"name": "Atlantic Aviation SRQ",
+"phone": "941-358-9600",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Sun - Fri: 0600 - 2200, Sat: 0600 - 2100",
+"forklift": false,
+"cargo_handling": null,
+"street": "8250 15th Street",
+"city": "Sarasota",
+"state": "FL",
+"zip": "34243",
+"website": "https://www.atlanticaviation.com/locations/SRQ",
+"notes": "No after-hours number published. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/SRQ",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "c714c777-64a0-57fd-8f5a-350b52b686ba",
+"airport_icao": "KSRQ",
+"name": "Sheltair SRQ",
+"phone": "941-274-5100",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0600-2200",
+"forklift": false,
+"cargo_handling": null,
+"street": "814 Clyde Jones Road",
+"city": "Sarasota",
+"state": "FL",
+"zip": "34243",
+"website": "https://www.sheltairaviation.com/locations/srq-sarasota-fl/",
+"notes": "No after-hours number published. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.sheltairaviation.com/locations/srq-sarasota-fl/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "315d69c2-2543-5e16-b57d-6abe808585ef",
+"airport_icao": "KSTL",
+"name": "Signature Aviation STL",
+"phone": "314-731-7111",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "5995 James S. McDonnell Boulevard",
+"city": "St. Louis",
+"state": "MO",
+"zip": "63134",
+"website": "https://www.signatureaviation.com/locations/STL",
+"notes": "Own page: after-hours call-out does not apply here. Own page lists a belt loader but no forklift. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/STL",
+"for": "phone, address, hours, belt loader"
+}
+]
+},
+{
+"id": "0a00c350-a481-52ab-a5af-e2a097d899cb",
+"airport_icao": "KSYR",
+"name": "Freeman Jet Center Syracuse",
+"phone": "315-455-7951",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0700-1700 daily (AirNav); 0700-1800 (FlightAware)",
+"forklift": false,
+"cargo_handling": null,
+"street": "248 Tuskegee Rd",
+"city": "Syracuse",
+"state": "NY",
+"zip": "13211",
+"website": "",
+"notes": "An older directory says to call before 1700 the weekday before for after-hours or weekend service. Directories disagree on hours. FlightAware gives the town as Mattydale. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://syrairport.org/about-us/general-aviation/",
+"for": "phone"
+},
+{
+"url": "https://www.airnav.com/airport/KSYR/FREEMAN_JET_CENTER",
+"for": "phone, address, hours"
+},
+{
+"url": "https://uk.flightaware.com/resources/airport/KSYR/services/FBO/Freeman_Jet_Center",
+"for": "address, hours"
+}
+]
+},
+{
+"id": "ecaa4913-3835-5c13-8a14-e4a7908aae77",
+"airport_icao": "KSYR",
+"name": "Million Air Syracuse",
+"phone": "315-937-5770",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "110 Air Cargo Road",
+"city": "Syracuse",
+"state": "NY",
+"zip": "13212",
+"website": "https://www.millionair.com/locations/syr/",
+"notes": "Street address is from a directory. No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/syr/",
+"for": "phone, hours"
+},
+{
+"url": "https://syrairport.org/about-us/general-aviation/",
+"for": "phone"
+},
+{
+"url": "https://aviapages.com/fbo/million-air-interlink-90832",
+"for": "address"
+}
+]
+},
+{
+"id": "754adeec-381f-57a1-91b3-2830313afb58",
+"airport_icao": "KTEB",
+"name": "Atlantic Aviation TEB",
+"phone": "201-288-1740",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "Mon-Sun: 24 Hours",
+"forklift": false,
+"cargo_handling": null,
+"street": "233 Industrial Ave.",
+"city": "Teterboro",
+"state": "NJ",
+"zip": "07608",
+"website": "https://www.atlanticaviation.com/locations/teb/",
+"notes": "No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/teb/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "7d55b77a-4b11-5f99-b75a-052657774459",
+"airport_icao": "KTEB",
+"name": "Jet Aviation Teterboro",
+"phone": "201-462-4000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, every day",
+"forklift": false,
+"cargo_handling": null,
+"street": "112 Charles A. Lindbergh Drive",
+"city": "Teterboro",
+"state": "NJ",
+"zip": "07608",
+"website": "https://www.jetaviation.com/location/teterboro/",
+"notes": "No forklift or cargo handling found.",
+"sources": [
+{
+"url": "https://www.jetaviation.com/location/teterboro/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "343cd504-467d-53b1-a516-2314885ee420",
+"airport_icao": "KTEB",
+"name": "Signature Aviation TEB East",
+"phone": "201-393-4041",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "200 Fred Wehran Drive",
+"city": "Teterboro",
+"state": "NJ",
+"zip": "07608",
+"website": "https://www.signatureaviation.com/locations/TEB-E",
+"notes": "Own page lists 'Forklift'; no capacity published. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/TEB-E",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "39e0cf2c-f72f-58a0-9ca0-1cb11aaa2078",
+"airport_icao": "KTEB",
+"name": "Signature Aviation TEB South",
+"phone": "201-288-3555",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "101 Charles A Lindbergh Drive",
+"city": "Teterboro",
+"state": "NJ",
+"zip": "07608",
+"website": "https://www.signatureaviation.com/locations/TEB-S",
+"notes": "Own page: after-hours call-out does not apply here. Own page lists 'Forklift'; no capacity published. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/TEB-S",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "1fd4044a-c839-5900-abae-b8c09f5b253c",
+"airport_icao": "KTEB",
+"name": "Signature Aviation TEB West",
+"phone": "201-288-1880",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "485 Industrial Avenue",
+"city": "Teterboro",
+"state": "NJ",
+"zip": "07608",
+"website": "https://www.signatureaviation.com/locations/TEB-W",
+"notes": "Own page lists 'Forklift'; no capacity published. Formerly Meridian. AirNav still shows the old Meridian number, 201-288-5040. No cargo handling found.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/TEB-W",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "d3b40d67-32cc-54cf-b558-e076f3ef4aa0",
+"airport_icao": "KTLH",
+"name": "Aero Center Tallahassee",
+"phone": "850-597-9989",
+"after_hours_phone": "850-600-1911",
+"is_24hr": false,
+"hours": "0600-2200 daily",
+"forklift": false,
+"cargo_handling": null,
+"street": "3240 Capital Circle SW, Suite 5",
+"city": "Tallahassee",
+"state": "FL",
+"zip": "32310",
+"website": "https://aerocenters.com/tlh-tallahassee-fl",
+"notes": "After-hours service for a fee, call 850-600-1911. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://talgov.com/Uploads/Public/Documents/airport/sch-rc.pdf",
+"for": "phone, address (city rate schedule, Oct 2026)"
+},
+{
+"url": "https://www.airnav.com/airport/KTLH/AERO_CENTER",
+"for": "hours, after-hours number and fee"
+},
+{
+"url": "https://www.talgov.com/airport/generalaviation",
+"for": "address"
+}
+]
+},
+{
+"id": "c5de93ba-6fd3-5d34-a063-793f50bb3c50",
+"airport_icao": "KTLH",
+"name": "Million Air Tallahassee",
+"phone": "850-574-5671",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "3254 Capital Circle SW",
+"city": "Tallahassee",
+"state": "FL",
+"zip": "32310",
+"website": "https://www.millionair.com/locations/tlh/",
+"notes": "No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://www.millionair.com/locations/tlh/",
+"for": "phone, address, hours"
+}
+]
+},
+{
+"id": "6380f171-8c16-5668-afb1-2bd015c3c76e",
+"airport_icao": "KTNU",
+"name": "Johnson Aviation",
+"phone": "641-792-1292",
+"after_hours_phone": "515-360-1807",
+"is_24hr": false,
+"hours": "Mon-Fri 0730-1800, Sat-Sun 0800-1700",
+"forklift": false,
+"cargo_handling": null,
+"street": "2901 Rusty Wallace Drive",
+"city": "Newton",
+"state": "IA",
+"zip": "50208",
+"website": "https://www.newtongov.org/189/Newton-Municipal-Airport",
+"notes": "Call the after-hours number. City lists 7am-7pm on weekdays in summer. No cargo or forklift service listed, call to confirm.",
+"sources": [
+{
+"url": "https://iowadot.gov/modes-travel/aviation/airport-information/tnu",
+"for": "phone, hours, after-hours number"
+},
+{
+"url": "https://www.newtongov.org/189/Newton-Municipal-Airport",
+"for": "city contracts the FBO to Johnson Aviation, phone"
+},
+{
+"url": "https://acukwik.com/Airport-Info/KTNU",
+"for": "address"
+}
+]
+},
+{
+"id": "f3bc267c-7cc0-58e9-b62b-c0ae327e4b77",
+"airport_icao": "KTUL",
+"name": "Atlantic Aviation TUL",
+"phone": "918-836-6592",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "Mon-Sun: 0400-2200",
+"forklift": true,
+"cargo_handling": true,
+"street": "7120 East Apache Street",
+"city": "Tulsa",
+"state": "OK",
+"zip": "74115",
+"website": "https://www.atlanticaviation.com/locations/tul",
+"notes": "Listed on the location page. No capacity published. No after-hours policy published for this location. An older directory shows 6am to 10pm.",
+"sources": [
+{
+"url": "https://www.atlanticaviation.com/locations/tul",
+"for": "phone, address, hours, cargo, ground and forklift services"
+}
+]
+},
+{
+"id": "4549f85e-1968-587e-a404-48a01b8af183",
+"airport_icao": "KTUL",
+"name": "Sparks Aviation Center",
+"phone": "918-835-2048",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0600-2200, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "3112 N. 74th East Avenue",
+"city": "Tulsa",
+"state": "OK",
+"zip": "74115",
+"website": "",
+"notes": "No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://www.globalair.com/airport/fbo-at-tul-sparks-aviation-center-inc-1102.aspx",
+"for": "phone, address, hours"
+},
+{
+"url": "https://airnav.com/airport/KTUL/SPARKS",
+"for": "listing"
+}
+]
+},
+{
+"id": "9b00fe38-56c6-561c-a5b9-54c069087cb1",
+"airport_icao": "KTUL",
+"name": "United States Aviation",
+"phone": "918-836-7345",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24/7",
+"forklift": false,
+"cargo_handling": null,
+"street": "4141 N. Memorial Drive, Hangar 35",
+"city": "Tulsa",
+"state": "OK",
+"zip": "74115",
+"website": "",
+"notes": "No call-out fee for after-hours service, per its AirNav listing. Second number in directories: 918-585-3100. Line email line@unitedstatesaviation.com. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://airnav.com/airport/KTUL/UNITED_STATES_AV",
+"for": "phone, hours, no call-out fee"
+},
+{
+"url": "https://flytulsa.com/business/operations/pilot-services-fbos/",
+"for": "airport page calls it a full-service 24/7 FBO"
+},
+{
+"url": "https://acejet.com/airports/ktul/fbos/united-states-aviation/",
+"for": "alternate phone, hours"
+}
+]
+},
+{
+"id": "2cfec810-fc86-5534-8d6d-37c934b3260a",
+"airport_icao": "KTYS",
+"name": "Signature Aviation TYS",
+"phone": "865-970-9000",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": true,
+"cargo_handling": null,
+"street": "2343 W General Aviation Drive",
+"city": "Alcoa",
+"state": "TN",
+"zip": "37701",
+"website": "https://www.signatureaviation.com/locations/TYS",
+"notes": "Not applicable, open 24 hours. Listed on the location page under ground handling services. No capacity published. One directory shows phone 865-970-2201. Cargo handling is not mentioned on the page.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/TYS",
+"for": "phone, address, hours, forklift"
+}
+]
+},
+{
+"id": "0216ccd2-f07f-5c84-9a2d-35d12d4f9273",
+"airport_icao": "KXNA",
+"name": "Regional Jet Center",
+"phone": "479-205-1100",
+"after_hours_phone": "",
+"is_24hr": true,
+"hours": "24 hours a day, 7 days a week",
+"forklift": false,
+"cargo_handling": null,
+"street": "12344 Tower Drive",
+"city": "Bentonville",
+"state": "AR",
+"zip": "72712",
+"website": "https://regionaljetcenter.com/",
+"notes": "The FBO's own site is several years old. One directory shows zip 72713. No forklift or cargo handling mentioned: call to confirm.",
+"sources": [
+{
+"url": "https://regionaljetcenter.com/",
+"for": "describes itself as a 24/7 FBO"
+},
+{
+"url": "https://www.flightaware.com/resources/airport/KXNA/services/FBO/Regional_Jet_Center",
+"for": "phone, address, hours"
+},
+{
+"url": "https://www.aopa.org/destinations/business/17083",
+"for": "phone, address, 24-hour fueling (last checked 2018)"
+}
+]
+},
+{
+"id": "d6f6f172-6cc6-5d2f-b098-ac4086ac2041",
+"airport_icao": "TKPK",
+"name": "Signature Aviation SKB",
+"phone": "869-662-9515",
+"after_hours_phone": "",
+"is_24hr": false,
+"hours": "0600L - 2100L",
+"forklift": false,
+"cargo_handling": null,
+"street": "Kayan Jet Center, Robert L. Bradshaw International Airport",
+"city": "Basseterre",
+"state": "",
+"zip": "",
+"website": "https://www.signatureaviation.com/locations/SKB",
+"notes": "Call-out available on request. No fee published. Signature's page looks about four years old. KayanJet is still listed separately on 869-465-0192 with the same hours. No forklift or cargo handling mentioned. Passenger and crew details are needed ahead for immigration.",
+"sources": [
+{
+"url": "https://www.signatureaviation.com/locations/SKB",
+"for": "phone, hours, call-out"
+},
+{
+"url": "https://www.flightaware.com/resources/airport/TKPK/services/FBO/Signature_Aviation_SKB",
+"for": "phone, hours"
+}
+]
+}
+]
+}

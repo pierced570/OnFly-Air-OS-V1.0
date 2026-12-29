@@ -222,6 +222,14 @@ export async function hydrateOperatingData(): Promise<{
         ? String(r.last_verified).slice(0, 10)
         : new Date().toISOString().slice(0, 10),
       needs_info: Array.isArray(r.needs_info) ? (r.needs_info as string[]) : [],
+      hours: String(r.hours ?? ''),
+      cargo_handling: typeof r.cargo_handling === 'boolean' ? r.cargo_handling : null,
+      website: String(r.website ?? ''),
+      web_checked_on: r.web_checked_on ? String(r.web_checked_on).slice(0, 10) : null,
+      sources: Array.isArray(r.sources) ? (r.sources as FboRow['sources']) : [],
+      confirmed_on: r.confirmed_on ? String(r.confirmed_on).slice(0, 10) : null,
+      confirmed_by: String(r.confirmed_by ?? ''),
+      closed_on: r.closed_on ? String(r.closed_on).slice(0, 10) : null,
     }))
     replaceFbosFromDb(mapped)
     fbos = mapped.length

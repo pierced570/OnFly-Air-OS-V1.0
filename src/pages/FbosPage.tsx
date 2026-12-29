@@ -7,8 +7,10 @@ import { AirportSelect } from '@/components/AirportSelect'
 import { AirportLoadingPanel } from '@/components/ground/AirportLoadingPanel'
 import { TeamNotesFold, TeamNotesPinned } from '@/components/notes/TeamNotes'
 import { lookupAirport } from '@/domain/airports'
+import { telHref } from '@/domain/operatorForm'
 import {
   addFbo,
+  confirmFbo,
   deleteFbo,
   fboNeedsInfoFrom,
   listFbos,
@@ -17,6 +19,7 @@ import {
   updateFbo,
   type FboRow,
 } from '@/lib/fboStore'
+import { getSession } from '@/lib/staffStore'
 
 const input =
   'mt-1 w-full rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream outline-none focus:border-gold placeholder:text-muted'
@@ -42,6 +45,9 @@ type FboFormState = {
   fee_callout: string
   fees_waived_with_fuel: boolean
   notes: string
+  hours: string
+  cargo_handling: boolean
+  website: string
 }
 
 function emptyForm(icao = ''): FboFormState {
@@ -65,6 +71,9 @@ function emptyForm(icao = ''): FboFormState {
     fee_callout: '',
     fees_waived_with_fuel: false,
     notes: '',
+    hours: '',
+    cargo_handling: false,
+    website: '',
   }
 }
 
@@ -90,6 +99,9 @@ function formFromRow(f: FboRow): FboFormState {
     fee_callout: f.fee_callout != null ? String(f.fee_callout) : '',
     fees_waived_with_fuel: f.fees_waived_with_fuel,
     notes: f.notes,
+    hours: f.hours ?? '',
+    cargo_handling: f.cargo_handling === true,
+    website: f.website ?? '',
   }
 }
 
@@ -127,6 +139,10 @@ function toRowFields(form: FboFormState) {
     lat: ap?.lat ?? null,
     lon: ap?.lon ?? null,
     notes: form.notes.trim(),
+    hours: form.hours.trim(),
+    // Unticked means nobody has said, not that they refuse cargo.
+    cargo_handling: form.cargo_handling ? true : null,
+    website: form.website.trim(),
   }
   return {
     ...fields,
@@ -181,10 +197,6 @@ function FboEditorForm({
           Cancel
         </button>
       </div>
-      <p className="text-xs text-muted">
-        General details for cargo ranking — airport, contacts, hours, forklift,
-        insurance, and fees.
-      </p>
       {error ? <p className="text-sm text-late">{error}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -277,6 +289,14 @@ function FboEditorForm({
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
+            checked={form.cargo_handling}
+            onChange={(e) => patch({ cargo_handling: e.target.checked })}
+          />
+          Handles cargo
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
             checked={form.gl_insurance}
             onChange={(e) => patch({ gl_insurance: e.target.checked })}
           />
@@ -353,6 +373,23 @@ function FboEditorForm({
           />
         </label>
         <label className={`${label} sm:col-span-2`}>
+          Hours
+          <input
+            className={input}
+            value={form.hours}
+            onChange={(e) => patch({ hours: e.target.value })}
+            placeholder="Mon-Fri 0600-2200"
+          />
+        </label>
+        <label className={`${label} sm:col-span-2`}>
+          Website
+          <input
+            className={input}
+            value={form.website}
+            onChange={(e) => patch({ website: e.target.value })}
+          />
+        </label>
+        <label className={`${label} sm:col-span-2`}>
           Notes
           <input
             className={input}
@@ -386,6 +423,142 @@ function FboEditorForm({
   )
 }
 
+type Need = 'open24' | 'forklift' | 'cargo'
+
+const NEEDS: { id: Need; label: string; has: (f: FboRow) => boolean }[] = [
+  { id: 'open24', label: '24 hours', has: (f) => f.is_24hr },
+  { id: 'forklift', label: 'Forklift', has: (f) => f.forklift },
+  { id: 'cargo', label: 'Handles cargo', has: (f) => f.cargo_handling === true },
+]
+
+function whoChecked(f: FboRow): string {
+  if (f.confirmed_on) return `Confirmed by ${f.confirmed_by || 'a dispatcher'} on ${f.confirmed_on}`
+  if (f.web_checked_on) return 'From public web pages. Nobody has called yet.'
+  return `Added by a dispatcher on ${f.last_verified}`
+}
+
+function FboCard({
+  fbo: f,
+  open,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  fbo: FboRow
+  open: boolean
+  onToggle: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const tel = telHref(f.phone)
+  const chips = NEEDS.filter((n) => n.has(f))
+  return (
+    <li className="rounded-lg border border-border bg-surface" data-testid="fbo-card">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+        <button
+          type="button"
+          className="flex min-h-11 min-w-0 flex-1 basis-52 flex-wrap items-center gap-x-2 gap-y-1 text-left"
+          aria-expanded={open}
+          onClick={onToggle}
+        >
+          <span className="break-words text-sm font-medium text-cream">{f.name}</span>
+          {chips.map((c) => (
+            <span
+              key={c.id}
+              className="rounded-full border border-onplan/50 px-2 py-0.5 text-[11px] text-onplan"
+            >
+              {c.label}
+            </span>
+          ))}
+          {f.confirmed_on ? (
+            <span className="rounded-full border border-gold/50 px-2 py-0.5 text-[11px] text-gold">Confirmed</span>
+          ) : null}
+        </button>
+        {tel ? (
+          <a
+            href={tel}
+            className="inline-flex min-h-11 items-center rounded-md border border-border px-3 text-sm text-cream hover:border-gold/40"
+            aria-label={`Call ${f.name} at ${f.phone}`}
+          >
+            <span className="avionic">{f.phone}</span>
+          </a>
+        ) : (
+          <span className="text-xs text-late">No phone</span>
+        )}
+      </div>
+      {open ? (
+        <div className="space-y-3 border-t border-border px-3 py-3 text-sm text-cream">
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Fact label="Address">
+              {[f.street, [f.city, f.state].filter(Boolean).join(', '), f.zip].filter(Boolean).join(', ')}
+            </Fact>
+            <Fact label="Hours">{f.hours || (f.is_24hr ? '24 hours' : '')}</Fact>
+            <Fact label="After hours">{f.after_hours_phone}</Fact>
+            <Fact label="Forklift" none="Ask">
+              {f.forklift
+                ? f.forklift_capacity_lbs
+                  ? `Yes, ${f.forklift_capacity_lbs.toLocaleString()} lb`
+                  : 'Yes. Ask what it lifts'
+                : ''}
+            </Fact>
+            <Fact label="Handles cargo" none="Ask">
+              {f.cargo_handling === true ? 'Yes' : f.cargo_handling === false ? 'No' : ''}
+            </Fact>
+            <Fact label="Handling fee" none="Ask">
+              {f.fee_handling != null ? `$${f.fee_handling}` : ''}
+            </Fact>
+          </dl>
+          {f.notes ? <p className="whitespace-pre-line break-words text-muted">{f.notes}</p> : null}
+          <p className="text-xs text-muted">
+            {whoChecked(f)}
+            {(f.sources ?? []).filter((x) => /^https:\/\//.test(x.url)).slice(0, 3).map((x, i) => (
+              <span key={x.url}>
+                {i ? ', ' : ' Read from '}
+                <a href={x.url} target="_blank" rel="noreferrer noopener" className="text-gold underline underline-offset-2">
+                  {new URL(x.url).hostname.replace(/^www\./, '')}
+                </a>
+              </span>
+            ))}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {f.confirmed_on ? null : (
+              <button
+                type="button"
+                className="min-h-11 rounded-md border border-gold/50 px-3 text-sm font-medium text-gold hover:border-gold"
+                onClick={() => confirmFbo(f.id, getSession()?.name ?? '')}
+                data-testid="fbo-confirm"
+              >
+                I called, this is right
+              </button>
+            )}
+            <button
+              type="button"
+              className="min-h-11 rounded-md border border-border px-3 text-sm text-cream hover:border-gold/40"
+              onClick={onEdit}
+            >
+              Edit
+            </button>
+            <button type="button" className="min-h-11 px-3 text-sm text-late hover:underline" onClick={onDelete}>
+              Delete
+            </button>
+          </div>
+          <TeamNotesPinned kind="fbo" subjectKey={f.id} />
+          <TeamNotesFold kind="fbo" subjectKey={f.id} about={f.name} />
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+function Fact({ label: name, none = 'Not found', children }: { label: string; none?: string; children: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className={label}>{name}</dt>
+      <dd className={children ? 'mt-0.5 break-words' : 'mt-0.5 text-muted'}>{children || none}</dd>
+    </div>
+  )
+}
+
 export default function FbosPage({
   embedded = false,
 }: {
@@ -393,30 +566,45 @@ export default function FbosPage({
 }) {
   const fbos = useSyncExternalStore(subscribeFbos, listFbos, listFbos)
   const [q, setQ] = useState('')
-  const [rankIcao, setRankIcao] = useState('')
+  const [needs, setNeeds] = useState<Need[]>([])
   const [mode, setMode] = useState<'list' | 'add' | 'edit'>('list')
+  const [openId, setOpenId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formSeed, setFormSeed] = useState<FboFormState>(() => emptyForm())
   const [flash, setFlash] = useState<string | null>(null)
 
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    if (!needle) return fbos
-    return fbos.filter(
-      (f) =>
-        f.name.toLowerCase().includes(needle) ||
-        f.airport_icao.toLowerCase().includes(needle) ||
-        f.city.toLowerCase().includes(needle),
-    )
-  }, [fbos, q])
-
-  const ranked = rankIcao.trim().length >= 3 ? rankFbosForCargo(rankIcao) : []
+  /** Airports with the FBOs that match, best for cargo first within each. */
+  const airports = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/[\s,]+/).filter(Boolean)
+    const byIcao = new Map<string, FboRow[]>()
+    for (const f of fbos) {
+      if (!needs.every((id) => NEEDS.find((n) => n.id === id)!.has(f))) continue
+      const ap = lookupAirport(f.airport_icao)
+      const text = [f.name, f.airport_icao, ap?.iata, ap?.name, ap?.city, ap?.state, f.city].join(' ').toLowerCase()
+      if (!words.every((w) => text.includes(w))) continue
+      byIcao.set(f.airport_icao, [...(byIcao.get(f.airport_icao) ?? []), f])
+    }
+    return [...byIcao]
+      .map(([icao, rows]) => {
+        const order = rankFbosForCargo(icao).map((f) => f.id)
+        const ap = lookupAirport(icao)
+        return {
+          icao,
+          where: ap ? [ap.city, ap.state].filter(Boolean).join(', ') : '',
+          rows: rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)),
+        }
+      })
+      .sort((a, b) => a.icao.localeCompare(b.icao))
+  }, [fbos, q, needs])
+  const count = airports.reduce((n, a) => n + a.rows.length, 0)
+  /** One airport in view, by search: also show who can lift a heavy piece there. */
+  const typedAirport = q.trim() ? lookupAirport(q) : null
   const editing = editingId ? fbos.find((f) => f.id === editingId) : null
 
   function openAdd() {
     setMode('add')
     setEditingId(null)
-    setFormSeed(emptyForm(rankIcao.trim().toUpperCase()))
+    setFormSeed(emptyForm(typedAirport?.icao ?? ''))
     setFlash(null)
   }
 
@@ -434,7 +622,7 @@ export default function FbosPage({
   }
 
   function saveForm(form: FboFormState): string | null {
-    if (form.airport_icao.trim().length < 3) return 'Pick an airport (ICAO)'
+    if (form.airport_icao.trim().length < 3) return 'Pick an airport'
     if (!form.name.trim()) return 'FBO name is required'
     const fields = toRowFields(form)
     if (mode === 'edit' && editingId) {
@@ -449,13 +637,7 @@ export default function FbosPage({
   }
 
   function onDelete(f: FboRow) {
-    if (
-      !window.confirm(
-        `Delete ${f.name} @ ${f.airport_icao}? This cannot be undone.`,
-      )
-    ) {
-      return
-    }
+    if (!window.confirm(`Delete ${f.name} at ${f.airport_icao}? This cannot be undone.`)) return
     deleteFbo(f.id)
     if (editingId === f.id) closeForm()
     setFlash(`Deleted ${f.name}`)
@@ -469,34 +651,26 @@ export default function FbosPage({
           : 'flex flex-col gap-4 p-4 sm:gap-6 sm:p-6 lg:p-8'
       }
     >
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1
-            className={
-              embedded
-                ? 'text-lg font-semibold text-cream'
-                : 'text-2xl font-semibold text-cream'
-            }
-          >
-            FBOs
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Survey data for airport choice — 24hr + forklift + insured ranks
-            first on cargo. Add, edit, or delete here.
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className={embedded ? 'text-lg font-semibold text-cream' : 'text-2xl font-semibold text-cream'}>
+          FBOs
+        </h1>
         {mode === 'list' ? (
           <button
             type="button"
             onClick={openAdd}
-            className="rounded-md bg-gold px-3 py-2 text-sm font-medium text-ink hover:bg-gold-lt"
+            className="min-h-11 rounded-md bg-gold px-4 text-sm font-medium text-ink hover:bg-gold-lt"
           >
-            + Add FBO
+            Add FBO
           </button>
         ) : null}
       </header>
 
-      {flash ? <p className="text-sm text-onplan">{flash}</p> : null}
+      {flash ? (
+        <p className="text-sm text-onplan" role="status">
+          {flash}
+        </p>
+      ) : null}
 
       {mode !== 'list' ? (
         <FboEditorForm
@@ -507,132 +681,66 @@ export default function FbosPage({
         />
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
+          type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name, city, or ICAO…"
-          className="rounded-md border border-border bg-ink px-3 py-2 text-sm text-cream"
+          placeholder="Airport, city or FBO"
+          aria-label="Search FBOs by airport, city or name"
+          className="min-h-11 min-w-0 flex-1 basis-60 rounded-md border border-border bg-ink px-3 text-base text-cream outline-none focus:border-gold"
+          data-testid="fbo-search"
         />
-        <AirportSelect
-          label="Rank cargo FBOs at"
-          value={rankIcao}
-          onChange={setRankIcao}
-          placeholder="Search airport…"
-        />
-      </div>
-
-      {ranked.length > 0 && (
-        <section className="rounded-lg border border-gold/40 bg-gold/10 p-4">
-          <h2 className="text-xs uppercase tracking-wider text-gold">
-            Cargo rank @ {rankIcao.toUpperCase()}
-          </h2>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-cream">
-            {ranked.map((f) => (
-              <li key={f.id}>
-                {f.name}
-                <span className="ml-2 text-xs text-muted">
-                  {[
-                    f.is_24hr && '24hr',
-                    f.forklift && 'forklift',
-                    f.gl_insurance && 'insured',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      {/* Who can lift a heavy piece at the selected airport. */}
-      {rankIcao.trim().length >= 3 ? <AirportLoadingPanel airportCode={rankIcao} /> : null}
-
-      <ul className="space-y-2">
-        {filtered.map((f) => {
-          const ap = lookupAirport(f.airport_icao)
-          const editingThis = mode === 'edit' && editingId === f.id
+        {NEEDS.map((n) => {
+          const on = needs.includes(n.id)
           return (
-            <li
-              key={f.id}
-              className={[
-                'rounded-lg border bg-surface px-4 py-3',
-                editingThis ? 'border-gold/50' : 'border-border',
-              ].join(' ')}
+            <button
+              key={n.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setNeeds((cur) => (on ? cur.filter((x) => x !== n.id) : [...cur, n.id]))}
+              className={`min-h-11 rounded-md border px-3 text-sm ${
+                on ? 'border-gold bg-gold/15 text-gold' : 'border-border text-cream hover:border-gold/40'
+              }`}
+              data-testid={`fbo-need-${n.id}`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <span className="avionic text-gold">{f.airport_icao}</span>
-                  {ap && (
-                    <span className="ml-1 text-xs text-muted">
-                      {ap.city}, {ap.state}
-                    </span>
-                  )}
-                  <span className="ml-2 font-medium text-cream">{f.name}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs text-muted">
-                    verified {f.last_verified}
-                  </span>
-                  <button
-                    type="button"
-                    className="text-xs text-gold hover:text-gold-lt"
-                    onClick={() => openEdit(f)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="text-xs text-late hover:underline"
-                    onClick={() => onDelete(f)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-              {(f.street || f.city) && (
-                <p className="mt-1 text-xs text-cream">
-                  {[f.street, f.city, f.state, f.zip].filter(Boolean).join(', ')}
-                </p>
-              )}
-              <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted">
-                {f.is_24hr && <span className="text-onplan">24hr</span>}
-                {f.forklift && (
-                  <span>
-                    forklift
-                    {f.forklift_capacity_lbs
-                      ? ` ${f.forklift_capacity_lbs.toLocaleString()} lb`
-                      : ''}
-                  </span>
-                )}
-                {f.gl_insurance && <span>GL insured</span>}
-                {f.fee_handling != null && (
-                  <span>handling ${f.fee_handling}</span>
-                )}
-                {f.phone && <span className="avionic">{f.phone}</span>}
-                {f.after_hours_phone && (
-                  <span className="avionic">AH {f.after_hours_phone}</span>
-                )}
-              </div>
-              {f.needs_info.length > 0 && (
-                <p className="mt-1 text-xs text-late">
-                  Still needed: {f.needs_info.join(', ')}
-                </p>
-              )}
-              <div className="mt-2 grid gap-1">
-                <TeamNotesPinned kind="fbo" subjectKey={f.id} />
-                <TeamNotesFold kind="fbo" subjectKey={f.id} about={f.name} />
-              </div>
-            </li>
+              {n.label}
+            </button>
           )
         })}
-        {!filtered.length ? (
-          <li className="rounded-lg border border-border bg-surface px-4 py-6 text-center text-sm text-muted">
-            No FBOs match — try Add FBO or clear search.
-          </li>
-        ) : null}
-      </ul>
+      </div>
+
+      {typedAirport ? <AirportLoadingPanel airportCode={typedAirport.icao} /> : null}
+
+      <p className="text-xs text-muted" data-testid="fbo-count">
+        {count} {count === 1 ? 'FBO' : 'FBOs'} at {airports.length} {airports.length === 1 ? 'airport' : 'airports'}
+      </p>
+
+      {airports.map((a) => (
+        <section key={a.icao} className="space-y-1.5">
+          <h2 className="flex items-baseline gap-2 text-sm">
+            <span className="avionic text-gold">{a.icao}</span>
+            <span className="text-muted">{a.where}</span>
+          </h2>
+          <ul className="space-y-1.5">
+            {a.rows.map((f) => (
+              <FboCard
+                key={f.id}
+                fbo={f}
+                open={openId === f.id}
+                onToggle={() => setOpenId(openId === f.id ? null : f.id)}
+                onEdit={() => openEdit(f)}
+                onDelete={() => onDelete(f)}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {!count ? (
+        <p className="rounded-lg border border-border bg-surface px-4 py-6 text-center text-sm text-muted">
+          {fbos.length ? 'No FBO matches. Clear a filter, or add it.' : 'No FBOs on file yet.'}
+        </p>
+      ) : null}
     </div>
   )
 }

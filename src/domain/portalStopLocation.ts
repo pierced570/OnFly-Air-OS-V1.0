@@ -13,6 +13,8 @@ export type PortalStopLocation = {
   address: string | null
   /** Directory FBO id when kind === 'fbo'. */
   fbo_id: string | null
+  /** The FBO's phone, when it was picked from the directory. */
+  phone?: string | null
   /** Airport this stop is tied to (usually origin/dest ICAO). */
   icao: string | null
 }
@@ -40,6 +42,7 @@ export function normalizePortalStop(
     name: raw?.name?.trim() || null,
     address: raw?.address?.trim() || null,
     fbo_id: raw?.fbo_id?.trim() || null,
+    ...(raw?.phone?.trim() ? { phone: raw.phone.trim() } : {}),
     icao:
       raw?.icao?.trim().toUpperCase() ||
       fallbackIcao?.trim().toUpperCase() ||
@@ -76,8 +79,9 @@ export function portalStopToAddressLine(
   if (stop.kind === 'tbd') return null
   const title = formatPortalStopTitle(stop)
   const addr = formatPortalStopAddress(stop)
-  if (title && addr && title !== addr) return `${title} · ${addr}`
-  return addr || title || null
+  const place = title && addr && title !== addr ? `${title} · ${addr}` : addr || title || null
+  const phone = stop.kind === 'fbo' ? stop.phone?.trim() : ''
+  return place && phone ? `${place} · ${phone}` : place
 }
 
 /** Build a hangar stop (optional name/address). */
@@ -101,12 +105,14 @@ export function fboStop(opts: {
   fbo_id: string
   name: string
   address?: string | null
+  phone?: string | null
 }): PortalStopLocation {
   return {
     kind: 'fbo',
     name: opts.name.trim(),
     address: opts.address?.trim() || null,
     fbo_id: opts.fbo_id,
+    ...(opts.phone?.trim() ? { phone: opts.phone.trim() } : {}),
     icao: opts.icao.trim().toUpperCase(),
   }
 }

@@ -226,6 +226,14 @@ export async function persistFbo(fbo: FboRow): Promise<void> {
     lat: fbo.lat,
     lon: fbo.lon,
     notes: fbo.notes || null,
+    hours: fbo.hours || null,
+    cargo_handling: fbo.cargo_handling ?? null,
+    website: fbo.website || null,
+    confirmed_on: fbo.confirmed_on ?? null,
+    confirmed_by: fbo.confirmed_by || null,
+    web_checked_on: fbo.web_checked_on ?? null,
+    sources: fbo.sources ?? [],
+    closed_on: fbo.closed_on ?? null,
   }
   if (existing && typeof existing === 'object' && 'id' in existing) {
     await safeQuery('fbos.update', () =>
