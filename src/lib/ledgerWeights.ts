@@ -78,6 +78,14 @@ export function payloadOfLedgerTrip(trip: LedgerTrip): TripTaxPayload | null {
   return record ? payloadKindOf(record) : null
 }
 
+/** The referrer's terms saved on the trip record. Null for a trip with none. */
+export function referralTermsOfLedgerTrip(
+  trip: LedgerTrip,
+): { percent: number | null; flat: number | null } | null {
+  const referral = trip.trip_id ? getTrip(trip.trip_id)?.referral : null
+  return referral ? { percent: referral.percent ?? null, flat: referral.flat ?? null } : null
+}
+
 /** True once aircraft weights can be looked up. */
 export function weightsLoaded(): boolean {
   return getCachedNetwork() != null

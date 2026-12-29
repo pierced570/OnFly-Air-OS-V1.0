@@ -5,6 +5,7 @@
  */
 
 import { TAKE_HOME_GAP_WORDS, takeHome, type TakeHome } from '@/domain/takeHome'
+import { assignmentCostCents } from './math'
 import type { Cents } from './money'
 import { fundingFor } from './payTerms'
 import type { SheetTrip } from './sheet'
@@ -16,13 +17,17 @@ export type TripTakeHome = TakeHome & {
   after_referral_cents: Cents
 }
 
-/** Null while nobody has said who fronted the money for every operator. */
-function investorFee({ bundle, money }: Pick<SheetTrip, 'bundle' | 'money'>): Cents | null {
-  const undecided = (source: string | undefined) => !source || source === 'undecided'
-  const open = bundle.assignments.length
-    ? bundle.assignments.some((a) => undecided(fundingFor(bundle, a.id)?.source))
-    : bundle.fundings.every((f) => undecided(f.source))
-  return open ? null : money.funder_fee_cents
+/**
+ * The investor's fee, or null while nobody has said whose money pays an
+ * operator on the trip. A choice made for the whole trip counts for every
+ * operator. An operator with no cost has nothing to fund.
+ */
+export function investorFeeCents({ bundle, money }: Pick<SheetTrip, 'bundle' | 'money'>): Cents | null {
+  const costed = bundle.assignments.filter((a) => assignmentCostCents(a) > 0)
+  // '' matches no operator, so it reads the choice made for the whole trip.
+  const ids = costed.length ? costed.map((a) => a.id) : ['']
+  const decided = ids.every((id) => (fundingFor(bundle, id)?.source ?? 'undecided') !== 'undecided')
+  return decided ? money.funder_fee_cents : null
 }
 
 export function tripTakeHome(row: Pick<SheetTrip, 'bundle' | 'money' | 'tax'>): TripTakeHome {
@@ -31,7 +36,7 @@ export function tripTakeHome(row: Pick<SheetTrip, 'bundle' | 'money' | 'tax'>): 
     client_price_cents: money.invoiced_cents,
     operator_cost_cents: money.operator_cost_cents,
     tax_cents: tax.cents,
-    investor_fee_cents: investorFee(row),
+    investor_fee_cents: investorFeeCents(row),
     processing_fee_cents: money.processing_fees_cents,
   })
   const missing_words = out.missing

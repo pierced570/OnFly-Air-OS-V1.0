@@ -26,7 +26,10 @@ import {
   type OperatorPayState,
   type TripMark,
 } from './payMarks'
+import { referralEarnedCents } from '@/domain/referrals'
 import type { TaxRateRow } from '@/domain/tax'
+import type { TripMoney } from './math'
+import { tripTakeHome } from './tripTakeHome'
 import { tripTax, type TripTax, type TripTaxPayload } from './tripTax'
 import { buildTripRow, searchTripRows, type TripRow } from './tripView'
 import type { IsoDate, LedgerBundle, LedgerSettings, LedgerTrip, OperatorAssignment } from './types'
@@ -60,6 +63,11 @@ export type SheetInput = {
   weightOf: (assignment: OperatorAssignment) => number | null
   /** What the trip carried, when the trip record says. Null = not known. */
   payloadOf: (trip: LedgerTrip) => TripTaxPayload | null
+  /**
+   * The referrer's terms on the trip record: a percentage of take-home or a
+   * flat dollar fee. Null = none there, so the amount on the sheet stands.
+   */
+  referralTermsOf?: (trip: LedgerTrip) => { percent: number | null; flat: number | null } | null
 }
 
 function aircraftLabel(a: Pick<OperatorPay, 'aircraft_type' | 'tail'>): string {
@@ -83,8 +91,10 @@ export function buildSheetRow(
     rates: input.rates,
     typed_cents: typedTaxCents(marks),
   })
+  const money = moneyWithReferral({ ...base, tax }, input.referralTermsOf?.(stored.trip) ?? null)
   return {
     ...base,
+    money,
     month: stored.trip.flight_date ? stored.trip.flight_date.slice(0, 7) : null,
     operators,
     aircraft: operators
@@ -98,6 +108,27 @@ export function buildSheetRow(
     client,
     operator_state: tripOperatorState(operators),
     marks,
+  }
+}
+
+/**
+ * The referrer's cut follows the trip's take-home as it stands now, not the
+ * amount saved when the trip was booked, so it always matches Referrals.
+ */
+function moneyWithReferral(
+  row: Pick<SheetTrip, 'bundle' | 'money' | 'tax'>,
+  terms: { percent: number | null; flat: number | null } | null,
+): TripMoney {
+  if (!row.bundle.referral || (terms?.percent == null && terms?.flat == null)) return row.money
+  const cents = referralEarnedCents({
+    share_mode: terms.percent != null ? 'percent_margin' : 'flat',
+    share_value: terms.percent ?? terms.flat ?? 0,
+    take_home_cents: tripTakeHome(row).cents,
+  })
+  return {
+    ...row.money,
+    referral_cents: cents,
+    net_profit_cents: row.money.net_profit_cents + row.money.referral_cents - cents,
   }
 }
 
@@ -397,7 +428,7 @@ export function sheetCsv(rows: SheetTrip[]): string {
         csvText(CLIENT_PAY_LABELS[r.client.state]),
         csvText(operatorStateText(r)),
         csvText(referral?.name ?? ''),
-        csvMoney(referral ? referral.amount_cents : null),
+        csvMoney(referral ? r.money.referral_cents : null),
       ].join(','),
     )
   }

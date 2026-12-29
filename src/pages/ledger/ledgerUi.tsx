@@ -32,6 +32,7 @@ import {
 } from '@/lib/ledgerStore'
 import {
   payloadOfLedgerTrip,
+  referralTermsOfLedgerTrip,
   watchTaxInputs,
   weightOfAssignment,
   weightsLoaded,
@@ -53,6 +54,7 @@ function rowInput(state: LedgerState): Omit<SheetInput, 'bundles' | 'marks'> {
     rates: getTaxRates(),
     weightOf: weightOfAssignment,
     payloadOf: payloadOfLedgerTrip,
+    referralTermsOf: referralTermsOfLedgerTrip,
   }
 }
 

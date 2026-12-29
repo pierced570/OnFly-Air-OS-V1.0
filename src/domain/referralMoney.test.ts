@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { TEST_TAX_RATES_2026 } from '@/domain/tax'
-import { buildSheetRow, tripMarkId, type LedgerBundle, type TripMark } from '@/domain/ledger'
+import {
+  buildSheetRow,
+  investorFeeCents,
+  tripMarkId,
+  type LedgerBundle,
+  type SheetTrip,
+  type TripMark,
+} from '@/domain/ledger'
 import { makeBundle, makeEvent, makeFunding, TEST_SETTINGS } from '@/domain/ledger/testKit'
-import { investorFeeCents, referralMoneyByTrip, referralMoneyOf } from './referralMoney'
+import { referralMoneyByTrip, referralMoneyOf } from './referralMoney'
+import { referralEarnedCents } from './referrals'
 
 // Every trip here is made up. N100AA is over 6,000 lb, N200BB is under.
 const WEIGHTS: Record<string, number> = { N100AA: 10_100, N200BB: 5_500 }
@@ -26,6 +34,9 @@ function booked(tail: string | null, over: Partial<LedgerBundle> = {}): LedgerBu
   })
   return { ...b, fundings: [], events: [], ...over }
 }
+
+const feeOf = (bundle: LedgerBundle, funder_fee_cents: number) =>
+  investorFeeCents({ bundle, money: { funder_fee_cents } as SheetTrip['money'] })
 
 describe('take-home for a referral', () => {
   it('takes off the tax, the operator, the investor and card fees', () => {
@@ -105,18 +116,48 @@ describe("the investor's fee", () => {
 
   it('is nothing when OnFly or a card paid, and unknown until someone says so', () => {
     const b = two()
-    expect(investorFeeCents(b, 0)).toBeNull()
+    expect(feeOf(b, 0)).toBeNull()
     b.fundings = [makeFunding(b.trip.id, { assignment_id: null, source: 'undecided' })]
-    expect(investorFeeCents(b, 0)).toBeNull()
+    expect(feeOf(b, 0)).toBeNull()
     b.fundings = [makeFunding(b.trip.id, { assignment_id: null, source: 'card' })]
-    expect(investorFeeCents(b, 0)).toBe(0)
+    expect(feeOf(b, 0)).toBe(0)
   })
 
   it('waits for every operator that costs something', () => {
     const b = two()
     b.fundings = [makeFunding(b.trip.id, { assignment_id: b.assignments[0]!.id, source: 'funder' })]
-    expect(investorFeeCents(b, 5_000)).toBeNull()
+    expect(feeOf(b, 5_000)).toBeNull()
     b.assignments[1]!.final_cost_cents = 0
-    expect(investorFeeCents(b, 5_000)).toBe(5_000)
+    expect(feeOf(b, 5_000)).toBe(5_000)
+  })
+})
+
+describe('Financials and Referrals', () => {
+  it("show the same cut, worked out from today's take-home and not the amount saved at booking", () => {
+    const b = booked('N100AA')
+    b.fundings = [makeFunding(b.trip.id, { assignment_id: null, source: 'own_cash' })]
+    b.referral = { id: 'r1', ledger_trip_id: b.trip.id, name: 'Dana Example', type: 'flat', amount_cents: 99_999 }
+    const row = (terms: { percent: number | null; flat: number | null } | null) =>
+      buildSheetRow(b, [], {
+        settings: TEST_SETTINGS,
+        as_of: '2030-07-01',
+        rates: TEST_TAX_RATES_2026,
+        weightOf: () => 10_100,
+        payloadOf: () => 'cargo',
+        referralTermsOf: () => terms,
+      })
+    // $8,500 less $500 tax less $7,000 is $1,000. Ten percent is $100.
+    const ten = row({ percent: 10, flat: null })
+    expect(ten.money.referral_cents).toBe(10_000)
+    expect(ten.money.referral_cents).toBe(
+      referralEarnedCents({
+        share_mode: 'percent_margin',
+        share_value: 10,
+        take_home_cents: referralMoneyOf(ten).take_home.cents,
+      }),
+    )
+    expect(row({ percent: null, flat: 250 }).money.referral_cents).toBe(25_000)
+    // An old sheet trip with no terms on record keeps what the sheet said.
+    expect(row(null).money.referral_cents).toBe(99_999)
   })
 })

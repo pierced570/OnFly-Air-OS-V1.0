@@ -578,7 +578,7 @@ function MoneyCard({ state, row, weightsReady }: { state: LedgerState; row: Shee
         {money.referral_cents ? (
           <>
             <Line
-              label="Referral"
+              label={home.final ? 'Referral' : 'Referral so far'}
               hint={bundle.referral?.name || undefined}
               value={<Money cents={-money.referral_cents} />}
             />
