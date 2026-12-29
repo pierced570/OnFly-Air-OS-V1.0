@@ -22,6 +22,7 @@ import {
   dismissInboxItem,
   inboxFileUrl,
   reopenInboxItem,
+  tripLock,
   updateInboxParsed,
   type ActionResult,
   type LedgerState,
@@ -137,7 +138,17 @@ function UploadBox({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-function InboxCard({ state, item, rows }: { state: LedgerState; item: InboxItem; rows: TripRow[] }) {
+function InboxCard({
+  state,
+  item,
+  rows,
+  onOpenTrip,
+}: {
+  state: LedgerState
+  item: InboxItem
+  rows: TripRow[]
+  onOpenTrip: (id: string) => void
+}) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(item.parsed))
   const [picking, setPicking] = useState(false)
   const [pickQuery, setPickQuery] = useState('')
@@ -148,6 +159,8 @@ function InboxCard({ state, item, rows }: { state: LedgerState; item: InboxItem;
   const decision = decideInboxItem(item)
   const target = decision.outcome === 'auto_accept' ? decision.target : decision.suggestion
   const dirty = JSON.stringify(draftOf(item.parsed)) !== JSON.stringify(draft)
+  const targetTrip = target ? state.bundles.find((b) => b.trip.id === target.ledger_trip_id) : undefined
+  const lock = targetTrip ? tripLock(targetTrip) : null
   const picks = useMemo(
     () =>
       picking && pickQuery.trim().length >= 2
@@ -246,6 +259,10 @@ function InboxCard({ state, item, rows }: { state: LedgerState; item: InboxItem;
             onClick={() => void action.run(() => updateInboxParsed(item.id, parsedOf(draft)))}
           >
             Save what I typed
+          </button>
+        ) : target && lock ? (
+          <button type="button" className="lgr-btn" title={lock.reason} onClick={() => onOpenTrip(target.ledger_trip_id)}>
+            Locked: open the trip to unlock it
           </button>
         ) : target ? (
           <button
@@ -372,7 +389,7 @@ export function InvoiceInbox({
       ) : (
         <div className="lgr-list">
           {waiting.map((item) => (
-            <InboxCard key={item.id} state={state} item={item} rows={rows} />
+            <InboxCard key={item.id} state={state} item={item} rows={rows} onOpenTrip={onOpenTrip} />
           ))}
         </div>
       )}

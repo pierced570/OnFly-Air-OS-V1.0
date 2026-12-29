@@ -18,12 +18,16 @@
  * QuickBooks is off. Nothing in this store reads from it or writes to it: the
  * pay states on the Financials sheet come from what a person marks by hand
  * (`marks`), from the old sheet, and from payments already stored.
+ *
+ * A trip can be changed, deleted and brought back by hand. What a person
+ * changed stays changed: see `mergeBookedTrip` and `syncBookedTrips`.
  */
 
 import type { FinancialRecord } from '@/domain/financials'
 import { planFreshSheet } from '@/domain/lovableImport/freshSheet'
 import {
   applyAcceptedInvoice,
+  applyTripEdit,
   assignmentCostCents,
   bundleFromFinancialRecord,
   bundlesFromFinancialRecords,
@@ -33,14 +37,27 @@ import {
   funderNamesFromBundles,
   funderLabel,
   inboxItemsFromTripDocuments,
+  isAddedByHand,
+  isHeld,
+  lockForDate,
+  lockForTrip,
   markPoCollisions,
   mergeInbox,
+  newTripBundle,
   normalizePo,
   operatorPays,
   parsedFieldCount,
+  rebaseEdit,
   resolveLedgerSettings,
+  stampChanges,
+  stampDeleted,
+  tripChanges,
+  tripEditOf,
+  tripEditProblem,
   tripMarkId,
   DEFAULT_LEDGER_SETTINGS,
+  TRIP_MARK_KINDS,
+  type AuditRow,
   type Cents,
   type Funding,
   type FundingSource,
@@ -52,22 +69,36 @@ import {
   type MoneyEvent,
   type OperatorAssignment,
   type ParsedOperatorInvoice,
+  type TripChange,
+  type TripEdit,
+  type TripLock,
   type TripMark,
   type TripMarkKind,
 } from '@/domain/ledger'
 import {
+  assignmentToHandRow,
   deleteTripMark,
+  fundingToRow,
+  invoiceToHandRow,
+  LEDGER_TABLES,
+  loadBundles,
   loadLedgerFromDb,
+  loadTripAudit,
   saveAssignments,
   saveBundles,
   saveFunding,
+  saveHandEdit,
   saveInboxItem,
   saveSettings,
   saveTripMark,
+  saveTripStamp,
+  tripMarkToRow,
+  tripToHandRow,
   writeAudit,
 } from '@/lib/db/ledgerDb'
 import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
 import { readEmailedInvoice, readInvoiceFile } from '@/lib/ledgerInvoiceReader'
+import { payloadOfLedgerTrip } from '@/lib/ledgerWeights'
 import { getSession } from '@/lib/staffStore'
 import { createSignedUrl, OPERATOR_DOCS_BUCKET, sanitizeFileName } from '@/lib/storage'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
@@ -87,6 +118,8 @@ export type LedgerState = {
   error: string | null
   busy: boolean
   bundles: LedgerBundle[]
+  /** Trips a person deleted. Kept, and one tap brings them back. */
+  deleted: LedgerBundle[]
   /** Money not tied to a trip (owner draws). */
   loose_events: MoneyEvent[]
   /** Stored inbox rows plus invoices handed in from the operator app. */
@@ -103,11 +136,16 @@ export type LedgerState = {
    * ledger until migration 0060 is applied — the sheet still shows every trip.
    */
   marks_ready: boolean
+  /** Editing, adding and deleting trips is switched on (migration 0064 in the live ledger). */
+  edits_ready: boolean
+  /** Trips in a closed period a person unlocked, by trip id. Until they leave the page. */
+  unlocked: ReadonlySet<string>
 }
 
 const SIGN_IN_NOTICE = 'Sign in to load the live trips. These are sample trips, read-only.'
 const DEMO_NOTICE = 'Sample trips. Changes here last until the page reloads.'
 const MARKS_OFF = 'Marking by hand is not switched on yet (migration 0060).'
+const EDITS_OFF = 'Changing trips is not switched on yet (database update 0064).'
 
 let state: LedgerState = {
   mode: 'loading',
@@ -117,11 +155,14 @@ let state: LedgerState = {
   error: null,
   busy: false,
   bundles: [],
+  deleted: [],
   loose_events: [],
   inbox: [],
   settings: DEFAULT_LEDGER_SETTINGS,
   marks: [],
   marks_ready: false,
+  edits_ready: false,
+  unlocked: new Set(),
 }
 
 const listeners = new Set<() => void>()
@@ -129,6 +170,8 @@ const listeners = new Set<() => void>()
 let storedInbox: InboxItem[] = []
 /** Preview trips edited this session, by trip id. */
 const previewEdits = new Map<string, LedgerBundle>()
+/** Changes made in demo mode, kept the way the database keeps them. */
+let previewAudit: AuditRow[] = []
 /** Local previews of files uploaded in demo mode. */
 const localFileUrls = new Map<string, string>()
 const autoProcessed = new Set<string>()
@@ -169,6 +212,9 @@ function explain(e: unknown): string {
   if (/does not exist|schema cache|Could not find the table/i.test(msg)) {
     return 'The ledger tables are not set up yet (migration 0046).'
   }
+  if (/ledger_trips_po_key_uniq/.test(msg)) {
+    return 'Another trip already has that PO. Reload the page and try again.'
+  }
   if (/Failed to fetch|NetworkError|network/i.test(msg)) {
     return 'Could not reach the database. Check the connection and try again.'
   }
@@ -178,10 +224,26 @@ function explain(e: unknown): string {
 // ---------------------------------------------------------------------------
 // Building the view
 
-function previewBundles(): LedgerBundle[] {
+/** Trips on the sheet and trips a person deleted, apart. */
+function splitDeleted(bundles: LedgerBundle[]): Pick<LedgerState, 'bundles' | 'deleted'> {
+  return {
+    bundles: markPoCollisions(bundles.filter((b) => !b.trip.deleted_at)),
+    deleted: bundles.filter((b) => b.trip.deleted_at),
+  }
+}
+
+function previewBundles(): Pick<LedgerState, 'bundles' | 'deleted'> {
   const built = bundlesFromFinancialRecords(listFinancials())
-  if (!previewEdits.size) return built
-  return built.map((b) => previewEdits.get(b.trip.id) ?? b)
+  if (!previewEdits.size) return { bundles: built, deleted: [] }
+  const known = new Set(built.map((b) => b.trip.id))
+  return splitDeleted([
+    ...built.map((b) => {
+      const edited = previewEdits.get(b.trip.id)
+      return edited ? mergeBookedTrip(edited, b) : b
+    }),
+    // Trips added by hand have no record behind them.
+    ...[...previewEdits.values()].filter((b) => !known.has(b.trip.id)),
+  ])
 }
 
 function operatorAppInbox(): InboxItem[] {
@@ -225,9 +287,10 @@ function previewSettings(bundles: LedgerBundle[], current: LedgerSettings): Ledg
 function showPreview(mode: 'demo' | 'signed_out' | 'error', error: string | null = null): void {
   if (mode !== 'demo') {
     previewEdits.clear()
+    previewAudit = []
     storedInbox = []
   }
-  const bundles = previewBundles()
+  const { bundles, deleted } = previewBundles()
   set({
     mode,
     can_edit: mode === 'demo',
@@ -241,11 +304,14 @@ function showPreview(mode: 'demo' | 'signed_out' | 'error', error: string | null
     error,
     busy: false,
     bundles,
+    deleted,
     loose_events: [],
     inbox: mergedInbox(),
     settings: previewSettings(bundles, mode === 'demo' ? state.settings : DEFAULT_LEDGER_SETTINGS),
     marks: mode === 'demo' ? state.marks : [],
     marks_ready: mode === 'demo',
+    edits_ready: mode === 'demo',
+    unlocked: new Set(),
   })
   if (mode === 'demo') void autoProcessInbox()
 }
@@ -259,17 +325,18 @@ async function loadLive(): Promise<void> {
       mode: 'live',
       can_edit: true,
       saves: true,
-      notice: snap.bundles.length
+      notice: snap.bundles.some((b) => !b.trip.deleted_at)
         ? null
         : 'No trips here yet. Bring in the old sheet under Import, or book a trip.',
       error: null,
       busy: false,
-      bundles: markPoCollisions(snap.bundles),
+      ...splitDeleted(snap.bundles),
       loose_events: snap.loose_events,
       inbox: mergedInbox(),
       settings: snap.settings,
       marks: snap.marks,
       marks_ready: snap.marks_ready,
+      edits_ready: snap.edits_ready,
     })
     void syncBookedTrips()
     void autoProcessInbox()
@@ -312,8 +379,8 @@ export function oldSheetTripCount(): number {
 
 /**
  * One time: copy the old sheet into the live ledger, as the signed-in person.
- * Ids are derived from the old record ids, so running it twice changes
- * nothing. Old "paid" ticks arrive as "paid, per the old sheet".
+ * Ids are derived from the old record ids, and a trip already in the ledger
+ * (or deleted from it) is left out, so running it twice changes nothing. Old "paid" ticks arrive as "paid, per the old sheet".
  */
 export async function importOldSheetToLive(): Promise<{
   ok: boolean
@@ -325,7 +392,10 @@ export async function importOldSheetToLive(): Promise<{
   }
   set({ busy: true, error: null, notice: 'Bringing in the old sheet…' })
   try {
-    const bundles = bundlesFromFinancialRecords(listFinancials())
+    const held = new Set(everyTrip().flatMap((b) => [b.trip.id, b.trip.legacy_record_id]))
+    const bundles = bundlesFromFinancialRecords(listFinancials()).filter(
+      (b) => !held.has(b.trip.id) && !held.has(b.trip.legacy_record_id),
+    )
     await saveBundles(bundles)
     if (!state.settings.funder_names.length) {
       const next = previewSettings(bundles, state.settings)
@@ -350,7 +420,8 @@ export async function importOldSheetToLive(): Promise<{
  * Bring in a fresh copy of the sheet, from a file the signed-in person
  * chose: the csv Lovable's Financials page exports (or the one in its zip).
  * Only trips the ledger does not hold yet are added. A trip already there is
- * never changed, so choosing the same file twice adds nothing.
+ * never changed, so choosing the same file twice adds nothing. A trip changed
+ * by hand is still known by how it first came in, and a deleted one stays deleted.
  */
 export async function importSheetFileToLive(csvText: string): Promise<{
   ok: boolean
@@ -362,7 +433,7 @@ export async function importSheetFileToLive(csvText: string): Promise<{
     return { ok: false, added: 0, already: 0, error: 'Sign in with a code first.' }
   }
   const plan = planFreshSheet(csvText, {
-    bundles: state.bundles,
+    bundles: everyTrip(),
     // Rows the old sheet already holds keep their ids, so a trip is the same trip either way in.
     financials: listFinancials().map((r) => ({
       id: r.id,
@@ -406,7 +477,7 @@ export async function refreshLedger(): Promise<void> {
     if (isSupabaseConfigured && supabase) await loadLive()
     return
   }
-  if (isPreview()) set({ bundles: previewBundles(), inbox: mergedInbox() })
+  if (isPreview()) set({ ...previewBundles(), inbox: mergedInbox() })
 }
 
 let financialsTimer: ReturnType<typeof setTimeout> | null = null
@@ -415,7 +486,7 @@ function onFinancialsChanged(): void {
   if (financialsTimer) clearTimeout(financialsTimer)
   financialsTimer = setTimeout(() => {
     financialsTimer = null
-    if (isPreview()) set({ bundles: previewBundles() })
+    if (isPreview()) set(previewBundles())
     else if (state.mode === 'live') void syncBookedTrips()
   }, 250)
 }
@@ -432,9 +503,25 @@ function onTripsChanged(): void {
 // ---------------------------------------------------------------------------
 // In-memory helpers
 
+/** Every trip the ledger holds, deleted ones included. */
+function everyTrip(): LedgerBundle[] {
+  return [...state.bundles, ...state.deleted]
+}
+
+/** Put trips on the sheet in place of what was there under the same ids. */
+function putBundles(next: LedgerBundle[]): void {
+  if (!state.saves) for (const b of next) previewEdits.set(b.trip.id, b)
+  const byId = new Map(next.map((b) => [b.trip.id, b]))
+  const rest = everyTrip().map((b) => {
+    const put = byId.get(b.trip.id)
+    byId.delete(b.trip.id)
+    return put ?? b
+  })
+  set(splitDeleted([...rest, ...byId.values()]))
+}
+
 function replaceBundle(next: LedgerBundle): void {
-  if (!state.saves) previewEdits.set(next.trip.id, next)
-  set({ bundles: state.bundles.map((b) => (b.trip.id === next.trip.id ? next : b)) })
+  putBundles([next])
 }
 
 function putInboxItem(item: InboxItem): void {
@@ -454,6 +541,27 @@ function readOnly(): ActionResult {
         ? 'Sign in to make changes.'
         : 'This is read-only right now.',
   }
+}
+
+/** The lock on a trip in a closed period, or null when it is open or a person unlocked it. */
+export function tripLock(bundle: LedgerBundle): TripLock | null {
+  if (state.unlocked.has(bundle.trip.id)) return null
+  return lockForTrip(bundle.trip, state.settings)
+}
+
+function lockGate(bundle: LedgerBundle): ActionResult | null {
+  const lock = tripLock(bundle)
+  return lock ? { ok: false, message: `This trip is locked. ${lock.reason} Unlock it first.` } : null
+}
+
+/**
+ * A payment that lands after the closed period is new business: it can be
+ * marked on a locked trip. One dated inside the period needs the unlock.
+ */
+function markGate(bundle: LedgerBundle, on: IsoDate): ActionResult | null {
+  const lock = tripLock(bundle)
+  if (!lock || on > lock.through) return null
+  return { ok: false, message: `That date is in a closed period. ${lock.reason} Unlock the trip first.` }
 }
 
 async function persist(label: string, work: () => Promise<void>): Promise<ActionResult> {
@@ -496,6 +604,8 @@ export async function acceptInboxItem(
   const bundle = state.bundles.find((b) => b.trip.id === target.ledger_trip_id)
   const assignment = bundle?.assignments.find((a) => a.id === target.assignment_id)
   if (!bundle || !assignment) return { ok: false, message: 'That trip or operator was not found.' }
+  const locked = lockGate(bundle)
+  if (locked) return locked
   const now = new Date().toISOString()
   let updated: OperatorAssignment
   try {
@@ -516,15 +626,20 @@ export async function acceptInboxItem(
     resolved_by: by,
     resolved_at: now,
   }
+  // Accepted by a person, it is theirs: a booking or an import leaves it alone.
+  if (state.edits_ready && by !== 'auto') updated = stampChanges(assignment, updated, { ...handStamp(), by })
+  const next = {
+    ...bundle,
+    assignments: bundle.assignments.map((a) => (a.id === updated.id ? updated : a)),
+  }
   const saved = await persist('Could not save the invoice', async () => {
-    await saveAssignments([updated])
+    if (state.edits_ready) await saveHandEdit(bundle, next)
+    else await saveAssignments([updated])
     await saveInboxItem(resolved)
   })
   if (!saved.ok) return saved
-  replaceBundle({
-    ...bundle,
-    assignments: bundle.assignments.map((a) => (a.id === updated.id ? updated : a)),
-  })
+  logPreview(bundle, next)
+  replaceBundle(next)
   putInboxItem(resolved)
   return {
     ok: true,
@@ -697,6 +812,18 @@ export async function addInboxUpload(file: File): Promise<ActionResult> {
   }
 }
 
+/** An invoice never files itself onto a locked trip, or over a cost a person typed. */
+function needsPerson(target: { ledger_trip_id: string; assignment_id: string }): boolean {
+  const bundle = state.bundles.find((b) => b.trip.id === target.ledger_trip_id)
+  const operator = bundle?.assignments.find((a) => a.id === target.assignment_id)
+  return (
+    !bundle ||
+    lockForTrip(bundle.trip, state.settings) != null ||
+    isHeld(operator, 'quoted_cost_cents') ||
+    isHeld(operator, 'final_cost_cents')
+  )
+}
+
 /**
  * Accept every new inbox item that passes all the intake rules. Returns the
  * ids accepted. Each item is tried once per session unless its fields change.
@@ -714,7 +841,7 @@ async function autoProcessInbox(): Promise<string[]> {
       putInboxItem(item)
     }
     const decision = decideInboxItem(item)
-    if (decision.outcome !== 'auto_accept') continue
+    if (decision.outcome !== 'auto_accept' || needsPerson(decision.target)) continue
     const result = await acceptInboxItem(
       item.id,
       {
@@ -756,6 +883,8 @@ export async function chooseFunding(input: {
   const bundle = state.bundles.find((b) => b.trip.id === input.ledger_trip_id)
   const assignment = bundle?.assignments.find((a) => a.id === input.assignment_id)
   if (!bundle || !assignment) return { ok: false, message: 'That bill was not found.' }
+  const locked = lockGate(bundle)
+  if (locked) return locked
 
   const own = bundle.fundings.find((f) => f.assignment_id === assignment.id)
   const wholeTrip = bundle.fundings.find((f) => f.assignment_id == null)
@@ -782,10 +911,9 @@ export async function chooseFunding(input: {
   }
   const saved = await persist('Could not save the funding choice', () => saveFunding(funding))
   if (!saved.ok) return saved
-  replaceBundle({
-    ...bundle,
-    fundings: [...bundle.fundings.filter((f) => f.id !== funding.id), funding],
-  })
+  const next = { ...bundle, fundings: [...bundle.fundings.filter((f) => f.id !== funding.id), funding] }
+  logPreview(bundle, next)
+  replaceBundle(next)
   return { ok: true }
 }
 
@@ -829,6 +957,8 @@ function marksExcept(id: string): TripMark[] {
 async function putMark(mark: TripMark, label: string): Promise<ActionResult> {
   const saved = await persist(label, () => saveTripMark(mark))
   if (!saved.ok) return saved
+  const old = state.marks.find((m) => m.id === mark.id)
+  logPreviewRow(LEDGER_TABLES.marks, mark.id, old ? tripMarkToRow(old) : null, tripMarkToRow(mark))
   set({ marks: [...marksExcept(mark.id), mark] })
   return { ok: true }
 }
@@ -868,6 +998,8 @@ export async function markClientInvoiced(input: {
   if (price <= 0) return { ok: false, message: 'There is no client price on this trip yet.' }
   const day = markDay(input.on)
   if (!day.ok) return day
+  const locked = markGate(bundle, day.day)
+  if (locked) return locked
   const saved = await putMark(
     newMark('client_invoiced', bundle.trip.id, price, day.day, input.note),
     'Could not save the mark',
@@ -893,6 +1025,8 @@ export async function markClientPaid(input: {
   if (before.open_cents <= 0) return { ok: false, message: 'The client has already paid this trip.' }
   const day = markDay(input.on)
   if (!day.ok) return day
+  const locked = markGate(bundle, day.day)
+  if (locked) return locked
   const saved = await putMark(
     newMark('client_paid', bundle.trip.id, before.open_cents, day.day, input.note),
     'Could not save the mark',
@@ -920,6 +1054,8 @@ export async function markOperatorPaid(input: {
   }
   const day = markDay(input.on)
   if (!day.ok) return day
+  const locked = markGate(bundle, day.day)
+  if (locked) return locked
   const saved = await putMark(
     newMark('operator_paid', bundle.trip.id, before.open_cents, day.day, input.note, assignment.id),
     'Could not save the mark',
@@ -938,6 +1074,8 @@ export async function setTypedTax(ledgerTripId: string, cents: Cents | null): Pr
   if (gate) return gate
   const bundle = state.bundles.find((b) => b.trip.id === ledgerTripId)
   if (!bundle) return { ok: false, message: 'That trip was not found.' }
+  const locked = lockGate(bundle)
+  if (locked) return locked
   const id = tripMarkId('tax_typed', bundle.trip.id)
   if (cents == null) return clearTripMark(id)
   if (!Number.isFinite(cents) || cents < 0) {
@@ -954,11 +1092,259 @@ export async function setTypedTax(ledgerTripId: string, cents: Cents | null): Pr
 export async function clearTripMark(markId: string): Promise<ActionResult> {
   const gate = marksGate()
   if (gate) return gate
-  if (!state.marks.some((m) => m.id === markId)) return { ok: true }
+  const mark = state.marks.find((m) => m.id === markId)
+  if (!mark) return { ok: true }
+  const bundle = state.bundles.find((b) => b.trip.id === mark.ledger_trip_id)
+  const locked = bundle && markGate(bundle, mark.marked_on)
+  if (locked) return locked
   const saved = await persist('Could not take the mark back', () => deleteTripMark(markId))
   if (!saved.ok) return saved
+  logPreviewRow(LEDGER_TABLES.marks, mark.id, tripMarkToRow(mark), null)
   set({ marks: marksExcept(markId) })
   return { ok: true, message: 'Taken back.' }
+}
+
+// ---------------------------------------------------------------------------
+// Changing trips by hand: edit, add, delete, bring back, unlock.
+//
+// App-only, like the hand marks. The database logs every one of these writes
+// itself (`ledger_audit()`); that log is what "Changes" on a trip shows.
+
+let lastStamp = 0
+
+/** Who and when for a change made by hand. Every stamp is later than the last: that is how a hand change is known. */
+function handStamp(): { by: string; at: string } {
+  lastStamp = Math.max(Date.now(), lastStamp + 1)
+  return { by: actor(), at: new Date(lastStamp).toISOString() }
+}
+
+function editsGate(): ActionResult | null {
+  if (!state.can_edit) return readOnly()
+  if (!state.edits_ready) return { ok: false, message: EDITS_OFF }
+  return null
+}
+
+/** Demo mode has no database to keep the log, so it is kept here in the same shape. */
+function logPreviewRow(
+  table: string,
+  row_id: string,
+  before: AuditRow['before'],
+  after: AuditRow['after'],
+  extra: Partial<AuditRow> = {},
+): void {
+  if (state.saves) return
+  previewAudit.push({
+    id: previewAudit.length + 1,
+    at: new Date().toISOString(),
+    actor: actor(),
+    action: !before ? 'insert' : !after ? 'delete' : 'update',
+    table_name: table,
+    row_id,
+    before,
+    after,
+    note: null,
+    ...extra,
+  })
+}
+
+function logPreview(before: LedgerBundle | null, after: LedgerBundle): void {
+  if (state.saves) return
+  const T = LEDGER_TABLES
+  if (before?.trip !== after.trip) {
+    logPreviewRow(T.trips, after.trip.id, before ? tripToHandRow(before.trip) : null, tripToHandRow(after.trip))
+  }
+  const had = [...(before?.assignments ?? []), ...(before?.removed ?? [])]
+  for (const a of [...after.assignments, ...(after.removed ?? [])]) {
+    const old = had.find((x) => x.id === a.id)
+    if (old !== a) logPreviewRow(T.assignments, a.id, old ? assignmentToHandRow(old) : null, assignmentToHandRow(a))
+  }
+  if (after.invoice && after.invoice !== before?.invoice) {
+    const old = before?.invoice
+    logPreviewRow(T.invoices, after.invoice.id, old ? invoiceToHandRow(old) : null, invoiceToHandRow(after.invoice))
+  }
+  for (const f of after.fundings) {
+    const old = before?.fundings.find((x) => x.id === f.id)
+    if (old !== f) logPreviewRow(T.funding, f.id, old ? fundingToRow(old) : null, fundingToRow(f))
+  }
+}
+
+export type EditResult = ActionResult & { ledger_trip_id?: string }
+
+/**
+ * Save a person's edit, or a trip added by hand (`ledger_trip_id` null).
+ * Moving a trip into a closed period, or adding one there, needs a reason.
+ */
+export async function saveTripEdit(input: {
+  ledger_trip_id: string | null
+  edit: TripEdit
+  /** The boxes as they were when they were opened: only what differs is a change. */
+  opened?: TripEdit
+  reason?: string | null
+}): Promise<EditResult> {
+  const gate = editsGate()
+  if (gate) return gate
+  const before = input.ledger_trip_id
+    ? (state.bundles.find((b) => b.trip.id === input.ledger_trip_id) ?? null)
+    : null
+  if (input.ledger_trip_id && !before) return { ok: false, message: 'That trip was not found.' }
+  const locked = before && lockGate(before)
+  if (locked) return locked
+  const base = before ?? newTripBundle(`manual:${crypto.randomUUID()}`)
+  const id = base.trip.id
+  const payload = payloadOfLedgerTrip(base.trip)
+  const edit = input.opened ? rebaseEdit(input.opened, input.edit, tripEditOf(base, payload)) : input.edit
+  const problem = tripEditProblem(base, edit, state.marks.filter((m) => m.ledger_trip_id === id))
+  if (problem) return { ok: false, message: problem }
+
+  const reason = cleanNote(input.reason)
+  const into = state.unlocked.has(id) ? null : lockForDate(edit.flight_date, state.settings)
+  if (into && !reason) return { ok: false, message: `That date is in a closed period. ${into.reason} Say why.` }
+
+  const edited = applyTripEdit(base, edit, {
+    ...handStamp(),
+    settings: state.settings,
+    payload,
+  })
+  if (edited === before) return { ok: true, ledger_trip_id: id }
+  // A PO another trip already has is flagged, not refused.
+  const next =
+    markPoCollisions([...state.bundles.filter((b) => b.trip.id !== id), edited]).find((b) => b.trip.id === id) ??
+    edited
+  const saved = await persist('Could not save the trip', async () => {
+    if (into) await noteUnlock(id, reason!)
+    await saveHandEdit(before, next)
+  })
+  if (!saved.ok) {
+    if (before) void rereadTrip(id)
+    return saved
+  }
+  if (into && !state.saves) await noteUnlock(id, reason!)
+  logPreview(before, next)
+  replaceBundle(next)
+  return { ok: true, message: before ? 'Saved.' : 'Trip added.', ledger_trip_id: id }
+}
+
+/** After a save that stopped part way: show the trip as the database has it. */
+async function rereadTrip(id: string): Promise<void> {
+  try {
+    const [found] = await loadBundles({ trip_ids: [id], legacy_record_ids: [] })
+    if (found) replaceBundle(found)
+  } catch {
+    // The save already said what went wrong.
+  }
+}
+
+/** Delete trips: a stamp on each, never a real delete. Locked ones are left alone. */
+export async function deleteTrips(ids: string[]): Promise<ActionResult> {
+  const gate = editsGate()
+  if (gate) return gate
+  const picked = state.bundles.filter((b) => ids.includes(b.trip.id))
+  const open = picked.filter((b) => !tripLock(b))
+  if (!picked.length) return { ok: false, message: 'That trip was not found.' }
+  if (!open.length) return lockGate(picked[0]!)!
+  const ctx = handStamp()
+  const next = open.map((b) => stampDeleted(b, true, ctx))
+  const saved = await persist('Could not delete', () =>
+    saveTripStamp(
+      open.map((b) => b.trip.id),
+      {
+        deleted_at: ctx.at,
+        deleted_by: ctx.by,
+        po_collision: true,
+        hand_changed_at: ctx.at,
+        hand_changed_by: ctx.by,
+      },
+    ),
+  )
+  if (!saved.ok) return saved
+  open.forEach((b, i) => logPreview(b, next[i]!))
+  putBundles(next)
+  const kept = picked.length - open.length
+  return {
+    ok: true,
+    message:
+      `${open.length} ${open.length === 1 ? 'trip' : 'trips'} deleted.` +
+      (kept ? ` ${kept} locked and left alone.` : ''),
+  }
+}
+
+/** Bring a deleted trip back, just as it was. */
+export async function restoreTrip(id: string): Promise<ActionResult> {
+  const gate = editsGate()
+  if (gate) return gate
+  const before = state.deleted.find((b) => b.trip.id === id)
+  if (!before) return { ok: false, message: 'That trip was not found.' }
+  const ctx = handStamp()
+  const back = stampDeleted(before, false, ctx)
+  const next = markPoCollisions([...state.bundles, back]).find((b) => b.trip.id === id) ?? back
+  const saved = await persist('Could not bring it back', () =>
+    saveTripStamp([id], {
+      deleted_at: null,
+      deleted_by: null,
+      po_collision: next.trip.po_collision,
+      hand_changed_at: ctx.at,
+      hand_changed_by: ctx.by,
+    }),
+  )
+  if (!saved.ok) return saved
+  logPreview(before, next)
+  putBundles([next])
+  return { ok: true, message: 'Brought back.' }
+}
+
+function noteUnlock(id: string, reason: string): Promise<void> {
+  const entry = { action: 'unlock', actor: actor(), note: reason }
+  if (!state.saves) {
+    logPreviewRow(LEDGER_TABLES.trips, id, null, null, entry)
+    return Promise.resolve()
+  }
+  return writeAudit({ ...entry, dry_run: false, table_name: LEDGER_TABLES.trips, row_id: id })
+}
+
+/** Unlock one trip in a closed period, on purpose. The reason goes into its Changes first. */
+export async function unlockTrip(id: string, reason: string): Promise<ActionResult> {
+  if (!state.can_edit) return readOnly()
+  const bundle = state.bundles.find((b) => b.trip.id === id)
+  if (!bundle) return { ok: false, message: 'That trip was not found.' }
+  const why = cleanNote(reason)
+  if (!why) return { ok: false, message: 'Say why, in a few words.' }
+  if (!tripLock(bundle)) return { ok: true }
+  const saved = await persist('Could not unlock', () => noteUnlock(id, why))
+  if (!saved.ok) return saved
+  if (!state.saves) await noteUnlock(id, why)
+  set({ unlocked: new Set([...state.unlocked, id]) })
+  return { ok: true }
+}
+
+/** Lock every unlocked trip again. Leaving the page does this on its own. */
+export function relockTrips(): void {
+  if (state.unlocked.size) set({ unlocked: new Set() })
+}
+
+/** Everything that changed on a trip: who, when, the old value and the new one. */
+export async function loadTripChanges(
+  id: string,
+): Promise<{ ok: true; changes: TripChange[] } | { ok: false; message: string }> {
+  const bundle = everyTrip().find((b) => b.trip.id === id)
+  if (!bundle) return { ok: false, message: 'That trip was not found.' }
+  const operators = [...bundle.assignments, ...(bundle.removed ?? [])].map((a) => a.id)
+  const rows = new Set([
+    id,
+    ...operators,
+    ...(bundle.invoice ? [bundle.invoice.id] : []),
+    ...bundle.fundings.map((f) => f.id),
+    // A mark that was taken back has no row any more, but its id is known.
+    ...TRIP_MARK_KINDS.map((kind) => tripMarkId(kind, id)),
+    ...operators.map((a) => tripMarkId('operator_paid', id, a)),
+  ])
+  if (!state.saves) {
+    return { ok: true, changes: tripChanges(previewAudit.filter((r) => r.row_id && rows.has(r.row_id))) }
+  }
+  try {
+    return { ok: true, changes: tripChanges(await loadTripAudit([...rows])) }
+  } catch (e) {
+    return { ok: false, message: explain(e) }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -998,53 +1384,108 @@ function bookedSignature(b: LedgerBundle): string {
  * Keep booked trips in the ledger. A trip booked through dispatch writes a
  * financial record (`trip-<id>`); that record becomes a ledger trip with its
  * operator assignment(s). Later changes to the booking update the quoted
- * figures only — an accepted invoice, a funding choice and payments already
- * stored are never overwritten, and nothing is ever removed.
+ * figures only: an accepted invoice, a funding choice, payments already
+ * stored and anything a person changed by hand (`hand_fields`) are never
+ * overwritten, an operator a person took off does not come back, and nothing
+ * is ever removed.
  */
 export function mergeBookedTrip(existing: LedgerBundle, fresh: LedgerBundle): LedgerBundle {
-  const bySlot = new Map(existing.assignments.map((a) => [a.slot, a]))
-  const assignments = fresh.assignments.map((a) => {
-    const old = bySlot.get(a.slot)
-    if (!old) return { ...a, ledger_trip_id: existing.trip.id }
-    return {
-      ...old,
-      kind: a.kind,
-      operator_name: a.operator_name || old.operator_name,
-      tail: a.tail ?? old.tail,
-      aircraft_type: a.aircraft_type ?? old.aircraft_type,
-      quoted_cost_cents: a.quoted_cost_cents,
+  const { trip, invoice } = existing
+  const mine = [...existing.assignments, ...(existing.removed ?? [])]
+  // The same operator is the same row, else the booking's nth operator: a line's id can change
+  // when the booking is saved. An operator a person added is never one of the booking's.
+  const byId = new Map(mine.map((a) => [a.id, a]))
+  const spoken = new Set(fresh.assignments.map((a) => a.id))
+  const booked = mine.filter((a) => !isAddedByHand(a)).sort((a, b) => a.slot - b.slot)
+  const slots = new Set(mine.map((a) => a.slot))
+  const updated = new Map<string, OperatorAssignment>()
+  const added: OperatorAssignment[] = []
+  for (const [i, a] of [...fresh.assignments].sort((x, y) => x.slot - y.slot).entries()) {
+    const nth = booked[i]
+    const old = byId.get(a.id) ?? (nth && !spoken.has(nth.id) ? nth : undefined)
+    if (old) {
+      if (old.removed_at) continue
+      const keep = <K extends keyof OperatorAssignment>(field: K, value: OperatorAssignment[K]) =>
+        isHeld(old, field) ? old[field] : value
+      updated.set(old.id, {
+        ...old,
+        kind: a.kind,
+        operator_name: keep('operator_name', a.operator_name || old.operator_name),
+        tail: keep('tail', a.tail ?? old.tail),
+        aircraft_type: keep('aircraft_type', a.aircraft_type ?? old.aircraft_type),
+        quoted_cost_cents: keep('quoted_cost_cents', a.quoted_cost_cents),
+      })
+      continue
     }
-  })
-  const kept = existing.assignments.filter((a) => !fresh.assignments.some((f) => f.slot === a.slot))
+    let slot = a.slot
+    while (slots.has(slot)) slot += 1
+    slots.add(slot)
+    added.push({ ...a, slot, ledger_trip_id: trip.id })
+  }
+  const keepTrip = <K extends keyof LedgerBundle['trip']>(field: K, value: LedgerBundle['trip'][K]) =>
+    isHeld(trip, field) ? trip[field] : value
   return {
     ...existing,
     trip: {
-      ...existing.trip,
-      po_key: fresh.trip.po_key,
-      po_written: fresh.trip.po_written,
-      po_flags: fresh.trip.po_flags,
-      client_name: fresh.trip.client_name || existing.trip.client_name,
-      route: fresh.trip.route ?? existing.trip.route,
-      flight_date: fresh.trip.flight_date ?? existing.trip.flight_date,
-      pay_terms: fresh.trip.pay_terms ?? existing.trip.pay_terms,
-      due_date: fresh.trip.due_date ?? existing.trip.due_date,
+      ...trip,
+      ...(isHeld(trip, 'po_written')
+        ? {}
+        : { po_key: fresh.trip.po_key, po_written: fresh.trip.po_written, po_flags: fresh.trip.po_flags }),
+      client_name: keepTrip('client_name', fresh.trip.client_name || trip.client_name),
+      route: keepTrip('route', fresh.trip.route ?? trip.route),
+      flight_date: keepTrip('flight_date', fresh.trip.flight_date ?? trip.flight_date),
+      pay_terms: keepTrip('pay_terms', fresh.trip.pay_terms ?? trip.pay_terms),
+      due_date: keepTrip('due_date', fresh.trip.due_date ?? trip.due_date),
     },
-    assignments: [...assignments, ...kept].sort((a, b) => a.slot - b.slot),
+    assignments: [...existing.assignments.map((a) => updated.get(a.id) ?? a), ...added].sort(
+      (a, b) => a.slot - b.slot,
+    ),
     invoice: fresh.invoice
       ? {
-          ...(existing.invoice ?? fresh.invoice),
-          ledger_trip_id: existing.trip.id,
-          amount_cents: fresh.invoice.amount_cents,
-          qb_invoice_id: fresh.invoice.qb_invoice_id ?? existing.invoice?.qb_invoice_id ?? null,
-          doc_number: fresh.invoice.doc_number ?? existing.invoice?.doc_number ?? null,
-          issued_on: existing.invoice?.issued_on ?? fresh.invoice.issued_on,
-          due_date: fresh.invoice.due_date ?? existing.invoice?.due_date ?? null,
+          ...(invoice ?? fresh.invoice),
+          ledger_trip_id: trip.id,
+          amount_cents: isHeld(invoice, 'amount_cents') ? invoice!.amount_cents : fresh.invoice.amount_cents,
+          qb_invoice_id: fresh.invoice.qb_invoice_id ?? invoice?.qb_invoice_id ?? null,
+          doc_number: fresh.invoice.doc_number ?? invoice?.doc_number ?? null,
+          issued_on: invoice?.issued_on ?? fresh.invoice.issued_on,
+          due_date: isHeld(invoice, 'due_date')
+            ? invoice!.due_date
+            : (fresh.invoice.due_date ?? invoice?.due_date ?? null),
         }
-      : existing.invoice,
+      : invoice,
     referral: fresh.referral
-      ? { ...fresh.referral, id: existing.referral?.id ?? fresh.referral.id, ledger_trip_id: existing.trip.id }
+      ? { ...fresh.referral, id: existing.referral?.id ?? fresh.referral.id, ledger_trip_id: trip.id }
       : existing.referral,
   }
+}
+
+/** The ledger trip a booking belongs to, whether it is on the sheet or deleted. */
+function findBooked(bundles: LedgerBundle[], fresh: LedgerBundle): LedgerBundle | undefined {
+  return bundles.find(
+    (b) =>
+      b.trip.legacy_record_id === fresh.trip.legacy_record_id ||
+      (fresh.trip.trip_id != null && b.trip.trip_id === fresh.trip.trip_id),
+  )
+}
+
+/**
+ * What a booking would change on the sheet: the new trip, the changed one, or
+ * null for nothing. A deleted trip stays deleted and a trip in a closed period
+ * stays as it is, unlocked or not: only a person changes that one.
+ */
+function bookingChange(existing: LedgerBundle | undefined, fresh: LedgerBundle): LedgerBundle | null {
+  if (!existing) return fresh
+  if (existing.trip.deleted_at || lockForTrip(existing.trip, state.settings)) return null
+  const next = mergeBookedTrip(existing, fresh)
+  return bookedSignature(next) === bookedSignature(existing) ? null : next
+}
+
+/** What the trip page says now, for a booked trip whose ledger copy was changed or locked. */
+export function bookingFor(bundle: LedgerBundle): LedgerBundle | null {
+  const record = bundle.trip.trip_id
+    ? (listFinancials() as FinancialRecord[]).find((r) => r.id === bundle.trip.legacy_record_id)
+    : null
+  return record ? bundleFromFinancialRecord(record) : null
 }
 
 let syncingBooked = false
@@ -1053,41 +1494,47 @@ async function syncBookedTrips(): Promise<void> {
   if (state.mode !== 'live' || syncingBooked) return
   syncingBooked = true
   try {
-    const booked = (listFinancials() as FinancialRecord[]).filter((r) => r.id.startsWith('trip-'))
-    if (!booked.length) return
-    let bundles = state.bundles
-    const changed: LedgerBundle[] = []
-    for (const record of booked) {
+    const pending: Array<{ fresh: LedgerBundle; record_id: string; signature: string }> = []
+    for (const record of listFinancials() as FinancialRecord[]) {
+      if (!record.id.startsWith('trip-')) continue
       // A booked trip starts with no payments: a person marks them on the sheet.
       const fresh: LedgerBundle = { ...bundleFromFinancialRecord(record), events: [] }
       const signature = bookedSignature(fresh)
       if (bookedSignatures.get(record.id) === signature) continue
-      const existing = bundles.find(
-        (b) =>
-          b.trip.legacy_record_id === record.id ||
-          (fresh.trip.trip_id != null && b.trip.trip_id === fresh.trip.trip_id),
-      )
-      let next: LedgerBundle
-      if (existing) {
-        if (bookedSignature(existing) === signature) {
-          bookedSignatures.set(record.id, signature)
-          continue
-        }
-        next = mergeBookedTrip(existing, fresh)
-        bundles = bundles.map((b) => (b.trip.id === existing.trip.id ? next : b))
+      if (bookingChange(findBooked(everyTrip(), fresh), fresh)) {
+        pending.push({ fresh, record_id: record.id, signature })
       } else {
-        next = fresh
-        bundles = [...bundles, next]
+        bookedSignatures.set(record.id, signature)
       }
-      // A PO already used by another trip is flagged, not refused.
-      bundles = markPoCollisions(bundles)
-      next = bundles.find((b) => b.trip.id === next.trip.id) ?? next
-      changed.push(next)
-      bookedSignatures.set(record.id, signature)
     }
-    if (!changed.length) return
-    await saveBundles(changed)
-    set({ bundles, notice: null })
+    if (!pending.length) return
+
+    // Another desk may have changed these since this page loaded: start from
+    // the rows as they stand now, never from the copy in memory.
+    const stored = await loadBundles({
+      trip_ids: pending.flatMap(({ fresh }) => [findBooked(everyTrip(), fresh)?.trip.id ?? fresh.trip.id]),
+      legacy_record_ids: pending.map((p) => p.record_id),
+    })
+    const known = new Map(everyTrip().map((b) => [b.trip.id, b]))
+    for (const b of stored) known.set(b.trip.id, b)
+    const changed: string[] = []
+    for (const { fresh } of pending) {
+      const next = bookingChange(findBooked([...known.values()], fresh), fresh)
+      if (!next) continue
+      known.set(next.trip.id, next)
+      changed.push(next.trip.id)
+    }
+    // A PO already used by another trip is flagged, not refused.
+    const after = splitDeleted([...known.values()])
+    const isStored = new Set(stored.map((b) => b.trip.id))
+    await saveBundles(
+      after.bundles
+        .filter((b) => changed.includes(b.trip.id))
+        // On a trip already stored, a booking says nothing about who fronted the money or what was paid.
+        .map((b) => (isStored.has(b.trip.id) ? { ...b, fundings: [], events: [] } : b)),
+    )
+    for (const p of pending) bookedSignatures.set(p.record_id, p.signature)
+    set({ ...after, notice: null })
   } catch (e) {
     set({ error: `A booked trip could not be added to the ledger: ${explain(e)}` })
   } finally {
@@ -1100,6 +1547,7 @@ export function __resetLedgerStoreForTests(): void {
   started = false
   storedInbox = []
   previewEdits.clear()
+  previewAudit = []
   localFileUrls.clear()
   autoProcessed.clear()
   bookedSignatures.clear()
@@ -1111,10 +1559,13 @@ export function __resetLedgerStoreForTests(): void {
     error: null,
     busy: false,
     bundles: [],
+    deleted: [],
     loose_events: [],
     inbox: [],
     settings: DEFAULT_LEDGER_SETTINGS,
     marks: [],
     marks_ready: false,
+    edits_ready: false,
+    unlocked: new Set(),
   }
 }

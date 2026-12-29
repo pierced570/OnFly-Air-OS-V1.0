@@ -6,10 +6,11 @@
  *
  * A table on a desk, one card per trip on a phone. Search, a month, two
  * "what is still open" filters, sortable columns, a CSV of what is showing
- * and one quiet totals line. Tapping a trip opens its side panel.
+ * and one quiet totals line. Tapping a trip opens its side panel. Ticking
+ * trips brings up one bar: export those, or delete them.
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   DEFAULT_SHEET_SORT,
   NO_SHEET_FILTERS,
@@ -17,6 +18,7 @@ import {
   filterSheetRows,
   firstSortDir,
   formatCents,
+  lockForTrip,
   operatorNeedsPaying,
   sheetCsv,
   sheetCsvFileName,
@@ -30,8 +32,9 @@ import {
   type SheetTrip,
   type TripTax,
 } from '@/domain/ledger'
-import { todayUtc } from '@/lib/ledgerStore'
-import { ClientStateChip, OperatorStateChip, formatDay, formatMonth } from '@/pages/ledger/ledgerUi'
+import { todayUtc, type LedgerState } from '@/lib/ledgerStore'
+import { ConfirmDelete } from '@/pages/ledger/DeleteTrips'
+import { ClientStateChip, LockMark, OperatorStateChip, formatDay, formatMonth } from '@/pages/ledger/ledgerUi'
 
 const PAGE = 100
 
@@ -61,13 +64,13 @@ const PHONE_SORTS: Array<{ id: string; label: string; sort: SheetSort }> = [
   { id: 'margin-asc', label: 'Smallest margin', sort: { key: 'margin', dir: 'asc' } },
 ]
 
-function downloadCsv(rows: SheetTrip[], filters: SheetFilters): void {
+function downloadCsv(rows: SheetTrip[], fileName: string): void {
   // The mark at the front tells a spreadsheet the file is UTF-8 (the route arrows).
   const blob = new Blob(['\uFEFF', sheetCsv(rows)], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = sheetCsvFileName(filters, todayUtc())
+  a.download = fileName
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -145,12 +148,22 @@ function lines(items: string[], empty: string) {
   ))
 }
 
+function PickBox({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
+  return (
+    <label className="lgr-pick" onClick={(e) => e.stopPropagation()}>
+      <input type="checkbox" checked={on} aria-label={label} onChange={onToggle} />
+    </label>
+  )
+}
+
 export function SheetTable({
+  state,
   rows,
   weightsReady,
   loading,
   onOpen,
 }: {
+  state: LedgerState
   rows: SheetTrip[]
   /** False until aircraft weights can be looked up. */
   weightsReady: boolean
@@ -160,6 +173,9 @@ export function SheetTable({
   const [filters, setFilters] = useState<SheetFilters>(NO_SHEET_FILTERS)
   const [sort, setSort] = useState<SheetSort>(DEFAULT_SHEET_SORT)
   const [shown, setShown] = useState(PAGE)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
+  const stopDeleting = useCallback(() => setDeleting(false), [])
 
   const months = useMemo(() => sheetMonths(rows), [rows])
   const filtered = useMemo(() => sortSheetRows(filterSheetRows(rows, filters), sort), [rows, filters, sort])
@@ -172,6 +188,19 @@ export function SheetTable({
       client: base.filter(clientHasNotPaid).length,
     }
   }, [rows, filters])
+
+  // A ticked trip the filters hide is not picked: nothing off screen is exported or deleted.
+  const picked = useMemo(() => filtered.filter((r) => ticked.has(r.id)), [filtered, ticked])
+  const lockOf = (r: SheetTrip) => lockForTrip(r.bundle.trip, state.settings)
+  const canDelete = state.can_edit && state.edits_ready
+
+  function tick(id: string) {
+    setTicked((cur) => {
+      const next = new Set(cur)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
 
   const visible = filtered.slice(0, shown)
   const more = filtered.length - visible.length
@@ -264,7 +293,7 @@ export function SheetTable({
           className="lgr-btn lgr-tools-csv"
           disabled={!filtered.length}
           title="Downloads the trips showing below as a CSV file"
-          onClick={() => downloadCsv(filtered, filters)}
+          onClick={() => downloadCsv(filtered, sheetCsvFileName(filters, todayUtc()))}
         >
           Download CSV
         </button>
@@ -288,6 +317,15 @@ export function SheetTable({
             <table className="lgr-table">
               <thead>
                 <tr>
+                  <th scope="col" className="c-pick">
+                    <PickBox
+                      on={picked.length > 0 && picked.length === filtered.length}
+                      label="Pick every trip showing"
+                      onToggle={() =>
+                        setTicked(new Set(picked.length === filtered.length ? [] : filtered.map((r) => r.id)))
+                      }
+                    />
+                  </th>
                   {COLUMNS.map((c) => {
                     const on = sort.key === c.key
                     return (
@@ -309,110 +347,130 @@ export function SheetTable({
                 </tr>
               </thead>
               <tbody>
-                {visible.map((r) => (
-                  <tr key={r.id} onClick={() => onOpen(r.id)}>
-                    <td className="c-date">{r.flight_date ? formatDay(r.flight_date) : <span className="lgr-mute">No date</span>}</td>
-                    <td className="c-po">
-                      <button
-                        type="button"
-                        className="lgr-pobtn"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onOpen(r.id)
-                        }}
-                      >
-                        {r.po_written || 'No PO'}
-                      </button>
-                    </td>
-                    <td className="c-client">{r.client_name || <span className="lgr-mute">No client</span>}</td>
-                    <td className="c-route">{r.route || <span className="lgr-mute">—</span>}</td>
-                    <td className="c-op">
-                      {lines(
-                        r.operators.map((o) => o.operator_name || 'Unnamed operator'),
-                        'No operator',
-                      )}
-                    </td>
-                    <td className="c-ac">
-                      {r.operators.some((o) => o.kind === 'aircraft' && (o.aircraft_type || o.tail)) ? (
-                        r.operators
-                          .filter((o) => o.kind === 'aircraft' && (o.aircraft_type || o.tail))
-                          .map((o) => (
-                            <span key={o.assignment_id} className="lgr-cell-line">
-                              {o.aircraft_type || <span className="lgr-mute">Type not known</span>}
-                              {o.tail ? <small className="lgr-mono">{o.tail}</small> : null}
-                            </span>
-                          ))
-                      ) : (
-                        <span className="lgr-mute">—</span>
-                      )}
-                    </td>
-                    <td className="c-num is-num lgr-mono">{formatCents(r.price_cents)}</td>
-                    <td className="c-tax is-num">
-                      <TaxCell tax={r.tax} ready={weightsReady} />
-                    </td>
-                    <td className="c-num is-num lgr-mono">{formatCents(r.operator_cost_cents)}</td>
-                    <td className={`c-num is-num lgr-mono ${r.margin_cents < 0 ? 'lgr-bad' : ''}`}>
-                      {formatCents(r.margin_cents)}
-                    </td>
-                    <td className="c-state">
-                      <ClientStateCell row={r} />
-                    </td>
-                    <td className="c-state">
-                      <OperatorStateCell row={r} />
-                    </td>
-                  </tr>
-                ))}
+                {visible.map((r) => {
+                  const lock = lockOf(r)
+                  return (
+                    <tr key={r.id} className={ticked.has(r.id) ? 'is-picked' : undefined} onClick={() => onOpen(r.id)}>
+                      <td className="c-pick">
+                        <PickBox on={ticked.has(r.id)} label={`Pick ${r.po_written || 'this trip'}`} onToggle={() => tick(r.id)} />
+                      </td>
+                      <td className="c-date">
+                        {r.flight_date ? formatDay(r.flight_date) : <span className="lgr-mute">No date</span>}
+                        {lock ? <LockMark reason={lock.reason} /> : null}
+                      </td>
+                      <td className="c-po">
+                        <button
+                          type="button"
+                          className="lgr-pobtn"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onOpen(r.id)
+                          }}
+                        >
+                          {r.po_written || 'No PO'}
+                        </button>
+                      </td>
+                      <td className="c-client">{r.client_name || <span className="lgr-mute">No client</span>}</td>
+                      <td className="c-route">{r.route || <span className="lgr-mute">—</span>}</td>
+                      <td className="c-op">
+                        {lines(
+                          r.operators.map((o) => o.operator_name || 'Unnamed operator'),
+                          'No operator',
+                        )}
+                      </td>
+                      <td className="c-ac">
+                        {r.operators.some((o) => o.kind === 'aircraft' && (o.aircraft_type || o.tail)) ? (
+                          r.operators
+                            .filter((o) => o.kind === 'aircraft' && (o.aircraft_type || o.tail))
+                            .map((o) => (
+                              <span key={o.assignment_id} className="lgr-cell-line">
+                                {o.aircraft_type || <span className="lgr-mute">Type not known</span>}
+                                {o.tail ? <small className="lgr-mono">{o.tail}</small> : null}
+                              </span>
+                            ))
+                        ) : (
+                          <span className="lgr-mute">—</span>
+                        )}
+                      </td>
+                      <td className="c-num is-num lgr-mono">{formatCents(r.price_cents)}</td>
+                      <td className="c-tax is-num">
+                        <TaxCell tax={r.tax} ready={weightsReady} />
+                      </td>
+                      <td className="c-num is-num lgr-mono">{formatCents(r.operator_cost_cents)}</td>
+                      <td className={`c-num is-num lgr-mono ${r.margin_cents < 0 ? 'lgr-bad' : ''}`}>
+                        {formatCents(r.margin_cents)}
+                      </td>
+                      <td className="c-state">
+                        <ClientStateCell row={r} />
+                      </td>
+                      <td className="c-state">
+                        <OperatorStateCell row={r} />
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
 
           {/* Phone: one card per trip, the same facts. */}
           <ul className="lgr-cards">
-            {visible.map((r) => (
-              <li key={r.id}>
-                <button type="button" className="lgr-glass lgr-tripcard" onClick={() => onOpen(r.id)}>
-                  <span className="top">
-                    <span className="lgr-po">{r.po_written || 'No PO'}</span>
-                    <span className="lgr-mute">{r.flight_date ? formatDay(r.flight_date) : 'No date'}</span>
-                  </span>
-                  <span className="lgr-client">{r.client_name || 'No client'}</span>
-                  <span className="lgr-meta">
-                    {[r.route, ...r.operators.map((o) => o.operator_name), ...r.aircraft].filter(Boolean).join(' · ') ||
-                      'No route or operator yet'}
-                  </span>
-                  <span className="nums">
-                    <span>
-                      <span className="k">Client price</span>
-                      <span className="v">{formatCents(r.price_cents)}</span>
-                    </span>
-                    <span>
-                      <span className="k">Tax</span>
-                      <span className="v v--tax">
-                        <TaxCell tax={r.tax} ready={weightsReady} />
+            {visible.map((r) => {
+              const lock = lockOf(r)
+              return (
+                <li key={r.id}>
+                  <PickBox on={ticked.has(r.id)} label={`Pick ${r.po_written || 'this trip'}`} onToggle={() => tick(r.id)} />
+                  <button
+                    type="button"
+                    className={`lgr-glass lgr-tripcard ${ticked.has(r.id) ? 'is-picked' : ''}`}
+                    onClick={() => onOpen(r.id)}
+                  >
+                    <span className="top">
+                      <span className="lgr-po">{r.po_written || 'No PO'}</span>
+                      <span className="lgr-mute">
+                        {r.flight_date ? formatDay(r.flight_date) : 'No date'}
+                        {lock ? <LockMark reason={lock.reason} /> : null}
                       </span>
                     </span>
-                    <span>
-                      <span className="k">Operator cost</span>
-                      <span className="v">{formatCents(r.operator_cost_cents)}</span>
+                    <span className="lgr-client">{r.client_name || 'No client'}</span>
+                    <span className="lgr-meta">
+                      {[r.route, ...r.operators.map((o) => o.operator_name), ...r.aircraft].filter(Boolean).join(' · ') ||
+                        'No route or operator yet'}
                     </span>
-                    <span>
-                      <span className="k">Margin</span>
-                      <span className={`v ${r.margin_cents < 0 ? 'lgr-bad' : ''}`}>{formatCents(r.margin_cents)}</span>
+                    <span className="nums">
+                      <span>
+                        <span className="k">Client price</span>
+                        <span className="v">{formatCents(r.price_cents)}</span>
+                      </span>
+                      <span>
+                        <span className="k">Tax</span>
+                        <span className="v v--tax">
+                          <TaxCell tax={r.tax} ready={weightsReady} />
+                        </span>
+                      </span>
+                      <span>
+                        <span className="k">Operator cost</span>
+                        <span className="v">{formatCents(r.operator_cost_cents)}</span>
+                      </span>
+                      <span>
+                        <span className="k">Margin</span>
+                        <span className={`v ${r.margin_cents < 0 ? 'lgr-bad' : ''}`}>{formatCents(r.margin_cents)}</span>
+                      </span>
                     </span>
-                  </span>
-                  <span className="states">
-                    <span>
-                      <span className="k">Client</span>
-                      <ClientStateCell row={r} />
+                    <span className="states">
+                      <span>
+                        <span className="k">Client</span>
+                        <ClientStateCell row={r} />
+                      </span>
+                      <span>
+                        <span className="k">Operator</span>
+                        <OperatorStateCell row={r} />
+                      </span>
                     </span>
-                    <span>
-                      <span className="k">Operator</span>
-                      <OperatorStateCell row={r} />
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
 
           {more > 0 ? (
@@ -425,6 +483,37 @@ export function SheetTable({
             {sheetTotalsLine(totals)}
             {totals.tax_flagged ? ` · tax not known on ${totals.tax_flagged}` : ''}
           </p>
+
+          {picked.length ? (
+            <div className="lgr-pickbar" role="region" aria-label="Picked trips">
+              <b>{picked.length} picked</b>
+              <button
+                type="button"
+                className="lgr-btn"
+                onClick={() => downloadCsv(picked, `financials-selected-${todayUtc()}.csv`)}
+              >
+                Export selected
+              </button>
+              {canDelete ? (
+                <button type="button" className="lgr-btn" onClick={() => setDeleting(true)}>
+                  Delete selected
+                </button>
+              ) : null}
+              <button type="button" className="lgr-btn lgr-btn--quiet" onClick={() => setTicked(new Set())}>
+                Clear
+              </button>
+            </div>
+          ) : null}
+          {deleting ? (
+            <ConfirmDelete
+              trips={picked.map((r) => r.bundle)}
+              onDone={() => {
+                setTicked(new Set())
+                setDeleting(false)
+              }}
+              onClose={stopDeleting}
+            />
+          ) : null}
         </>
       )}
     </section>

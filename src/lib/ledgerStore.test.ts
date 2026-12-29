@@ -5,7 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { FinancialRecord } from '@/domain/financials'
-import { clientPay, operatorPays, tripMarkId, tripMoney, typedTaxCents, type LedgerBundle, type TripMark } from '@/domain/ledger'
+import { CLOSED_PERIODS, addDays, clientPay, operatorPays, tripMarkId, tripMoney, typedTaxCents, type LedgerBundle, type TripMark } from '@/domain/ledger'
 import { makeBundle } from '@/domain/ledger/testKit'
 import {
   assembleBundles,
@@ -42,6 +42,10 @@ import {
   updateInboxParsed,
 } from '@/lib/ledgerStore'
 
+/** Days after the last closed period, so the booked trip here is not locked. */
+const day = (n: number) => addDays(CLOSED_PERIODS.reconciled_through, 2 + n)
+const FLIGHT = day(0)
+
 const TRIP_UUID = '11111111-2222-4333-8444-555555555555'
 const RECORD_ID = `trip-${TRIP_UUID}`
 
@@ -50,7 +54,7 @@ function bookedRecord(over: Partial<FinancialRecord> = {}): FinancialRecord {
     id: RECORD_ID,
     is_legacy: false,
     source: 'quick_dispatch',
-    date_of_flight: '2020-03-02',
+    date_of_flight: FLIGHT,
     operator_po: 'PO #ZQ-77001',
     client_name: 'Northwind Parts',
     route_text: 'KAAA → KBBB',
@@ -241,7 +245,7 @@ describe('ledger store, demo mode', () => {
     expect(await markClientInvoiced({ ledger_trip_id: 'no-such-trip' })).toMatchObject({ ok: false })
     expect(marks()).toEqual([])
 
-    expect(await markClientInvoiced({ ledger_trip_id: trip, on: '2020-03-03', note: '  INV   2001 ' })).toEqual({
+    expect(await markClientInvoiced({ ledger_trip_id: trip, on: day(1), note: '  INV   2001 ' })).toEqual({
       ok: true,
       message: 'Marked as invoiced.',
     })
@@ -252,13 +256,13 @@ describe('ledger store, demo mode', () => {
         assignment_id: null,
         kind: 'client_invoiced',
         amount_cents: 700_000,
-        marked_on: '2020-03-03',
+        marked_on: day(1),
         note: 'INV 2001',
         marked_by: expect.any(String),
         marked_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       },
     ])
-    expect(clientPay(booked(), marks())).toMatchObject({ state: 'invoiced', basis: 'hand', invoiced_on: '2020-03-03' })
+    expect(clientPay(booked(), marks())).toMatchObject({ state: 'invoiced', basis: 'hand', invoiced_on: day(1) })
 
     // No date given means today.
     expect(await markClientPaid({ ledger_trip_id: trip })).toEqual({ ok: true, message: 'Marked as paid by the client.' })
@@ -270,9 +274,9 @@ describe('ledger store, demo mode', () => {
       paid_on: todayUtc(),
     })
     // Marking it again changes the day and the note; it never counts the money twice.
-    expect(await markClientPaid({ ledger_trip_id: trip, on: '2020-04-02', note: 'wire' })).toMatchObject({ ok: true })
+    expect(await markClientPaid({ ledger_trip_id: trip, on: day(4), note: 'wire' })).toMatchObject({ ok: true })
     expect(marks().filter((m) => m.kind === 'client_paid')).toHaveLength(1)
-    expect(clientPay(booked(), marks())).toMatchObject({ state: 'paid', paid_cents: 700_000, paid_on: '2020-04-02' })
+    expect(clientPay(booked(), marks())).toMatchObject({ state: 'paid', paid_cents: 700_000, paid_on: day(4) })
     // A hand mark is an app-only record: it never becomes a payment in the stored trip.
     expect(booked().events).toEqual([])
 
@@ -291,11 +295,11 @@ describe('ledger store, demo mode', () => {
     expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: 'no-such-operator' })).toMatchObject({ ok: false })
     expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: '2999-01-01' })).toMatchObject({ ok: false })
 
-    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: '2020-03-20', note: 'check 4410' })).toEqual({
+    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: day(2), note: 'check 4410' })).toEqual({
       ok: true,
       message: 'Acme Air Charter marked as paid.',
     })
-    expect(pay()).toMatchObject({ state: 'paid', basis: 'hand', paid_cents: 520_000, open_cents: 0, paid_on: '2020-03-20' })
+    expect(pay()).toMatchObject({ state: 'paid', basis: 'hand', paid_cents: 520_000, open_cents: 0, paid_on: day(2) })
     expect(pay().mark).toMatchObject({
       id: tripMarkId('operator_paid', trip, a.id),
       assignment_id: a.id,
@@ -305,7 +309,7 @@ describe('ledger store, demo mode', () => {
 
     expect(await clearTripMark(pay().mark!.id)).toMatchObject({ ok: true })
     expect(pay()).toMatchObject({ state: 'needs_paying', open_cents: 520_000, mark: null })
-    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: '2020-03-21' })).toMatchObject({ ok: true })
+    expect(await markOperatorPaid({ ledger_trip_id: trip, assignment_id: a.id, on: day(3) })).toMatchObject({ ok: true })
   })
 
   it('keeps a typed tax amount until it is taken off', async () => {
@@ -332,7 +336,7 @@ describe('ledger store, demo mode', () => {
     upsertFinancial(bookedRecord({ notes: 'touched again' }))
     await wait()
     expect(marks().map((m) => m.kind).sort()).toEqual(['client_invoiced', 'operator_paid', 'tax_typed'])
-    expect(operatorPays(booked(), marks())[0]).toMatchObject({ state: 'paid', paid_on: '2020-03-21' })
+    expect(operatorPays(booked(), marks())[0]).toMatchObject({ state: 'paid', paid_on: day(3) })
     expect(typedTaxCents(marks())).toBe(41_250)
   })
 
