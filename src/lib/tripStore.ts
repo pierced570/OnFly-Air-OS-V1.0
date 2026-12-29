@@ -2929,7 +2929,9 @@ export async function createInvoiceForTrip(
   let emailedOk = false
   if (shouldEmail) {
     try {
+      const wire = await (await import('@/lib/invoiceWireFile')).wireAttachment()
       const mail = await buildTripInvoiceMailPayload({
+        wireAttached: Boolean(wire),
         trip: trips.get(tripId) ?? t,
         poNumber: po,
         clientName: facts.clientName,
@@ -2945,6 +2947,7 @@ export async function createInvoiceForTrip(
         bcc: uniqueBcc,
         poNumber: po,
         qbInvoiceId: created.qbInvoiceId,
+        extraAttachments: wire ? [wire] : [],
         ...mail,
       })
       emailedOk = true
@@ -3159,7 +3162,10 @@ export async function sendTripInvoiceEmail(
     dropoffAddress: facts.dropoffAddress,
     extraNotes: facts.extraNotes,
   })
+  // Opened before anything is written, so a file that will not open stops the send.
+  const wire = await (await import('@/lib/invoiceWireFile')).wireAttachment()
   const mail = await buildTripInvoiceMailPayload({
+    wireAttached: Boolean(wire),
     trip,
     poNumber: po,
     clientName: facts.clientName,
@@ -3178,6 +3184,7 @@ export async function sendTripInvoiceEmail(
         client,
         poNumber: po,
         invoiceEmail: to[0]!,
+        wireAttached: Boolean(wire),
       })
   await acct.sendInvoiceEmail({
     to,
@@ -3186,6 +3193,7 @@ export async function sendTripInvoiceEmail(
     poNumber: po,
     qbInvoiceId: trip.invoice.qb_invoice_id,
     pdfBase64: pdf ?? undefined,
+    extraAttachments: wire ? [wire] : [],
     ...mail,
   })
   mutateTrip(tripId, (row) => {
@@ -3194,7 +3202,7 @@ export async function sendTripInvoiceEmail(
       at: new Date().toISOString(),
       actor: 'dispatcher',
       kind: 'invoice_emailed',
-      payload: { to, cc, bcc, po_number: po },
+      payload: { to, cc, bcc, po_number: po, wire_instructions: Boolean(wire) },
     })
   })
   if (!inBooks) await markOwnInvoiceSent(tripId, po)
@@ -3237,6 +3245,7 @@ async function buildTripInvoiceMailPayload(opts: {
   amountUsd: number
   payUrl?: string | null
   contractUrl?: string | null
+  wireAttached?: boolean
   toEmail: string
   customerMemo: string
 }) {
@@ -3257,6 +3266,7 @@ async function buildTripInvoiceMailPayload(opts: {
     poNumber: opts.poNumber,
     payUrl: opts.payUrl,
     contractUrl: opts.contractUrl,
+    wireAttached: opts.wireAttached,
     clientName: opts.clientName,
   })
   if (

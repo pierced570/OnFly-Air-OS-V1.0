@@ -36,6 +36,8 @@ Deno.serve(async (req) => {
       bcc?: string | string[]
       po_number?: string
       pdf_base64?: string
+      /** More PDFs to go with the invoice, such as wire instructions. */
+      extra_attachments?: Array<{ filename?: string; content?: string }> | null
       subject?: string | null
       html?: string | null
       text?: string | null
@@ -81,6 +83,17 @@ Deno.serve(async (req) => {
     const pdf = String(body.pdf_base64 ?? '').trim()
     if (!to.length) return json({ error: 'to required' }, 400)
     if (!pdf) return json({ error: 'pdf_base64 required' }, 400)
+    const extras = (Array.isArray(body.extra_attachments) ? body.extra_attachments : []).map((a) => ({
+      filename:
+        String(a?.filename ?? '')
+          .replace(/[^\w.\-() ]+/g, '_')
+          .slice(0, 120) || 'Attachment.pdf',
+      content: String(a?.content ?? '').trim(),
+    }))
+    // "JVBERi" is how every PDF starts once it is written as base64.
+    if (extras.length > 3 || extras.some((a) => !a.content.startsWith('JVBERi') || a.content.length > 6_000_000)) {
+      return json({ error: 'extra_attachments must be up to 3 PDFs of 4 MB or less' }, 400)
+    }
 
     const preHtml = String(body.html ?? '').trim()
     const preSubject = String(body.subject ?? '').trim()
@@ -168,6 +181,7 @@ Deno.serve(async (req) => {
             filename: `Invoice-${poDisplay}.pdf`,
             content: pdf,
           },
+          ...extras,
         ],
       }),
     })
@@ -181,7 +195,7 @@ Deno.serve(async (req) => {
         502,
       )
     }
-    return json({ id: (result as { id?: string }).id ?? 'sent' })
+    return json({ id: (result as { id?: string }).id ?? 'sent', attachments: 1 + extras.length })
   } catch (e) {
     return json(
       { error: e instanceof Error ? e.message : String(e) },

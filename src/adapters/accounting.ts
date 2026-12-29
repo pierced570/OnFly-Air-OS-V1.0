@@ -98,6 +98,8 @@ export interface AccountingAdapter {
     qbInvoiceId: string
     /** QBO PDF — fetched automatically in real mode when omitted. */
     pdfBase64?: string
+    /** More PDFs to go with the invoice, such as the wire instructions. */
+    extraAttachments?: Array<{ filename: string; base64: string }>
     clientName?: string
     logoUrl?: string
     /** Pre-rendered ETA-sheet-style HTML (preferred). */
@@ -132,6 +134,7 @@ function invoiceEmailInvokeBody(opts: SendInvoiceEmailOpts) {
     bcc: opts.bcc,
     po_number: po,
     pdf_base64: opts.pdfBase64,
+    extra_attachments: (opts.extraAttachments ?? []).map((a) => ({ filename: a.filename, content: a.base64 })),
     subject: opts.subject ?? null,
     html: opts.html ?? null,
     text: opts.text ?? null,

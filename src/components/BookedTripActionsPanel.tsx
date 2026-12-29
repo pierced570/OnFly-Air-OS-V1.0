@@ -57,6 +57,8 @@ import {
   type ClientContact,
 } from '@/lib/clientStore'
 import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
+import { charterContractUrlFromEnv } from '@/lib/invoiceTripFacts'
+import { useWireFile } from '@/lib/invoiceWireFile'
 import { previewInvoicePdf } from '@/lib/ownInvoicePdf'
 import { clientLastPoHint } from '@/lib/resolveClientLastPo'
 
@@ -293,6 +295,8 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
           . To starts with AP on file. Tap anyone else for CC, or type more
           addresses.
         </p>
+
+        <InvoiceExtras />
 
         <InvoicePoVendorFields
           poValue={poDraft}
@@ -664,5 +668,17 @@ function ClientDirectory({
         </p>
       )}
     </div>
+  )
+}
+
+/** What goes out with the invoice, so the desk knows before it sends. */
+function InvoiceExtras() {
+  const wire = useWireFile()
+  const contract = charterContractUrlFromEnv()
+  return (
+    <p className="text-[11px] text-muted" data-testid="invoice-extras">
+      Goes with it: {wire ? 'wire instructions (PDF)' : wire === null ? 'no wire instructions yet, add them in Financials, Settings' : '…'}
+      {contract ? ' · charter contract link' : ''}
+    </p>
   )
 }

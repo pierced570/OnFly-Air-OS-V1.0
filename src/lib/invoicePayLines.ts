@@ -6,6 +6,7 @@
  */
 
 import { BRAND_PHONE } from '@/domain/brand'
+import { wireNote } from '@/domain/invoiceEmail'
 import { ONFLY_INFO_BCC } from '@/domain/onflyEmails'
 import { canPersist, db } from '@/lib/db/client'
 
@@ -18,9 +19,16 @@ export const DEFAULT_PAY_LINES = [
   `For our bank details, or any question, write to ${ONFLY_INFO_BCC} or call ${BRAND_PHONE}.`,
 ]
 
-export function payLinesOf(text: string | null | undefined): string[] {
-  const lines = (text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  return lines.length ? lines : DEFAULT_PAY_LINES
+/** The same, once the wire instructions PDF goes out with the invoice. */
+const DEFAULT_WITH_WIRE = [
+  'Pay by wire, ACH or check.',
+  `For ACH details, or any question, write to ${ONFLY_INFO_BCC} or call ${BRAND_PHONE}.`,
+]
+
+export function payLinesOf(text: string | null | undefined, wireAttached = false): string[] {
+  const typed = (text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  if (!wireAttached) return typed.length ? typed : DEFAULT_PAY_LINES
+  return [...(typed.length ? typed : DEFAULT_WITH_WIRE), wireNote()]
 }
 
 /** What was typed, or "" when nothing was. Throws when it cannot be read. */
@@ -49,11 +57,11 @@ export async function saveInvoicePayText(text: string, by: string): Promise<void
 }
 
 /** The lines to print. An invoice still goes out when the setting cannot be read. */
-export async function invoicePayLines(): Promise<string[]> {
+export async function invoicePayLines(wireAttached = false): Promise<string[]> {
   try {
-    return payLinesOf(await loadInvoicePayText())
+    return payLinesOf(await loadInvoicePayText(), wireAttached)
   } catch (e) {
     console.warn('[invoice] could not read how clients pay', e)
-    return DEFAULT_PAY_LINES
+    return payLinesOf(null, wireAttached)
   }
 }

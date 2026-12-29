@@ -8,6 +8,7 @@ import { dueDateIso } from '@/domain/qbInvoice'
 import type { ClientProfile } from '@/lib/clientStore'
 import { invoicePayLines } from '@/lib/invoicePayLines'
 import type { InvoiceTripFacts } from '@/lib/invoiceTripFacts'
+import { loadWireFile } from '@/lib/invoiceWireFile'
 import type { TripStoreRow } from '@/lib/tripStore'
 
 /** OnFly's own day, so an invoice sent on a Tuesday evening is dated Tuesday. */
@@ -37,6 +38,8 @@ export async function ownInvoicePdfBase64(input: {
   client: ClientProfile | undefined
   poNumber: string
   invoiceEmail: string
+  /** The wire instructions PDF goes out in the same email. */
+  wireAttached?: boolean
 }): Promise<string> {
   const { trip, facts, client } = input
   // The day it first went out in the books stays the invoice date when it is sent again.
@@ -58,7 +61,7 @@ export async function ownInvoicePdfBase64(input: {
       tailLines: facts.tailLines,
       detailLines: facts.extraNotes ? [facts.extraNotes] : [],
       amountUsd: facts.amountUsd,
-      payLines: await invoicePayLines(),
+      payLines: await invoicePayLines(input.wireAttached),
       phone: BRAND_PHONE,
       email: ONFLY_INFO_BCC,
     }),
@@ -80,7 +83,15 @@ export async function previewInvoicePdf(input: { tripId: string; poNumber: strin
     clientName: trip.quick?.client_name ?? client?.name ?? 'Client',
   })
   if (!(facts.amountUsd > 0)) throw new Error('Type the client price on this trip first.')
-  const b64 = await ownInvoicePdfBase64({ trip, facts, client, poNumber: input.poNumber, invoiceEmail: input.to })
+  const wireAttached = Boolean(await loadWireFile().catch(() => null))
+  const b64 = await ownInvoicePdfBase64({
+    trip,
+    facts,
+    client,
+    poNumber: input.poNumber,
+    invoiceEmail: input.to,
+    wireAttached,
+  })
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
   return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
 }

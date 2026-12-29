@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { formatBps, type LedgerSettings } from '@/domain/ledger'
 import { DEFAULT_PAY_LINES, loadInvoicePayText, PAY_LINES_MAX, saveInvoicePayText } from '@/lib/invoicePayLines'
+import { removeWireFile, saveWireFile, useWireFile, wireFileViewUrl, WIRE_FILE_MAX_MB } from '@/lib/invoiceWireFile'
 import { updateLedgerSettings, type LedgerState } from '@/lib/ledgerStore'
 import { getSession } from '@/lib/staffStore'
 import { ResultNote, useAction } from '@/pages/ledger/ledgerUi'
@@ -109,8 +110,9 @@ export function SheetRules({ state }: { state: LedgerState }) {
           placeholder={DEFAULT_PAY_LINES.join('\n')}
           onChange={(e) => setPay(e.target.value)}
         />
-        <small className="lgr-meta">Your bank details for ACH, or where to mail a check. Left empty, the invoice says what you see here in grey.</small>
+        <small className="lgr-meta">Your bank details for ACH, or where to mail a check. Left empty, the invoice says something close to what you see here in grey.</small>
       </label>
+      <WireInstructions state={state} />
       <div className="lgr-meta lgr-rules-note">
         The investor fee comes off the take-home on a trip the investor paid for. An operator invoice within{' '}
         {formatBps(s.invoice_variance_bps)} of its quote is accepted on its own; anything else waits for a person.
@@ -132,5 +134,83 @@ export function SheetRules({ state }: { state: LedgerState }) {
       </div>
       <ResultNote result={action.result} />
     </details>
+  )
+}
+
+/** The PDF that goes out with every invoice email. Saved on its own, the moment it is picked. */
+function WireInstructions({ state }: { state: LedgerState }) {
+  const file = useWireFile(state.saves)
+  const action = useAction()
+  const by = getSession()?.name ?? 'Staff'
+  const added = file?.addedAt ? new Date(file.addedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
+  return (
+    <div className="lgr-field mt-4">
+      <span>Wire instructions (attached to every invoice email)</span>
+      <div className="lgr-meta" data-testid="wire-file">
+        {file ? `${file.name}${added ? ` · added ${added}` : ''}${file.addedBy ? ` by ${file.addedBy}` : ''}` : 'None yet. Pick your PDF and it goes out with every invoice from then on.'}
+      </div>
+      <div className="lgr-row-btns">
+        <label className={`lgr-btn ${file ? '' : 'lgr-btn--gold'} ${!state.can_edit || action.busy ? 'pointer-events-none opacity-40' : 'cursor-pointer'}`}>
+          {action.busy ? 'Saving…' : file ? 'Replace' : 'Pick the PDF'}
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            disabled={!state.can_edit || action.busy}
+            onChange={(e) => {
+              const picked = e.target.files?.[0]
+              e.target.value = ''
+              if (!picked) return
+              void action.run(async () => {
+                try {
+                  const saved = await saveWireFile(picked, by)
+                  return { ok: true, message: `${saved.name} now goes out with every invoice.` }
+                } catch (err) {
+                  return { ok: false, message: err instanceof Error ? err.message : `Pick a PDF under ${WIRE_FILE_MAX_MB} MB.` }
+                }
+              })
+            }}
+          />
+        </label>
+        {file ? (
+          <>
+            <button
+              type="button"
+              className="lgr-btn"
+              onClick={() => {
+                const tab = window.open('', '_blank')
+                void wireFileViewUrl(file)
+                  .then((url) => {
+                    if (tab) tab.location.href = url
+                    else window.location.assign(url)
+                  })
+                  .catch(() => tab?.close())
+              }}
+            >
+              View
+            </button>
+            <button
+              type="button"
+              className="lgr-btn"
+              disabled={!state.can_edit || action.busy}
+              onClick={() => {
+                if (!window.confirm('Stop attaching the wire instructions to invoices?')) return
+                void action.run(async () => {
+                  try {
+                    await removeWireFile(by)
+                    return { ok: true, message: 'Invoices go out without wire instructions now.' }
+                  } catch (err) {
+                    return { ok: false, message: err instanceof Error ? err.message : 'That did not save.' }
+                  }
+                })
+              }}
+            >
+              Stop attaching
+            </button>
+          </>
+        ) : null}
+      </div>
+      <ResultNote result={action.result} />
+    </div>
   )
 }

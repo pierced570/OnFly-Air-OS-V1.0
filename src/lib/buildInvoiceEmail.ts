@@ -104,6 +104,7 @@ export function buildInvoiceEmailTemplate(opts: {
   poNumber?: string | null
   payUrl?: string | null
   contractUrl?: string | null
+  wireAttached?: boolean
   clientName?: string | null
   sheet?: EtaSheetContext | null
 }): InvoiceEmailTemplate {
@@ -150,6 +151,7 @@ export function buildInvoiceEmailTemplate(opts: {
       amountUsd: opts.amountUsd,
       payUrl: opts.payUrl ?? null,
       contractUrl: opts.contractUrl ?? charterContractUrlFromEnv(),
+      wireAttached: opts.wireAttached ?? false,
       itineraryLines: facts.itineraryLines,
       flightDate: facts.flightDate,
       tailLines: facts.tailLines,
@@ -216,6 +218,7 @@ export function buildInvoiceEmailTemplate(opts: {
     amountUsd: opts.amountUsd,
     payUrl: opts.payUrl ?? null,
     contractUrl: opts.contractUrl ?? charterContractUrlFromEnv(),
+      wireAttached: opts.wireAttached ?? false,
     itineraryLines: facts.itineraryLines,
     flightDate: facts.flightDate,
     tailLines: facts.tailLines,

@@ -109,6 +109,8 @@ export type InvoiceEmailTemplate = {
   payUrl?: string | null
   /** Jotform (or other) charter contract sign URL. */
   contractUrl?: string | null
+  /** The wire instructions PDF goes out with this email. */
+  wireAttached?: boolean
   /** Explicit trip itinerary lines (pickup ETA, live leg, drop-off). */
   itineraryLines?: string[] | null
   /** Flight date (yyyy-mm-dd or display). */
@@ -196,7 +198,9 @@ export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
                         : `<div style="margin-top:8px;font-size:18px;font-weight:600;color:${T.text}">See attached PDF</div>`
                     }
                     <div style="margin-top:8px;font-size:13px;color:${T.sub};line-height:1.45">
-                      ${payUrl ? 'Open the attached PDF invoice for full line items. ACH available online.' : 'Your invoice is attached as a PDF, with how to pay on it.'}
+                      ${payUrl ? 'Open the attached PDF invoice for full line items. ACH available online.' : 'Your invoice is attached as a PDF, with how to pay on it.'}${
+                        tpl.wireAttached ? `<br />${escapeHtml(wireNote(tpl.phone))}` : ''
+                      }
                     </div>
                     ${payAction ? `<div style="margin-top:16px">${payAction}</div>` : ''}
                     ${
@@ -298,6 +302,11 @@ export function renderInvoiceEmailHtml(tpl: InvoiceEmailTemplate): string {
   })
 }
 
+/** Said wherever the wire instructions PDF is sent along. */
+export function wireNote(phone?: string | null): string {
+  return `Our wire instructions are attached as a separate PDF. Please call ${phone?.trim() || BRAND_PHONE} to confirm them before you send a wire.`
+}
+
 export function renderInvoiceEmailText(tpl: InvoiceEmailTemplate): string {
   const po = invoicePoDisplay(tpl.poNumber) || '—'
   const amount =
@@ -316,6 +325,7 @@ export function renderInvoiceEmailText(tpl: InvoiceEmailTemplate): string {
     tpl.clientName?.trim() || null,
     amount ? `Balance due: ${amount}` : null,
     tpl.payUrl?.trim() ? `View and pay: ${tpl.payUrl.trim()}` : null,
+    tpl.wireAttached ? wireNote(tpl.phone) : null,
     '',
     `Aircraft: ${tpl.aircraftType}`,
     `Tail Number: ${tpl.tail}`,

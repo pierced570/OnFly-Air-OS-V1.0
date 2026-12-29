@@ -338,3 +338,4 @@ never changed, and choosing the same file again only finishes what is missing.
 - A booked trip holds a draft. Financials says "Invoiced" only once the email has gone out. If the email fails, the desk sees why and the trip stays a draft.
 - "How clients pay you" is typed in Financials > Settings and printed on every invoice. Only staff with Financials can change it (migration 0068).
 - When QuickBooks is switched on again, its own invoice, number and pay link take over.
+- The wire instructions PDF is picked once in Financials > Settings and goes out with every invoice email. It lives in the private `invoice-files` bucket (migration 0069), never in this repo. The email and the invoice both say it is attached. If it will not open, the send stops and says so.
