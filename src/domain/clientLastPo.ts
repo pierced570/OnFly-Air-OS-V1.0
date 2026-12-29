@@ -23,17 +23,29 @@ export function normalizeClientPo(raw: string | null | undefined): string {
   return (raw ?? '').trim().replace(/^PO\s*#?\s*/i, '').trim()
 }
 
+/** A flight is never booked this far out: a later date is a typing slip ("2225"). */
+const FURTHEST_DAYS_AHEAD = 366
+
+function plausibleSortKey(raw: string | null | undefined, nowMs: number): string {
+  const key = (raw ?? '').trim()
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(key)?.[0]
+  if (!day) return key
+  const ms = Date.parse(`${day}T00:00:00Z`)
+  return Number.isFinite(ms) && ms > nowMs + FURTHEST_DAYS_AHEAD * 86_400_000 ? '' : key
+}
+
 /**
  * Pick the strongest prior PO from candidates.
  * Prefers the most recent dated entry; falls back to highest numeric.
  */
 export function pickLatestClientPo(
   candidates: ClientPoCandidate[],
+  nowMs: number = Date.now(),
 ): ResolvedClientLastPo | null {
   const usable = candidates
     .map((c) => ({
       po: normalizeClientPo(c.po),
-      sortKey: (c.sortKey ?? '').trim(),
+      sortKey: plausibleSortKey(c.sortKey, nowMs),
       tripRef: c.tripRef?.trim() || null,
       numeric: extractPoNumeric(normalizeClientPo(c.po)),
     }))

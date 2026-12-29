@@ -249,6 +249,15 @@ export function listFinancials(): ComputedFinancial[] {
   return snapshot
 }
 
+/** Rows just added to the database from a fresh copy of the sheet. */
+export function addSheetFinancials(rows: FinancialRecord[]): void {
+  const fresh = rows.filter((r) => !records.has(r.id) && !deletedIds.has(r.id))
+  if (!fresh.length) return
+  for (const r of fresh) records.set(r.id, normalizeRecord(r))
+  rebuild()
+  for (const l of listeners) l()
+}
+
 export function getFinancial(id: string): ComputedFinancial | null {
   const row = records.get(id)
   return row ? computeFields(row) : null

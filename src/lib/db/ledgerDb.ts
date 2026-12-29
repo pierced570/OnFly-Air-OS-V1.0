@@ -687,6 +687,30 @@ export async function saveAssignments(rows: OperatorAssignment[]): Promise<void>
   await upsert(LEDGER_TABLES.assignments, rows.map(assignmentToRow))
 }
 
+/**
+ * Store an operator's bill and put it on their line. The place is worked out
+ * from the operator's line, so a bill sent twice is stored once; a line that
+ * got a bill from somewhere else meanwhile keeps that one.
+ */
+export async function attachBillFile(bill: {
+  assignment_id: string
+  bucket: string
+  path: string
+  mime: string
+  body: Blob
+}): Promise<void> {
+  const { error } = await db()
+    .storage.from(bill.bucket)
+    .upload(bill.path, bill.body, { contentType: bill.mime, upsert: false })
+  if (error && !/already exists|duplicate/i.test(error.message)) throw new Error(`${bill.bucket}: ${error.message}`)
+  const { error: linkError } = await db()
+    .from(LEDGER_TABLES.assignments)
+    .update({ document_bucket: bill.bucket, document_path: bill.path })
+    .eq('id', bill.assignment_id)
+    .is('document_path', null)
+  if (linkError) throw new Error(`${LEDGER_TABLES.assignments}: ${linkError.message}`)
+}
+
 export async function saveInvoice(invoice: CustomerInvoice): Promise<void> {
   await upsert(LEDGER_TABLES.invoices, [invoiceToRow(invoice)])
 }

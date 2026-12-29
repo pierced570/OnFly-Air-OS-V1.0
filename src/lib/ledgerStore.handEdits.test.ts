@@ -87,6 +87,10 @@ const fake = vi.hoisted(() => {
         tests.push((r) => r[c] === v)
         return api
       },
+      is: (c: string, v: unknown) => {
+        tests.push((r) => (r[c] ?? null) === v)
+        return api
+      },
       in: (c: string, list: unknown[]) => {
         tests.push((r) => list.includes(r[c]))
         return api
@@ -117,20 +121,37 @@ const fake = vi.hoisted(() => {
     }
     return api
   }
+  /** Stored files, by "bucket/path". A path is used once, like the real thing. */
+  const files = new Map<string, { type: string; body: unknown }>()
+  const storage = {
+    from: (bucket: string) => ({
+      upload: async (path: string, body: unknown, opts: { contentType: string }) => {
+        const key = `${bucket}/${path}`
+        if (control.refuse === bucket) return { error: { message: 'new row violates row-level security policy' } }
+        if (files.has(key)) return { error: { message: 'The resource already exists' } }
+        files.set(key, { type: opts.contentType, body })
+        return { error: null }
+      },
+    }),
+  }
   const client = {
+    storage,
     from: query,
     auth: {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
       getSession: async () => ({ data: { session: { user: { email: 'desk@example.test' } } } }),
     },
   }
-  return { tables, table, control, client, write }
+  return { tables, table, control, client, write, files, oldSheet: [] as string[][] }
 })
 
 vi.mock('@/lib/supabase', () => ({ isSupabaseConfigured: true, supabase: fake.client }))
 vi.mock('@/lib/db/persistFinancial', () => ({
   persistFinancialRecord: async () => ({ ok: true }),
   deleteFinancialRecordFromDb: async () => ({ ok: true }),
+  insertSheetFinancials: async (rows: Array<{ operator_po: string | null }>) => {
+    fake.oldSheet.push(rows.map((r) => r.operator_po ?? ''))
+  },
 }))
 
 import { CLOSED_PERIODS, addDays, tripEditOf, type TripEdit } from '@/domain/ledger'
@@ -141,16 +162,24 @@ import {
   chooseFunding,
   deleteTrips,
   getLedgerState,
-  importSheetFileToLive,
+  planSheetImport,
   loadTripChanges,
   markOperatorPaid,
   refreshLedger,
   restoreTrip,
+  runSheetImport,
   saveTripEdit,
   subscribeLedger,
   todayUtc,
   unlockTrip,
 } from '@/lib/ledgerStore'
+
+/** A chosen sheet file, with the bills its zip holds. */
+const sheetFile = (text: string, bills: Record<string, string> = {}) => ({
+  text,
+  files: new Set(Object.keys(bills)),
+  open: async (name: string) => (name in bills ? new Blob([bills[name]!]) : null),
+})
 
 const OPEN_DAY = addDays(CLOSED_PERIODS.reconciled_through, 5)
 let uuid = ''
@@ -376,7 +405,7 @@ describe('a deleted trip', () => {
       'Date,PO,Client,Route,Operator,Tail,Aircraft,Client Invoiced,Operator Paid',
       `${OPEN_DAY},PO ZH-${count},Northwind Parts,KAAA → KBBB,Acme Air Charter,N100AA,Turboprop,7000,5000`,
     ].join('\n')
-    expect(await importSheetFileToLive(sheet)).toMatchObject({ ok: true, added: 0, already: 1 })
+    expect(await runSheetImport(planSheetImport(sheetFile(sheet))!)).toMatchObject({ ok: true, added: 0, already: 1 })
     expect(onSheet()).toBeUndefined()
 
     expect(await restoreTrip(tripId())).toMatchObject({ ok: true })
@@ -497,5 +526,65 @@ describe('when things are not right', () => {
     await settle()
     expect(trip().invoice?.amount_cents).toBe(720_000)
     expect(getLedgerState().error).toBeNull()
+  })
+})
+
+describe('a sheet chosen in the app', () => {
+  const HEAD = 'Date,PO,Client,Route,Operator,Tail,Aircraft,Client Invoiced,Operator Paid,Client Paid?,Operator Paid?,Vendor Bill File / Status'
+  const lines = () => [
+    `${OPEN_DAY},PO IM-${count}A,Northwind Parts,KAAA → KBBB,Acme Air Charter,N100AA,Turboprop,9000,7000,No,Yes,vendor_bills/a ${count}.pdf`,
+    `${OPEN_DAY},PO IM-${count}B,Northwind Parts,KBBB → KCCC,Bluebird Aviation,N200BB,Turboprop,4000,3000,Yes,Yes,vendor_bills/b ${count}.png`,
+    `${OPEN_DAY},PO IM-${count}C,Northwind Parts,KCCC → KDDD,Bluebird Aviation,N200BB,Turboprop,2000,1500,Yes,Yes,MISSING BILL`,
+  ]
+  const sheet = () => [HEAD, ...lines()].join('\n')
+  const zip = () => ({ [`a ${count}.pdf`]: 'bill a', [`b ${count}.png`]: 'bill b' })
+  const byPo = (letter: string) => getLedgerState().bundles.find((b) => b.trip.po_written === `PO IM-${count}${letter}`)!
+
+  beforeEach(() => {
+    fake.files.clear()
+    fake.oldSheet.length = 0
+  })
+
+  it('shows what it would add and saves nothing until told to', () => {
+    const plan = planSheetImport(sheetFile(sheet(), zip()))!
+    expect(plan.add).toHaveLength(3)
+    expect(plan.bills.map((b) => b.file)).toEqual([`vendor_bills/a ${count}.pdf`, `vendor_bills/b ${count}.png`])
+    expect(plan.bills_missing).toBe(0)
+    expect(fake.files.size).toBe(0)
+    expect(byPo('A')).toBeUndefined()
+
+    // The csv on its own: the trips are there, the bills are counted as missing.
+    expect(planSheetImport(sheetFile(sheet()))).toMatchObject({ bills: [], bills_missing: 2 })
+  })
+
+  it('adds the trips, puts each bill on its operator and hands the rows to the old sheet', async () => {
+    const out = await runSheetImport(planSheetImport(sheetFile(sheet(), zip()))!)
+    expect(out).toMatchObject({ ok: true, added: 3, bills: 2 })
+    expect(fake.files.size).toBe(2)
+    const a = byPo('A').assignments[0]!
+    expect(a.document_bucket).toBe('operator-bills')
+    expect(a.document_path).toMatch(/^sheet\/[A-Za-z0-9-]+\.pdf$/)
+    expect(fake.files.get(`operator-bills/${a.document_path}`)).toMatchObject({ type: 'application/pdf' })
+    expect(byPo('B').assignments[0]!.document_path).toMatch(/\.png$/)
+    expect(byPo('C').assignments[0]!.document_path).toBeNull()
+    expect(fake.oldSheet).toEqual([[`PO IM-${count}A`, `PO IM-${count}B`, `PO IM-${count}C`]])
+    expect(getLedgerState().notice).toContain('2 operator bills attached')
+
+    // The same file again has nothing left to add.
+    expect(planSheetImport(sheetFile(sheet(), zip()))).toMatchObject({ add: [], bills: [], already: 3, bills_already: 2 })
+  })
+
+  it('keeps the trips when bills are refused, says so, and the same file finishes the job', async () => {
+    fake.control.refuse = 'operator-bills'
+    const out = await runSheetImport(planSheetImport(sheetFile(sheet(), zip()))!)
+    expect(out).toMatchObject({ ok: false, added: 3, bills: 0 })
+    expect(getLedgerState().notice).toContain('2 did not save')
+    expect(byPo('A').assignments[0]!.document_path).toBeNull()
+
+    fake.control.refuse = null
+    const rest = planSheetImport(sheetFile(sheet(), zip()))!
+    expect(rest).toMatchObject({ add: [], already: 3 })
+    expect(await runSheetImport(rest)).toMatchObject({ ok: true, added: 0, bills: 2 })
+    expect(byPo('A').assignments[0]!.document_path).toMatch(/\.pdf$/)
   })
 })

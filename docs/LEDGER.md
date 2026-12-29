@@ -301,11 +301,13 @@ invoice may differ from the quote and still be accepted on its own.
 
 ## Bringing a sheet in
 
-The **Import** control at the top of the sheet holds both ways, for a signed-in
-person: "Bring in the old sheet" (once, into an empty list) and "Bring in a
-fresh sheet" (the csv, or the zip, from the old app's Financials export).
-Only trips that are not here yet are added. A trip already here is never
-changed, a deleted trip stays deleted, and hand marks stay on their trips.
+The **Import** control at the top of the sheet takes the zip (or the csv) from
+the old app's Financials export, for a signed-in person. It first shows what the
+file would add: trips, operator bills and the totals. Nothing is saved until
+"Add" is pressed. Then the trips go in, each bill is stored in the private
+`operator-bills` bucket and put on its operator, and the rows go into the old
+sheet table, which the next PO number is worked out from. A trip already here is
+never changed, and choosing the same file again only finishes what is missing.
 
 ## Switching it on
 
@@ -317,7 +319,7 @@ changed, a deleted trip stays deleted, and hand marks stay on their trips.
 3. Apply `supabase/migrations/0064_ledger_hand_edits.sql`. Until it is applied
    the sheet still loads and says that editing, adding and deleting trips is
    not switched on yet.
-4. Bring in the old sheet with **Import** on the sheet. (The script
+4. Bring in the old app's export with **Import** on the sheet. (The script
    `scripts/ledger-seed-sql.ts` does the same as SQL written to a path
    **outside** the repository, to review and run once.)
 5. Apply `supabase/migrations/0055_ledger_inbound_keys.sql` and deploy

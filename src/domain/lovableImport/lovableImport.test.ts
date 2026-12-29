@@ -162,6 +162,22 @@ describe('reading the exports', () => {
 })
 
 describe('operators', () => {
+  it('keeps the name a person typed next to a number, with the night line ahead of the office', () => {
+    const head = 'Type,Company,Base Location,24hr Phone,Company Number,Extra Contacts,Primary Contact,Contact Phone,Contact Email'
+    const planes = ',Tail #,Aircraft Type,Category,Class,Seats,Range (NM),Max Payload (lbs),Active'
+    const read = (row: string) => parseApprovedOperators(parseCsvRows([head, planes, row].join('\n'))).operators[0]!.contacts
+    expect(
+      read('COMPANY,Zulu Charter,KAAA,555-0101,555-0102,Main: 555-0102 | 24/7 - Alex: 555-0101 | Pilot - Kim: 555-0103,,555-0102,').map(
+        (c) => [c.name, c.cell, c.after_hours, c.order],
+      ),
+    ).toEqual([
+      ['Alex', '555-0101', true, 0],
+      ['Main', '555-0102', false, 1],
+      ['Pilot - Kim', '555-0103', false, 2],
+    ])
+    expect(read('COMPANY,Zulu Charter,KAAA,,,24/7: 555-0101,,555-0101,')).toMatchObject([{ name: '24 hour line', after_hours: true }])
+  })
+
   it('reads companies, their lines and their aircraft', () => {
     const p = parseApprovedOperators(parseCsvRows(OPERATORS))
     expect(p.operators.map((o) => o.name)).toEqual(['Zulu Charter', 'Yankee Air'])
@@ -754,6 +770,35 @@ describe('a fresh sheet chosen in the app', () => {
     })
     expect(taken).toMatchObject({ already: 0, po_taken: 1 })
     expect(taken.add).toHaveLength(4)
+  })
+
+  it('gives each bill to the right operator, and leaves one that is there alone', () => {
+    const withBills = SHEET.replace('Yes,Yes,Yes,,,,,,No,No bill,', 'Yes,Yes,Yes,,,,,,No,vendor_bills/one.pdf,').replace(
+      'No,No bill,No bill',
+      'No,vendor_bills/first.JPEG,vendor_bills/second.pdf',
+    )
+    const plan = planFreshSheet(withBills)
+    const name = (id: string) => plan.add.flatMap((b) => b.assignments).find((a) => a.id === id)!.operator_name
+    expect(plan.bills.map((b) => [b.po, name(b.assignment_id), b.file, b.mime])).toEqual([
+      ['PO-1001', 'Zulu Charter', 'vendor_bills/one.pdf', 'application/pdf'],
+      ['PO-1002', 'Zulu Charter', 'vendor_bills/first.JPEG', 'image/jpeg'],
+      ['PO-1002', 'Yankee Air', 'vendor_bills/second.pdf', 'application/pdf'],
+    ])
+    // The bucket's own rule on names.
+    for (const b of plan.bills) expect(b.path).toMatch(/^sheet\/[A-Za-z0-9-]{1,200}\.(pdf|jpg|png|heic|heif)$/)
+    expect(new Set(plan.bills.map((b) => b.path)).size).toBe(3)
+
+    // Trips here already: only the operator without a bill gets one, and a deleted trip gets none.
+    const held = plan.add.map((b) =>
+      b.trip.po_written === 'PO-1002'
+        ? { ...b, assignments: b.assignments.map((a) => (a.slot === 1 ? { ...a, document_path: 'theirs.pdf' } : a)) }
+        : b.trip.po_written === 'PO-1001'
+          ? { ...b, trip: { ...b.trip, deleted_at: '2030-01-01T00:00:00Z' } }
+          : b,
+    )
+    const later = planFreshSheet(withBills, { bundles: held })
+    expect(later).toMatchObject({ add: [], already: 5, bills_already: 1 })
+    expect(later.bills.map((b) => b.file)).toEqual(['vendor_bills/second.pdf'])
   })
 
   it('refuses a file that is not the financials sheet', () => {

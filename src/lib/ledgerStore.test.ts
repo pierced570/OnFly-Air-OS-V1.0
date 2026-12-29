@@ -34,8 +34,7 @@ import {
   markOperatorPaid,
   mergeBookedTrip,
   reopenInboxItem,
-  importOldSheetToLive,
-  oldSheetTripCount,
+  planSheetImport,
   setTypedTax,
   subscribeLedger,
   todayUtc,
@@ -340,13 +339,10 @@ describe('ledger store, demo mode', () => {
     expect(typedTaxCents(marks())).toBe(41_250)
   })
 
-  it('the old sheet can only be brought in by a signed-in person', async () => {
-    expect(oldSheetTripCount()).toBeGreaterThanOrEqual(1)
+  it('a sheet can only be brought in by a signed-in person', () => {
     const before = getLedgerState().bundles.length
-    const r = await importOldSheetToLive()
-    expect(r.ok).toBe(false)
-    expect(r.trips).toBe(0)
-    expect(r.error).toMatch(/Sign in/)
+    expect(planSheetImport({ text: 'Date,PO,Client', files: new Set(), open: async () => null })).toBeNull()
+    expect(getLedgerState().error).toMatch(/Sign in/)
     expect(getLedgerState().bundles.length).toBe(before)
   })
 

@@ -37,17 +37,8 @@ export type PersistFinancialResult = {
   vendor_lines?: FinancialVendorLine[]
 }
 
-export async function persistFinancialRecord(
-  row: FinancialRecord,
-): Promise<PersistFinancialResult> {
-  if (!canPersist()) return { ok: false }
-  const ident = financialDbIdentity(row.id)
-  if (!ident) {
-    console.warn('[financials] skip DB persist — non-uuid id', row.id)
-    return { ok: false }
-  }
-
-  const body = {
+function financialToRow(row: FinancialRecord, ident: { id: string; trip_id: string | null }) {
+  return {
     id: ident.id,
     updated_at: new Date().toISOString(),
     trip_id: ident.trip_id,
@@ -93,6 +84,46 @@ export async function persistFinancialRecord(
     po_number: row.po_number ?? row.operator_po ?? null,
     client_paid: row.was_it_paid,
   }
+}
+
+function vendorLineToRow(
+  row: FinancialRecord,
+  ident: { id: string; trip_id: string | null },
+  l: FinancialVendorLine,
+) {
+  return {
+    id: l.id,
+    financial_record_id: ident.id,
+    trip_id: ident.trip_id,
+    po_number: row.operator_po,
+    kind: l.kind,
+    vendor_name: l.vendor_name ?? '',
+    tail_number: l.tail_number,
+    aircraft_type: l.aircraft_type,
+    amount: l.amount ?? 0,
+    pay_terms: l.pay_terms,
+    vendor_paid: l.vendor_paid,
+    bill_logged_in_qb: l.bill_logged_in_qb,
+    vendor_bill_url: l.vendor_bill_url,
+    vendor_bill_verified: l.vendor_bill_verified,
+    notes: l.notes,
+    operator_slot: l.operator_slot ?? null,
+    flies_from_leg: l.flies_from_leg ?? null,
+    updated_at: new Date().toISOString(),
+  }
+}
+
+export async function persistFinancialRecord(
+  row: FinancialRecord,
+): Promise<PersistFinancialResult> {
+  if (!canPersist()) return { ok: false }
+  const ident = financialDbIdentity(row.id)
+  if (!ident) {
+    console.warn('[financials] skip DB persist — non-uuid id', row.id)
+    return { ok: false }
+  }
+
+  const body = financialToRow(row, ident)
 
   const { error: upsertError } = await db()
     .from('financial_records')
@@ -117,26 +148,7 @@ export async function persistFinancialRecord(
   }
 
   if (nextLines.length) {
-    const lineRows = nextLines.map((l) => ({
-      id: l.id,
-      financial_record_id: ident.id,
-      trip_id: ident.trip_id,
-      po_number: row.operator_po,
-      kind: l.kind,
-      vendor_name: l.vendor_name ?? '',
-      tail_number: l.tail_number,
-      aircraft_type: l.aircraft_type,
-      amount: l.amount ?? 0,
-      pay_terms: l.pay_terms,
-      vendor_paid: l.vendor_paid,
-      bill_logged_in_qb: l.bill_logged_in_qb,
-      vendor_bill_url: l.vendor_bill_url,
-      vendor_bill_verified: l.vendor_bill_verified,
-      notes: l.notes,
-      operator_slot: l.operator_slot ?? null,
-      flies_from_leg: l.flies_from_leg ?? null,
-      updated_at: new Date().toISOString(),
-    }))
+    const lineRows = nextLines.map((l) => vendorLineToRow(row, ident, l))
     const { error } = await db().from('financial_vendor_lines').insert(lineRows)
     if (error) {
       console.warn('[financials] vendor lines insert failed', error.message)
@@ -145,6 +157,38 @@ export async function persistFinancialRecord(
   }
 
   return { ok: true, vendor_lines: nextLines }
+}
+
+const NEW_ROWS_AT_ONCE = 200
+
+/**
+ * Add rows from a fresh copy of the sheet. A row the database already holds is
+ * left as it is. Throws when the database refuses: the caller says so.
+ */
+export async function insertSheetFinancials(rows: FinancialRecord[]): Promise<void> {
+  if (!canPersist()) throw new Error('Not connected to the database.')
+  const known = rows.flatMap((row) => {
+    const ident = financialDbIdentity(row.id)
+    return ident ? [{ row, ident }] : []
+  })
+  for (let i = 0; i < known.length; i += NEW_ROWS_AT_ONCE) {
+    const batch = known.slice(i, i + NEW_ROWS_AT_ONCE)
+    const { data, error } = await db()
+      .from('financial_records')
+      .upsert(batch.map(({ row, ident }) => financialToRow(row, ident)), { onConflict: 'id', ignoreDuplicates: true })
+      .select('id')
+    if (error) throw new Error(`financial_records: ${error.message}`)
+    // One vendor is on the row itself. Only a trip with more than one needs lines.
+    const added = new Set((data ?? []).map((r) => String((r as { id: unknown }).id)))
+    const lines = batch
+      .filter(({ row, ident }) => added.has(ident.id) && row.vendor_lines.length > 1)
+      .flatMap(({ row, ident }) =>
+        row.vendor_lines.map((l) => vendorLineToRow(row, ident, { ...l, id: linePersistId(l) })),
+      )
+    if (!lines.length) continue
+    const { error: lineError } = await db().from('financial_vendor_lines').insert(lines)
+    if (lineError) throw new Error(`financial_vendor_lines: ${lineError.message}`)
+  }
 }
 
 /** Soft-delete a ledger row from Postgres (vendor lines cascade via FK or explicit). */

@@ -18,6 +18,23 @@ describe('pickLatestClientPo', () => {
     expect(pickLatestClientPo([{ po: '  ' }])).toBeNull()
   })
 
+  it('does not let a mistyped year decide the next PO', () => {
+    const now = Date.parse('2026-12-29T00:00:00Z')
+    const picked = pickLatestClientPo(
+      [
+        { po: 'PO # 00187', sortKey: '2225-10-18' },
+        { po: 'PO #00397', sortKey: '2026-12-29' },
+        { po: 'PO #00396', sortKey: '2026-12-23' },
+      ],
+      now,
+    )
+    expect(picked?.lastPo).toBe('00397')
+    // A trip booked for next month still counts.
+    expect(
+      pickLatestClientPo([{ po: '00398', sortKey: '2027-01-20' }, { po: '00397', sortKey: '2026-12-29' }], now)?.lastPo,
+    ).toBe('00398')
+  })
+
   it('prefers the most recent dated PO over a higher older number', () => {
     const picked = pickLatestClientPo([
       { po: 'PO #262011', sortKey: '2024-12-08' },

@@ -111,23 +111,35 @@ function mapRecord(
   }
 }
 
+const PAGE = 1000
+const MAX_PAGES = 20
+
+/**
+ * Every row of a table, a page at a time. Asking for the lines of each record
+ * by id would put hundreds of ids in one address, which gets refused.
+ */
+async function allRows(table: 'financial_records' | 'financial_vendor_lines'): Promise<Record<string, unknown>[] | null> {
+  const out: Record<string, unknown>[] = []
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const rows = await safeQuery<Record<string, unknown>[]>(`${table}.hydrate`, () =>
+      db()
+        .from(table)
+        .select('*')
+        .order('id', { ascending: true })
+        .range(page * PAGE, (page + 1) * PAGE - 1),
+    )
+    if (!rows) return page ? out : null
+    out.push(...rows)
+    if (rows.length < PAGE) break
+  }
+  return out
+}
+
 export async function hydrateFinancialsFromDb(): Promise<number> {
   if (!canPersist()) return 0
 
-  const rows = await safeQuery<Record<string, unknown>[]>('financial_records.hydrate', () =>
-    db()
-      .from('financial_records')
-      .select('*')
-      .order('date_of_flight', { ascending: false }),
-  )
+  const [rows, lineRows] = await Promise.all([allRows('financial_records'), allRows('financial_vendor_lines')])
   if (!rows?.length) return 0
-
-  const ids = rows.map((r) => String(r.id))
-  const lineRows = await safeQuery<Record<string, unknown>[]>(
-    'financial_vendor_lines.hydrate',
-    () =>
-      db().from('financial_vendor_lines').select('*').in('financial_record_id', ids),
-  )
 
   const byRecord = new Map<string, FinancialVendorLine[]>()
   for (const raw of lineRows ?? []) {

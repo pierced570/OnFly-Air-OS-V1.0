@@ -94,39 +94,68 @@ function splitList(v: string): string[] {
     .filter(Boolean)
 }
 
+const ALL_HOURS = /24\s*\/\s*7|24\s*-?\s*h(?:ou)?rs?\b|after\s*h(?:ou)?rs?\b/i
+
+/** "24/7 - Terri" → "Terri", "24/7" → "". */
+function withoutAllHours(label: string): string {
+  return label
+    .replace(ALL_HOURS, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s\-–:]+|[\s\-–:]+$/g, '')
+}
+
+/**
+ * Every phone line of an operator, the one that answers at night ahead of the
+ * office ones. The same number can sit in several columns; the label a person typed next to it
+ * ("24/7 - Terri", "Owner - Hal") is the name it keeps.
+ */
 function contactsFrom(row: CsvRow): OperatorContactDraft[] {
-  const out: OperatorContactDraft[] = []
-  const seen = new Set<string>()
-  const add = (c: Omit<OperatorContactDraft, 'order'>) => {
-    const key = c.cell ? `p:${digitsOf(c.cell)}` : c.email ? `e:${c.email.toLowerCase()}` : ''
-    if (!key || key === 'p:' || seen.has(key)) return
-    seen.add(key)
-    out.push({ ...c, order: out.length })
-  }
-  const person = cellOf(row, 'Primary Contact')
-  const personPhone = cellOf(row, 'Contact Phone')
-  const personEmail = cellOf(row, 'Contact Email')
-  if (person || personPhone || personEmail) {
-    add({
-      name: person || 'Primary contact',
-      role: 'primary',
-      cell: textOrNull(personPhone),
-      email: textOrNull(personEmail),
-      after_hours: false,
-    })
-  }
-  const line = (name: string, role: string, phone: string, after_hours = false) => {
-    if (phone.trim()) add({ name, role, cell: phone.trim(), email: null, after_hours })
-  }
-  line('24 hour line', 'ops', cellOf(row, '24hr Phone'), true)
-  line('Backup line', 'ops', cellOf(row, 'Backup Phone'))
-  line('Main line', 'office', cellOf(row, 'Company Number'))
-  for (const p of splitList(cellOf(row, 'Additional Phones'))) line('Phone', 'office', p)
-  for (const p of splitList(cellOf(row, 'Extra Contacts'))) {
+  const labelled = splitList(cellOf(row, 'Extra Contacts')).map((p) => {
     const m = p.match(/^(.*?):\s*(.+)$/)
-    line(m && m[1]!.trim() ? m[1]!.trim() : 'Contact', 'ops', m ? m[2]! : p)
+    return { label: m ? m[1]!.trim() : '', phone: m ? m[2]!.trim() : p }
+  })
+  const labelOf = new Map<string, string>()
+  for (const { label, phone } of labelled) {
+    const key = digitsOf(phone)
+    if (key && label && !labelOf.has(key)) labelOf.set(key, label)
   }
+  const nightLine = digitsOf(cellOf(row, '24hr Phone'))
+
+  const out: Array<Omit<OperatorContactDraft, 'order'>> = []
+  const seen = new Set<string>()
+  const add = (c: Omit<OperatorContactDraft, 'order' | 'after_hours'>) => {
+    const digits = c.cell ? digitsOf(c.cell) : ''
+    const key = digits ? `p:${digits}` : c.email ? `e:${c.email.toLowerCase()}` : ''
+    if (!key || seen.has(key)) return
+    seen.add(key)
+    const label = labelOf.get(digits) ?? ''
+    const after_hours = Boolean(digits && digits === nightLine) || ALL_HOURS.test(label)
+    const named = withoutAllHours(label)
+    out.push({ ...c, name: c.name || named || (after_hours ? '24 hour line' : 'Main line'), after_hours })
+  }
+  const line = (role: string, phone: string, fallback = '') => {
+    const cell = phone.trim()
+    if (cell) add({ name: labelOf.has(digitsOf(cell)) ? '' : fallback, role, cell, email: null })
+  }
+  // A named person goes in under their own name; a bare number under its label.
+  add({
+    name: cellOf(row, 'Primary Contact'),
+    role: 'primary',
+    cell: textOrNull(cellOf(row, 'Contact Phone')),
+    email: textOrNull(cellOf(row, 'Contact Email')),
+  })
+  line('ops', cellOf(row, '24hr Phone'), '24 hour line')
+  line('ops', cellOf(row, 'Backup Phone'), 'Backup line')
+  line('office', cellOf(row, 'Company Number'), 'Main line')
+  for (const p of splitList(cellOf(row, 'Additional Phones'))) line('office', p, 'Phone')
+  for (const { label, phone } of labelled) line('ops', phone, label || 'Contact')
+  // The person Lovable names, then the lines that answer at night, then the rest.
+  const person = cellOf(row, 'Primary Contact')
+  const rank = (c: (typeof out)[number]) => (person && c.name === person ? 0 : c.after_hours ? 1 : 2)
   return out
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }, order) => ({ ...c, order }))
 }
 
 function capabilitiesFrom(row: CsvRow): Record<string, unknown> {

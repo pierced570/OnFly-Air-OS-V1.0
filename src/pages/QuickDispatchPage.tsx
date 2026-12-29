@@ -50,6 +50,7 @@ import {
 } from '@/lib/clientStore'
 import { formatInvoicePoHint, tripRefLabel } from '@/domain/invoicePoHint'
 import { unifyAircraftType } from '@/lib/aircraftTypeCatalog'
+import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
 import { clientLastPoHint } from '@/lib/resolveClientLastPo'
 import {
   createInvoiceForTrip,
@@ -197,12 +198,13 @@ export default function QuickDispatchPage({
     ? getClient(clientId)
     : undefined
 
+  // The old sheet can arrive after the client was picked: the next PO follows it.
+  const sheetRows = useSyncExternalStore(subscribeFinancials, listFinancials)
   const poHint = useMemo(
     () => (clientId ? clientLastPoHint(clientId) : null),
-    // Recompute when directory or client selection changes (trips/financials
-    // feed last_po via resolveClientLastPo → recordPoUsed → subscribeClients).
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- clients snapshot
-    [clientId, clients, client?.last_po, client?.profile.last_po_trip_ref],
+    // Recompute when the client, the directory or the old sheet changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read through the stores
+    [clientId, clients, sheetRows, client?.last_po, client?.profile.last_po_trip_ref],
   )
   const lastPoHint = poHint?.lastPo ?? null
   const suggestedPo = poHint?.suggestedPo ?? '00001'

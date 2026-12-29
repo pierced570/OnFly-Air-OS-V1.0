@@ -243,6 +243,14 @@ describe('operator pay state', () => {
     expect(marked[0]).toMatchObject({ state: 'paid', basis: 'hand' })
   })
 
+  it('owes nothing on an old sheet row that came in settled at $0', () => {
+    const settled = makeBundle({ trip: { source: 'sheet_import' }, operators: [{ quoted_cost_cents: 0, final_cost_cents: 0 }] })
+    expect(operatorPays(settled, [])[0]).toMatchObject({ state: 'paid', basis: 'sheet', open_cents: 0 })
+    // A booked trip with no price yet is still waiting for one.
+    const booked = makeBundle({ operators: [{ quoted_cost_cents: 0, final_cost_cents: null }] })
+    expect(operatorPays(booked, [])[0]!.state).toBe('needs_paying')
+  })
+
   it('a trip with no operator has no operator state', () => {
     const b = makeBundle({ operators: [] })
     expect(tripOperatorState(operatorPays(b, []))).toBeNull()

@@ -2346,8 +2346,40 @@
       "base_label": "Dallas/Fort Worth",
       "entries": [
         {
-          "id": "489716e4-fcf3-44a2-9725-5651d7c69aba",
+          "id": "928cd812-dc4f-4ab5-b177-8b973d0909ac",
           "rank": 1,
+          "company_name": "OK Air 1st",
+          "operator_id": null,
+          "match_status": "unmatched",
+          "suggested_operator_id": null,
+          "general_email": "okair1st@aol.com",
+          "contact_phone": "(918) 344-0710",
+          "company_phone": "",
+          "phone_24hr": "",
+          "call_lines": [
+            {
+              "label": "Main",
+              "phone": "(918) 344-0710"
+            }
+          ],
+          "notes": "Single Pilot ONLY",
+          "caps": {
+            "pax": true,
+            "cargo": true,
+            "hazmat": true,
+            "medevac": false,
+            "hrs24": true
+          },
+          "call_out_time": "",
+          "usefulness": 5,
+          "approval_tier": "approved",
+          "operator_base_icao": "KTUL",
+          "fleet_types_csv": "Mitsubishi MU-2",
+          "aircraft_locations_csv": "N175CA Mitsubishi MU-2 @ KTUL | N741FN Mitsubishi MU-2 @ KTUL"
+        },
+        {
+          "id": "489716e4-fcf3-44a2-9725-5651d7c69aba",
+          "rank": 2,
           "company_name": "Gen 4 Jets",
           "operator_id": null,
           "match_status": "suggested",
@@ -2385,7 +2417,7 @@
         },
         {
           "id": "62841473-c5b8-46c1-8651-34b9b408370f",
-          "rank": 2,
+          "rank": 3,
           "company_name": "ENG Aviation",
           "operator_id": null,
           "match_status": "suggested",
@@ -2427,7 +2459,7 @@
         },
         {
           "id": "f9373cd4-bf77-46c8-a7be-f3212984711b",
-          "rank": 3,
+          "rank": 4,
           "company_name": "GTA Air",
           "operator_id": null,
           "match_status": "suggested",
@@ -2458,38 +2490,6 @@
           "operator_base_icao": "KADS",
           "fleet_types_csv": "Bonanza | Baron 58",
           "aircraft_locations_csv": "N1194A Bonanza @ KADS | N75AT Bonanza @ KADS | N236CH Bonanza @ KADS | N361BC Bonanza @ KADS | N6735Z Bonanza @ KADS | N66919 Bonanza @ KADS | N140S Baron 58 @ KADS | N577W Baron 58 @ KADS | N882MT Baron 58 @ KADS | N2026W Baron 58 @ KADS | N2064V Baron 58 @ KADS | N6573K Baron 58 @ KADS | N36673 Baron 58 @ KADS"
-        },
-        {
-          "id": "928cd812-dc4f-4ab5-b177-8b973d0909ac",
-          "rank": 4,
-          "company_name": "OK Air 1st",
-          "operator_id": null,
-          "match_status": "unmatched",
-          "suggested_operator_id": null,
-          "general_email": "okair1st@aol.com",
-          "contact_phone": "(918) 344-0710",
-          "company_phone": "",
-          "phone_24hr": "",
-          "call_lines": [
-            {
-              "label": "Main",
-              "phone": "(918) 344-0710"
-            }
-          ],
-          "notes": "Single Pilot ONLY",
-          "caps": {
-            "pax": true,
-            "cargo": true,
-            "hazmat": true,
-            "medevac": false,
-            "hrs24": true
-          },
-          "call_out_time": "",
-          "usefulness": 5,
-          "approval_tier": "approved",
-          "operator_base_icao": "KTUL",
-          "fleet_types_csv": "Mitsubishi MU-2",
-          "aircraft_locations_csv": "N175CA Mitsubishi MU-2 @ KTUL | N741FN Mitsubishi MU-2 @ KTUL"
         },
         {
           "id": "81d99159-1064-4517-b8c6-691887d3b2dd",
@@ -3360,8 +3360,40 @@
           "aircraft_locations_csv": "N427DM King Air 90 @ Baton Rouge, LA | N401MC King Air 90 @ Baton Rouge, LA | N8350Z Piper Seneca @ Baton Rouge, LA"
         },
         {
-          "id": "a78122ca-c514-4d9c-beb8-98133e2a05c7",
+          "id": "67f74f1c-1658-561e-928a-98a68842db9d",
           "rank": 2,
+          "company_name": "OK Air 1st",
+          "operator_id": null,
+          "match_status": "unmatched",
+          "suggested_operator_id": null,
+          "general_email": "okair1st@aol.com",
+          "contact_phone": "(918) 344-0710",
+          "company_phone": "",
+          "phone_24hr": "",
+          "call_lines": [
+            {
+              "label": "Main",
+              "phone": "(918) 344-0710"
+            }
+          ],
+          "notes": "Single Pilot ONLY",
+          "caps": {
+            "pax": true,
+            "cargo": true,
+            "hazmat": true,
+            "medevac": false,
+            "hrs24": true
+          },
+          "call_out_time": "",
+          "usefulness": 5,
+          "approval_tier": "approved",
+          "operator_base_icao": "KTUL",
+          "fleet_types_csv": "Mitsubishi MU-2",
+          "aircraft_locations_csv": "N175CA Mitsubishi MU-2 @ KTUL | N741FN Mitsubishi MU-2 @ KTUL"
+        },
+        {
+          "id": "a78122ca-c514-4d9c-beb8-98133e2a05c7",
+          "rank": 3,
           "company_name": "Gen 4 Jets",
           "operator_id": null,
           "match_status": "suggested",
@@ -3399,7 +3431,7 @@
         },
         {
           "id": "85aa530b-eab9-4642-9ca6-9540b1a08362",
-          "rank": 3,
+          "rank": 4,
           "company_name": "LOWE AVIATION CO - Ed Lowe",
           "operator_id": null,
           "match_status": "suggested",
@@ -3437,7 +3469,7 @@
         },
         {
           "id": "29a360d4-822f-468d-b434-f6d400e64059",
-          "rank": 4,
+          "rank": 5,
           "company_name": "Apex Jet",
           "operator_id": null,
           "match_status": "suggested",
@@ -3466,7 +3498,7 @@
         },
         {
           "id": "c2de23cd-b17d-47fc-963e-1e036dca6aa5",
-          "rank": 5,
+          "rank": 6,
           "company_name": "Speed Aviation, Inc.",
           "operator_id": null,
           "match_status": "suggested",
@@ -3500,7 +3532,7 @@
         },
         {
           "id": "f40d816d-2e41-496d-9e20-3691f94040f2",
-          "rank": 6,
+          "rank": 7,
           "company_name": "SkyLife Elite LLC.",
           "operator_id": null,
           "match_status": "suggested",
@@ -3538,7 +3570,7 @@
         },
         {
           "id": "0a90988c-1263-4141-8e69-f2050c5c6cd0",
-          "rank": 7,
+          "rank": 8,
           "company_name": "Atlanta Air Charter",
           "operator_id": null,
           "match_status": "suggested",
@@ -3572,7 +3604,7 @@
         },
         {
           "id": "9745ed8b-5e82-406b-a6fb-7ed3ea8ed07b",
-          "rank": 8,
+          "rank": 9,
           "company_name": "AUGUSTA AVIATION INC",
           "operator_id": null,
           "match_status": "suggested",
@@ -3843,5 +3875,5 @@
       ]
     }
   ],
-  "importedAt": "2026-08-16T04:29:01.576Z"
+  "importedAt": "2026-12-29T22:23:00.000Z"
 }

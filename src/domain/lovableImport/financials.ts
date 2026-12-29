@@ -15,6 +15,7 @@
 import type { FinancialRecord, FinancialVendorLine } from '../financials'
 import { financialRecordFromSheetRow } from '../ledger/importLegacy'
 import { normalizePo } from '../ledger/poKey'
+import { billFileOf, type BillFile } from './sheetBills'
 import { cellOf, isYes, nameKey, parseDateIso, parseMoney, stableUuid, type CsvRow } from './util'
 
 /**
@@ -52,6 +53,8 @@ export type SheetRecord = {
   /** True when the id came from a row already in the live database. */
   already_stored: boolean
   two_operators: boolean
+  /** The operator bills the row names, as they are called in the export's zip. */
+  bills: BillFile[]
 }
 
 export type FinancialsParse = {
@@ -214,6 +217,10 @@ export function parseFinancialSheet(rows: CsvRow[], live: LiveFinancialKey[] = [
       po_once: poOnce,
       already_stored: Boolean(storedId),
       two_operators: two || record.vendor_lines.length > 1,
+      bills: [
+        billFileOf(cellOf(row, 'Vendor Bill File / Status'), 1),
+        billFileOf(cellOf(row, 'Operator 2 Bill File / Status'), 2),
+      ].filter((b): b is BillFile => b != null),
     })
   })
   return out

@@ -24,7 +24,8 @@
  */
 
 import type { FinancialRecord } from '@/domain/financials'
-import { planFreshSheet } from '@/domain/lovableImport/freshSheet'
+import { planFreshSheet, type FreshSheetPlan } from '@/domain/lovableImport/freshSheet'
+import { billBaseName, OPERATOR_BILLS_BUCKET, type SheetBill } from '@/domain/lovableImport/sheetBills'
 import {
   applyAcceptedInvoice,
   applyTripEdit,
@@ -77,6 +78,7 @@ import {
 } from '@/domain/ledger'
 import {
   assignmentToHandRow,
+  attachBillFile,
   deleteTripMark,
   fundingToRow,
   invoiceToHandRow,
@@ -96,9 +98,11 @@ import {
   tripToHandRow,
   writeAudit,
 } from '@/lib/db/ledgerDb'
-import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
+import { insertSheetFinancials } from '@/lib/db/persistFinancial'
+import { addSheetFinancials, listFinancials, subscribeFinancials } from '@/lib/financialsStore'
 import { readEmailedInvoice, readInvoiceFile } from '@/lib/ledgerInvoiceReader'
 import { payloadOfLedgerTrip } from '@/lib/ledgerWeights'
+import type { SheetFile } from '@/lib/sheetFile'
 import { getSession } from '@/lib/staffStore'
 import { createSignedUrl, OPERATOR_DOCS_BUCKET, sanitizeFileName } from '@/lib/storage'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
@@ -327,7 +331,7 @@ async function loadLive(): Promise<void> {
       saves: true,
       notice: snap.bundles.some((b) => !b.trip.deleted_at)
         ? null
-        : 'No trips here yet. Bring in the old sheet under Import, or book a trip.',
+        : 'No trips here yet. Bring in the Lovable file under Import, or book a trip.',
       error: null,
       busy: false,
       ...splitDeleted(snap.bundles),
@@ -372,67 +376,25 @@ export function ensureLedgerStarted(): void {
     .catch((e) => showPreview('error', explain(e)))
 }
 
-/** How many trips the old sheet holds — shown on the "bring it in" button. */
-export function oldSheetTripCount(): number {
-  return listFinancials().length
+/** A sheet file read and compared with what is here. Nothing is saved yet. */
+export type SheetImport = FreshSheetPlan & {
+  /** Bills to store whose file is in the chosen zip. */
+  bills: SheetBill[]
+  /** Bills the sheet names that the chosen file does not hold. */
+  bills_missing: number
+  open: SheetFile['open']
 }
 
 /**
- * One time: copy the old sheet into the live ledger, as the signed-in person.
- * Ids are derived from the old record ids, and a trip already in the ledger
- * (or deleted from it) is left out, so running it twice changes nothing. Old "paid" ticks arrive as "paid, per the old sheet".
+ * Read a fresh copy of the sheet the signed-in person chose (the zip Lovable's
+ * Financials page exports, or its csv) and work out what it would add.
  */
-export async function importOldSheetToLive(): Promise<{
-  ok: boolean
-  trips: number
-  error?: string
-}> {
+export function planSheetImport(file: SheetFile): SheetImport | null {
   if (state.mode !== 'live') {
-    return { ok: false, trips: 0, error: 'Sign in with a code first.' }
+    set({ error: 'Sign in with a code first.' })
+    return null
   }
-  set({ busy: true, error: null, notice: 'Bringing in the old sheet…' })
-  try {
-    const held = new Set(everyTrip().flatMap((b) => [b.trip.id, b.trip.legacy_record_id]))
-    const bundles = bundlesFromFinancialRecords(listFinancials()).filter(
-      (b) => !held.has(b.trip.id) && !held.has(b.trip.legacy_record_id),
-    )
-    await saveBundles(bundles)
-    if (!state.settings.funder_names.length) {
-      const next = previewSettings(bundles, state.settings)
-      if (next !== state.settings) await saveSettings(next, actor())
-    }
-    await writeAudit({
-      action: 'import_old_sheet',
-      dry_run: false,
-      actor: actor(),
-      note: `${bundles.length} trips copied from the old sheet`,
-    })
-    await loadLive()
-    return { ok: true, trips: bundles.length }
-  } catch (e) {
-    const msg = explain(e)
-    set({ busy: false, error: msg })
-    return { ok: false, trips: 0, error: msg }
-  }
-}
-
-/**
- * Bring in a fresh copy of the sheet, from a file the signed-in person
- * chose: the csv Lovable's Financials page exports (or the one in its zip).
- * Only trips the ledger does not hold yet are added. A trip already there is
- * never changed, so choosing the same file twice adds nothing. A trip changed
- * by hand is still known by how it first came in, and a deleted one stays deleted.
- */
-export async function importSheetFileToLive(csvText: string): Promise<{
-  ok: boolean
-  added: number
-  already: number
-  error?: string
-}> {
-  if (state.mode !== 'live') {
-    return { ok: false, added: 0, already: 0, error: 'Sign in with a code first.' }
-  }
-  const plan = planFreshSheet(csvText, {
+  const plan = planFreshSheet(file.text, {
     bundles: everyTrip(),
     // Rows the old sheet already holds keep their ids, so a trip is the same trip either way in.
     financials: listFinancials().map((r) => ({
@@ -444,29 +406,90 @@ export async function importSheetFileToLive(csvText: string): Promise<{
   })
   if (plan.error) {
     set({ error: plan.error })
-    return { ok: false, added: 0, already: 0, error: plan.error }
+    return null
   }
-  set({ busy: true, error: null, notice: 'Bringing in the sheet you chose…' })
+  set({ error: null })
+  const bills = plan.bills.filter((b) => file.files.has(billBaseName(b.file)))
+  return { ...plan, bills, bills_missing: plan.bills.length - bills.length, open: file.open }
+}
+
+const BILLS_AT_ONCE = 4
+/** This many bills refused in a row means it is not the file: stop asking. */
+const BILLS_GIVE_UP = 5
+
+/** Store the bills and put each on its operator. Returns how many did not make it. */
+async function saveSheetBills(plan: SheetImport): Promise<number> {
+  const queue = [...plan.bills]
+  let done = 0
+  let failed = 0
+  let inARow = 0
+  const worker = async () => {
+    while (queue.length && inARow < BILLS_GIVE_UP) {
+      const bill = queue.shift()!
+      try {
+        const body = await plan.open(billBaseName(bill.file))
+        if (!body) throw new Error('The file could not be read.')
+        await attachBillFile({ ...bill, bucket: OPERATOR_BILLS_BUCKET, body })
+        done += 1
+        inARow = 0
+      } catch (e) {
+        failed += 1
+        inARow += 1
+        console.warn('[ledger] a bill did not save', explain(e))
+      }
+      set({ notice: `Trips are in. Saving the operator bills: ${done} of ${plan.bills.length}…` })
+    }
+  }
+  await Promise.all(Array.from({ length: BILLS_AT_ONCE }, worker))
+  return failed + queue.length
+}
+
+/**
+ * Save what `planSheetImport` found. Only trips the ledger does not hold yet
+ * are added and only operators without a bill get one, so choosing the same
+ * file twice adds nothing. A trip changed by hand is still known by how it
+ * first came in, and a deleted one stays deleted.
+ */
+export async function runSheetImport(plan: SheetImport): Promise<{
+  ok: boolean
+  added: number
+  already: number
+  bills: number
+  error?: string
+}> {
+  const none = { ok: false, added: 0, already: 0, bills: 0 }
+  if (state.mode !== 'live') return { ...none, error: 'Sign in with a code first.' }
+  set({ busy: true, error: null, notice: `Bringing in ${plan.add.length} trips…` })
   try {
     await saveBundles(plan.add)
     if (!state.settings.funder_names.length) {
       const next = previewSettings(plan.add, state.settings)
       if (next !== state.settings) await saveSettings(next, actor())
     }
-    const left = plan.po_taken
-      ? ` ${plan.po_taken} left out: their PO is already on another trip.`
-      : ''
-    const note = `${plan.add.length} trips added from a chosen sheet file; ${plan.already} were already in the ledger.${left}`
-    await writeAudit({ action: 'import_sheet_file', dry_run: false, actor: actor(), note })
+    // The old sheet is what the next PO number is worked out from. The trips are
+    // in either way, so a refusal here is said, not thrown.
+    let oldSheet = ''
+    try {
+      await insertSheetFinancials(plan.records)
+      addSheetFinancials(plan.records)
+    } catch (e) {
+      oldSheet = ` The next PO numbers may be behind (${explain(e)}): choose the file again to finish.`
+    }
+    const billsLeft = await saveSheetBills(plan)
+    const bills = plan.bills.length - billsLeft
+    const left = plan.po_taken ? ` ${plan.po_taken} left out: their PO is already on another trip.` : ''
+    const billsNote =
+      (bills ? ` ${bills} operator ${bills === 1 ? 'bill' : 'bills'} attached.` : '') +
+      (billsLeft ? ` ${billsLeft} did not save: choose the same file again to finish them.` : '')
+    const said = `${plan.add.length} trips added from the sheet. ${plan.already} were already here and were left as they are.${left}${billsNote}${oldSheet}`
+    await writeAudit({ action: 'import_sheet_file', dry_run: false, actor: actor(), note: said })
     await loadLive()
-    set({
-      notice: `${plan.add.length} trips added from the sheet. ${plan.already} were already here and were left as they are.${left}`,
-    })
-    return { ok: true, added: plan.add.length, already: plan.already }
+    set({ notice: said })
+    return { ok: !billsLeft && !oldSheet, added: plan.add.length, already: plan.already, bills }
   } catch (e) {
     const msg = explain(e)
-    set({ busy: false, error: msg })
-    return { ok: false, added: 0, already: 0, error: msg }
+    set({ busy: false, error: msg, notice: null })
+    return { ...none, error: msg }
   }
 }
 

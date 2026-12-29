@@ -254,7 +254,9 @@ export function operatorPays(stored: LedgerBundle, marks: TripMark[]): OperatorP
       // Payments tied only to the trip are shared out; they speak for every operator.
       const behind = own.length ? own : payments.filter((e) => !e.assignment_id)
       // With no amount yet there is nothing to cover: only a person's mark says "paid".
-      const isPaid = cost > 0 ? paid >= cost : mark != null
+      // An old sheet row that came in settled at $0 (a cancelled or mistyped trip) owes nothing.
+      const settledAtZero = stored.trip.source === 'sheet_import' && a.final_cost_cents === 0
+      const isPaid = cost > 0 ? paid >= cost : mark != null || settledAtZero
       return {
         assignment_id: a.id,
         slot: a.slot,

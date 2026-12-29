@@ -4,7 +4,7 @@
  * 2) ETA sheet (tail + ETAs + tracking portal — no payment)
  */
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   AircraftTypeSelect,
   initialAircraftTypeSelectValue,
@@ -56,6 +56,7 @@ import {
   listClients,
   type ClientContact,
 } from '@/lib/clientStore'
+import { listFinancials, subscribeFinancials } from '@/lib/financialsStore'
 import { clientLastPoHint } from '@/lib/resolveClientLastPo'
 
 type Props = {
@@ -158,22 +159,28 @@ export function BookedTripActionsPanel({ tripId, parts = 'all', frame = 'inset' 
     )
   }, [trip?.vendor_number, client?.id, client?.profile.vendor_number, tripId])
 
+  // The old sheet can arrive after the panel opened: the next PO follows it.
+  const sheetRows = useSyncExternalStore(subscribeFinancials, listFinancials)
   const poHint = useMemo(
     () => (client?.id ? clientLastPoHint(client.id) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- directory snapshot
-    [client?.id, client?.last_po, client?.profile.last_po_trip_ref],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read through the stores
+    [client?.id, sheetRows, client?.last_po, client?.profile.last_po_trip_ref],
   )
   const lastPo = poHint?.lastPo ?? null
   const lastPoTripRef =
     poHint?.lastPoTripRef ?? client?.profile.last_po_trip_ref ?? null
   const suggestedPo = poHint?.suggestedPo ?? '00001'
 
-  // Prefill empty PO with +1 suggestion once client is known.
+  // Prefill empty PO with +1 suggestion once client is known. A suggestion
+  // nobody touched is swapped for the newer one; typed text stays.
+  const offeredPo = useRef('')
   useEffect(() => {
     const existing =
       trip?.po_number?.trim() || trip?.quick?.po?.trim() || ''
     if (existing) return
-    setPoDraft((prev) => (prev.trim() ? prev : suggestedPo))
+    const before = offeredPo.current
+    offeredPo.current = suggestedPo
+    setPoDraft((prev) => (prev.trim() && prev !== before ? prev : suggestedPo))
     // Only when the trip / client context changes — not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip?.id, client?.id, suggestedPo])
