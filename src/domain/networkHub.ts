@@ -1,10 +1,15 @@
 /**
- * Network hub — vertical tabs: who to call (operator finder, with the map),
+ * Network hub — vertical tabs: the trip map, who to call (operator finder, with the map),
  * cargo-only operators, call lists, FBOs, ground, add operator.
  * Pure TypeScript.
  */
 
 export const NETWORK_HUB_TABS = [
+  {
+    id: 'map',
+    label: 'Map',
+    blurb: 'Two places, and who is around',
+  },
   {
     id: 'finder',
     label: 'Who to call',
@@ -39,6 +44,7 @@ export function parseNetworkHubTab(
   raw: string | null | undefined,
 ): NetworkHubTabId {
   const id = (raw ?? '').trim().toLowerCase()
+  if (!id) return 'map'
   // Old bookmarks: the Part 135 directory, Recommend and the matrix all
   // became the finder, and Radar became the finder's map.
   if (id === 'part135' || id === 'matrix' || id === 'recommend' || id === 'radar') return 'finder'

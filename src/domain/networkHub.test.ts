@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { FINDER_MAP_HREF, NETWORK_HUB_TABS, finderHref, finderViewForOldTab, parseNetworkHubTab } from './networkHub'
 
 describe('networkHub', () => {
-  it('opens on the finder; Add operator last', () => {
+  it('opens on the map; Add operator last', () => {
     expect(NETWORK_HUB_TABS.map((t) => t.id)).toEqual([
+      'map',
       'finder',
       'biglift',
       'operators',
@@ -11,7 +12,7 @@ describe('networkHub', () => {
       'couriers',
       'invite',
     ])
-    expect(NETWORK_HUB_TABS[0]?.label).toBe('Who to call')
+    expect(NETWORK_HUB_TABS[0]?.label).toBe('Map')
     expect(NETWORK_HUB_TABS.at(-1)?.label).toBe('Add operator')
   })
 
@@ -22,7 +23,8 @@ describe('networkHub', () => {
     expect(parseNetworkHubTab('matrix')).toBe('finder')
     expect(parseNetworkHubTab('recommend')).toBe('finder')
     expect(parseNetworkHubTab('nope')).toBe('finder')
-    expect(parseNetworkHubTab(null)).toBe('finder')
+    expect(parseNetworkHubTab(null)).toBe('map')
+    expect(parseNetworkHubTab('')).toBe('map')
   })
 
   it('an old Radar link opens Who to call on the map', () => {
