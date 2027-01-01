@@ -77,6 +77,8 @@ type ScreenProps = {
   why?: string
   onSignedIn?: (staff: StaffMember) => void
   resendWaitMs?: number
+  /** Other ways on from here, at the foot of the page. */
+  foot?: ReactNode
 }
 
 type Sent = {
@@ -99,6 +101,7 @@ export function StaffSignInScreen({
   why,
   onSignedIn,
   resendWaitMs = STAFF_CODE_RESEND_WAIT_MS,
+  foot,
 }: ScreenProps) {
   const [pickedId, setPickedId] = useState<string | null>(preferredId)
   const [byPhone, setByPhone] = useState(false)
@@ -513,6 +516,7 @@ export function StaffSignInScreen({
         <p className="ssi-fine">
           Codes last 10 minutes and work once. {STAFF_CODE_MAX_ATTEMPTS} tries per code.
         </p>
+        {foot}
       </main>
     </div>
   )
@@ -531,7 +535,8 @@ export function StaffSignIn({
   embedded,
   why,
   onSignedIn,
-}: Pick<ScreenProps, 'embedded' | 'why' | 'onSignedIn'>) {
+  foot,
+}: Pick<ScreenProps, 'embedded' | 'why' | 'onSignedIn' | 'foot'>) {
   const people = useActiveRoster()
   const local = useSyncExternalStore(subscribeStaff, getSession, getSession)
   return (
@@ -542,6 +547,7 @@ export function StaffSignIn({
       embedded={embedded}
       why={why}
       onSignedIn={onSignedIn}
+      foot={foot}
     />
   )
 }
@@ -574,7 +580,23 @@ export default function StaffSignInPage() {
   }
   if (auth.state === 'signed_in') return <Navigate to={next} replace />
   if (!auth.ready) return <StaffSignInChecking />
-  return <StaffSignIn />
+  return (
+    <StaffSignIn
+      foot={
+        <div className="ssi-links">
+          <Link to="/login?next=/scratch" className="ssi-link" data-testid="ssi-notes-first">
+            Phone ringing? Type notes first
+          </Link>
+          {local ? null : (
+            // For a day when no code arrives: in, but little of it saves, and the desk says so.
+            <Link to={`/login?basic=1&next=${encodeURIComponent(next)}`} className="ssi-link" data-testid="ssi-basic">
+              No code coming?
+            </Link>
+          )}
+        </div>
+      }
+    />
+  )
 }
 
 // ── Local dev preview ───────────────────────────────────────────────────────

@@ -81,4 +81,9 @@ function scheduleHydrate() {
   }
 }
 
-if (!isOutsiderPage) scheduleHydrate()
+if (!isOutsiderPage) {
+  scheduleHydrate()
+  void Promise.all([import('@/lib/db/hydrate'), import('@/lib/staffAuth')]).then(([h, auth]) =>
+    h.reloadOnSignIn({ get: auth.getStaffAuth, subscribe: auth.subscribeStaffAuth }),
+  )
+}

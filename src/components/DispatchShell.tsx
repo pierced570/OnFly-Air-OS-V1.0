@@ -274,7 +274,7 @@ export function DispatchShell({ children }: { children: ReactNode }) {
             data-testid="not-signed-in-bar"
           >
             <p className="min-w-0 flex-1 py-2">
-              Not signed in. Clients you add stay on this computer.
+              You are not fully signed in, so some of your work will not save or reach the team.
             </p>
             <Link
               to={`/staff/sign-in?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`}

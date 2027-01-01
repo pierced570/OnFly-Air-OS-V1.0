@@ -2,10 +2,15 @@
  * Staff gate — dark glass surface (brand near-black + gold).
  * Scratchpad: type call notes first, then sign in before moving on.
  * Operations Login: roster name + phone → Dispatch dashboard.
+ *
+ * With a live database the way in is a texted code (/staff/sign-in): only that
+ * lets clients, money and times be saved. This page then keeps the call notes,
+ * and the name and phone form only as a fallback (?basic=1) for a day when no
+ * code arrives.
  */
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import PhoneInput from '@/components/PhoneInput'
 import { newJobHref } from '@/domain/newJob'
 import {
@@ -14,6 +19,7 @@ import {
   BRAND_PHONE_E164,
   BRAND_TAGLINE,
 } from '@/domain/brand'
+import { useStaffAuth } from '@/lib/staffAuth'
 import {
   ensureStaffHydrated,
   getSession,
@@ -73,6 +79,7 @@ export default function StaffLoginPage() {
   const safeNext = rawNext.startsWith('/') ? rawNext : '/dispatch'
 
   const [mode, setMode] = useState<ModeId>(() => modeFromNext(safeNext))
+  const byCode = useStaffAuth().state !== 'off' && params.get('basic') !== '1'
   const [name, setName] = useState(() => readLastName())
   const [phone, setPhone] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -146,6 +153,9 @@ export default function StaffLoginPage() {
     setBusy(false)
     nav(goPath)
   }
+
+  const codeHref = `/staff/sign-in?next=${encodeURIComponent(goPath)}`
+  if (byCode && mode === 'operations') return <Navigate to={codeHref} replace />
 
   return (
     <div
@@ -263,6 +273,15 @@ Contact: ops@…`}
             </div>
           ) : null}
 
+          {byCode ? (
+            <Link
+              to={codeHref}
+              data-testid="notes-then-code"
+              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gold text-sm font-semibold text-[#0C0C0E] transition hover:bg-gold-lt"
+            >
+              Sign in → New job
+            </Link>
+          ) : (
           <form
             onSubmit={(e) => void submit(e)}
             className="space-y-4 rounded-2xl border border-white/12 bg-[#141416]/95 p-5 shadow-[0_30px_80px_rgba(0,0,0,0.45)] sm:p-6"
@@ -323,6 +342,7 @@ Contact: ops@…`}
                     : 'Operations Login → Dashboard'}
             </button>
           </form>
+          )}
 
           <p className="mt-5 text-center text-xs leading-relaxed text-[#6A6A70]">
             Need access? Ask Pierce under Admin → Staff access.

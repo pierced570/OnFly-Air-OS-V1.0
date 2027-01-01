@@ -139,10 +139,13 @@ export async function hydrateFinancialsFromDb(): Promise<number> {
   if (!canPersist()) return 0
 
   const [rows, lineRows] = await Promise.all([allRows('financial_records'), allRows('financial_vendor_lines')])
-  if (!rows?.length) return 0
+  // Refused or failed is not the same as "no lines": taking it that way would
+  // turn a trip with two operators into a trip with one, and the next edit
+  // would save it like that. Leave what is here until both can be read.
+  if (!rows?.length || !lineRows) return 0
 
   const byRecord = new Map<string, FinancialVendorLine[]>()
-  for (const raw of lineRows ?? []) {
+  for (const raw of lineRows) {
     const rid = String(raw.financial_record_id)
     const list = byRecord.get(rid) ?? []
     list.push(mapLine(raw))

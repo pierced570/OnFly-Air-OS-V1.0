@@ -226,6 +226,34 @@ export async function hydrateOperatingData(): Promise<{
   return { ok: true, clients, fbos, tasks, leads, trips }
 }
 
+type SignInState = { ready: boolean; state: string; staff: { id: string } | null }
+
+/**
+ * Load again what only signed-in staff may read, when someone signs in on a
+ * page that was already open. The first load ran before they had a session
+ * (a new phone, or after signing out), and was refused those rows.
+ */
+export function reloadOnSignIn(
+  auth: { get(): SignInState; subscribe(fn: () => void): unknown },
+  reload: () => unknown = async () => {
+    await hydrateTrips()
+    await hydrateFinancialsFromDb()
+  },
+): void {
+  // Null until the page knows whether it opened with a session: one that did
+  // has everything from the first load.
+  let was: string | null = null
+  const check = () => {
+    const snap = auth.get()
+    if (!snap.ready) return
+    const now = snap.state === 'signed_in' ? (snap.staff?.id ?? '') : ''
+    if (was !== null && now && now !== was) void reload()
+    was = now
+  }
+  auth.subscribe(check)
+  check()
+}
+
 /** Lightweight Board poll — active shifts + logged-in presence only. */
 export async function refreshDeskPresence(): Promise<void> {
   if (!canPersist()) return
