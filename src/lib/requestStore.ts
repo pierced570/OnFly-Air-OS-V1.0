@@ -25,6 +25,7 @@ import {
 } from '@/lib/dispatchNotify'
 import { raiseException } from '@/lib/exceptionStore'
 import { addNeedsInfoTask } from '@/lib/needsInfoStore'
+import { closeDeskRequest, sendRequestToDesk } from '@/lib/requestInbox'
 
 const requests = new Map<string, TripRequestRecord>()
 let refSeq = 9000
@@ -89,6 +90,39 @@ function flagForkliftForDispatchers(
   })
 }
 
+/** How long an email waits for the desk's own number before it goes without. */
+const REF_WAIT_MS = 2500
+
+/** To the shared list first, so the email carries the number the desk sees. */
+async function reachDesk(row: TripRequestRecord, kind: 'estimate' | 'firm'): Promise<void> {
+  const sent = sendRequestToDesk(row, kind).then((ref) => {
+    if (ref == null) return
+    row.ref = ref
+    bump()
+  })
+  await Promise.race([sent, new Promise((r) => setTimeout(r, REF_WAIT_MS))])
+}
+
+/**
+ * The desk's list, from the database. A request that is no longer open there
+ * (quoted or dismissed on another desk) leaves this one too.
+ */
+const fromDesk = new Set<string>()
+export function adoptDeskRequests(rows: TripRequestRecord[]): void {
+  const open = new Set(rows.map((r) => r.id))
+  for (const id of fromDesk) {
+    if (!open.has(id)) {
+      requests.delete(id)
+      fromDesk.delete(id)
+    }
+  }
+  for (const row of rows) {
+    requests.set(row.id, row)
+    fromDesk.add(row.id)
+  }
+  bump()
+}
+
 export function submitTripRequest(
   draft: TripRequestDraft,
   source: TripRequestSource,
@@ -97,8 +131,10 @@ export function submitTripRequest(
      * Portal soft quotes: email-only cost inquiry (no SMS / no desk ring).
      * Hard quote from soft page uses requestHardQuote → notifyHardQuoteRequest
      * (email + RingOut 858). Default `desk` keeps SMS + email + ring.
+     * `app`: urgent, rings in the team's app, no email or phone ring (the
+     * client is being put through on the phone at the same moment).
      */
-    alert?: 'desk' | 'cost_inquiry' | 'none'
+    alert?: 'desk' | 'cost_inquiry' | 'none' | 'app'
   },
 ): TripRequestRecord {
   const id = crypto.randomUUID()
@@ -123,8 +159,10 @@ export function submitTripRequest(
   // never notifyPortalRequest / desk SMS / ring. Hard quote → requestHardQuote.
   if (source === 'portal') {
     const alert = opts?.alert ?? 'desk'
-    if (alert === 'cost_inquiry') void notifyCostInquiry(row)
-    else if (alert === 'desk') void notifyPortalRequest(row)
+    void reachDesk(row, alert === 'desk' || alert === 'app' ? 'firm' : 'estimate').then(() => {
+      if (alert === 'cost_inquiry') void notifyCostInquiry(row)
+      else if (alert === 'desk') void notifyPortalRequest(row)
+    })
   }
   return row
 }
@@ -147,6 +185,7 @@ export async function requestHardQuote(
     row.status = row.status === 'submitted' ? 'in_review' : row.status
     bump()
     // Await desk RingOut + email so the edge call finishes in this submit.
+    await reachDesk(row, 'firm')
     const notify = await notifyHardQuoteRequest(row)
     return {
       row,
@@ -197,10 +236,13 @@ export function updateRequestStatus(
   if (!row) return
   row.status = status
   bump()
+  if (status === 'quoted') closeDeskRequest(id, 'done')
+  if (status === 'withdrawn') closeDeskRequest(id, 'dismissed')
 }
 
 /** Remove an incoming / board request entirely. */
 export function deleteRequest(id: string): boolean {
+  closeDeskRequest(id, 'dismissed')
   const ok = requests.delete(id)
   if (ok) bump()
   return ok

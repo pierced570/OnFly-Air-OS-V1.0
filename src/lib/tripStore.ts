@@ -131,12 +131,15 @@ export function isTripViewOnly(tripId: string): boolean {
 
 /** Flush one trip to Supabase (best-effort). */
 export async function flushPersistTrip(tripId: string): Promise<void> {
+  // Decided now, not when its turn comes: a client who just sent a request is
+  // taken to its tracking page while the last of it is still being saved.
+  const viewOnly = isTripViewOnly(tripId)
   const prev = persistQueues.get(tripId) ?? Promise.resolve()
   const next = prev
     .catch(() => {})
     .then(async () => {
       try {
-        if (deletedTripIds.has(tripId) || isTripViewOnly(tripId)) return
+        if (deletedTripIds.has(tripId) || viewOnly) return
         const m = await import('@/lib/db/persistTrip')
         const row = trips.get(tripId)
         if (!row) return

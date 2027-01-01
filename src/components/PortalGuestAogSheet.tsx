@@ -141,7 +141,7 @@ export function PortalGuestAogSheet(props: {
     setBusy(true)
     try {
       writeFastQuoteDraft(draft)
-      const row = submitTripRequest(draft, 'portal', { alert: 'none' })
+      const row = submitTripRequest(draft, 'portal', { alert: 'app' })
       void connectPortalRequestToSpine(row).catch(() => {})
       dialBrandOps()
     } catch (err) {

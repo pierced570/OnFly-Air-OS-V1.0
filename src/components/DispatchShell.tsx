@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { StaffSectionId } from '@/domain/staffAccess'
 import { BrandLockup } from '@/components/BrandLockup'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { IncomingRequests } from '@/components/IncomingRequests'
 import { useStaffAuth } from '@/lib/staffAuth'
 import {
   getSession,
@@ -86,6 +87,7 @@ export function DispatchShell({ children }: { children: ReactNode }) {
   // Clients are one list for the whole team, once someone is signed in.
   useEffect(() => {
     void import('@/lib/clientShare').then((m) => m.startClientSharing())
+    void import('@/lib/requestInbox').then((m) => m.startRequestInbox())
   }, [])
 
   // QuickBooks: paid→closed poll + invoice retry flush
@@ -284,6 +286,7 @@ export function DispatchShell({ children }: { children: ReactNode }) {
             </Link>
           </div>
         ) : null}
+        <IncomingRequests />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto overscroll-contain">
           {children}
         </main>
