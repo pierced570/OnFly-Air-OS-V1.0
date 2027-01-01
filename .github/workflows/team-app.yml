@@ -1,0 +1,118 @@
+# The team's iPhone app, built on Apple machines.
+#
+#   Every change to it:  builds for the iPhone simulator, to prove it compiles
+#                        and opens. Needs no Apple account.
+#   "Run workflow":      builds the real app and sends it to TestFlight. Needs
+#                        the secrets below, typed into this repo's settings by
+#                        the owner (Settings, Secrets and variables, Actions):
+#     APPLE_TEAM_ID      ten characters, from the Apple Developer account
+#     ASC_KEY_ID         App Store Connect API key: its id
+#     ASC_ISSUER_ID      App Store Connect API key: the issuer id
+#     ASC_KEY_P8         App Store Connect API key: the text of the .p8 file
+name: Team iPhone app
+
+on:
+  push:
+    branches: ['claude/epic-keller-8oq4d8']
+    paths: ['native/team/**', '.github/workflows/team-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: team-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      VITE_NATIVE_APP: team
+      # Public by design: the same values are in the website's own files.
+      VITE_SUPABASE_URL: https://udowzmoswudrqtjebehr.supabase.co
+      VITE_SUPABASE_ANON_KEY: sb_publishable_QxbYDjBEk6Hwr0K2DirGGw_mMqVzttC
+      VITE_APP_URL: https://ofaops.onflyair.com
+      VITE_CHARTER_CONTRACT_URL: https://www.jotform.com/sign/242597416755064/invite/01j7ygh1kf941f4c664fb2d3ad
+      VITE_DISPATCH_ALERT_EMAIL: info@onflyair.com
+      VITE_ADSB_ADAPTER: real
+      VITE_COMMS_ADAPTER: real
+      VITE_EMAIL_ADAPTER: real
+      VITE_LLM_ADAPTER: real
+      VITE_MAPS_ADAPTER: real
+      VITE_WX_ADAPTER: real
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            native/team/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: native/team
+      - name: Build the screens into the app
+        run: |
+          npx vite build --outDir native/team/www
+          cd native/team && npx cap sync ios
+
+      - name: Prove it compiles and opens
+        if: github.event_name == 'push'
+        working-directory: native/team/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+          APP=$(find build/Build/Products -name 'App.app' -maxdepth 3 | head -1)
+          ls "$APP" | head -40
+          test -f "$APP/ring.wav" && test -f "$APP/public/index.html"
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$DEV" && xcrun simctl bootstatus "$DEV" -b >/dev/null
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" com.skyiq.onflydispatch
+          sleep 25
+          xcrun simctl io "$DEV" screenshot "$RUNNER_TEMP/first-screen.png"
+          # Still running after 25 seconds: it did not crash on opening.
+          xcrun simctl spawn "$DEV" launchctl list | grep com.skyiq.onflydispatch
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: first-screen
+          path: ${{ runner.temp }}/first-screen.png
+          retention-days: 7
+
+      - name: Build the real app and send it to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: native/team/ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          if [ -z "$TEAM" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ] || [ -z "$KEY_P8" ]; then
+            echo "::error::The Apple secrets are not in this repo yet. They are listed at the top of this file."; exit 1
+          fi
+          KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"; printf '%s\n' "$KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            "${AUTH[@]}" archive | tail -40
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>testFlightInternalTestingOnly</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" "${AUTH[@]}" | tail -40
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

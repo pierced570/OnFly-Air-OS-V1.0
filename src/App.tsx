@@ -10,6 +10,7 @@ const AirportPage = lazy(() => import('@/pages/AirportPage'))
 const TripPage = lazy(() => import('@/pages/TripPage'))
 const AdminPage = lazy(() => import('@/pages/AdminPage'))
 const StaffAccessPage = lazy(() => import('@/pages/StaffAccessPage'))
+const ThisPhonePage = lazy(() => import('@/pages/ThisPhonePage'))
 const VaultKeysPage = lazy(() => import('@/pages/VaultKeysPage'))
 const OfferPublicPage = lazy(() => import('@/pages/OfferPublicPage'))
 const AcceptPage = lazy(() => import('@/pages/AcceptPage'))
@@ -195,6 +196,7 @@ export function App() {
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/admin/tasks" element={<Navigate to="/admin" replace />} />
         <Route path="/admin/staff" element={<StaffAccessPage />} />
+        <Route path="/this-phone" element={<ThisPhonePage />} />
         <Route
           path="/admin/portal-access"
           element={<Navigate to="/clients?tab=portal" replace />}

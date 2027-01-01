@@ -1,5 +1,6 @@
 /**
- * Capacitor / native WebView boot — send cold starts to the client portal.
+ * Capacitor / native WebView boot — send cold starts to the right home: the
+ * client portal, or Dispatch in the team's app.
  * Safe no-op in browser.
  */
 
@@ -19,6 +20,6 @@ export function bootNativeClientShell(): void {
 
   const path = window.location.pathname
   if (path === '/' || path === '/index.html') {
-    window.location.replace('/portal')
+    window.location.replace(import.meta.env.VITE_NATIVE_APP === 'team' ? '/dispatch' : '/portal')
   }
 }

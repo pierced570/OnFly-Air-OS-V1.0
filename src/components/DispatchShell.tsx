@@ -4,6 +4,8 @@ import type { StaffSectionId } from '@/domain/staffAccess'
 import { BrandLockup } from '@/components/BrandLockup'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { IncomingRequests } from '@/components/IncomingRequests'
+import { PhoneAlertsAsk } from '@/components/PhoneAlertsAsk'
+import { isTeamApp } from '@/lib/teamApp'
 import { useStaffAuth } from '@/lib/staffAuth'
 import {
   getSession,
@@ -233,6 +235,15 @@ export function DispatchShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="safe-bottom space-y-1 border-t border-border px-3 pt-3">
           <ThemeToggle />
+          {isTeamApp ? (
+            <Link
+              to="/this-phone"
+              onClick={() => setOpen(false)}
+              className="flex min-h-11 items-center rounded-md px-3 text-sm text-gold hover:bg-surface-2"
+            >
+              This phone: alerts and Face ID
+            </Link>
+          ) : null}
           <Link
             to="/portal"
             onClick={() => setOpen(false)}
@@ -287,6 +298,7 @@ export function DispatchShell({ children }: { children: ReactNode }) {
             </Link>
           </div>
         ) : null}
+        <PhoneAlertsAsk />
         <IncomingRequests />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto overscroll-contain">
           {children}

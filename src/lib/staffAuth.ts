@@ -112,6 +112,8 @@ export function createStaffAuth(deps: {
   store: StaffAuthStore
   /** Runs work outside the Supabase auth callback (it must not be awaited there). */
   defer?: (fn: () => void) => void
+  /** While the session still stands: the last thing done with it. */
+  beforeSignOut?: () => Promise<unknown>
 }) {
   const { client, store } = deps
   const defer = deps.defer ?? ((fn: () => void) => void setTimeout(fn, 0))
@@ -338,6 +340,7 @@ export function createStaffAuth(deps: {
   /** Ends the real session and the local choice on this device. */
   async function signOut(): Promise<void> {
     const hadReal = realId !== null
+    if (hadReal) await deps.beforeSignOut?.().catch(() => undefined)
     realId = null
     // Only a staff session is ended — a client's portal sign-in in the same
     // browser is not ours to close.
@@ -375,6 +378,8 @@ function staffAuth() {
         logout: logoutStaff,
         refreshRoster: refreshStaffFromDb,
       },
+      // The phone stops ringing for whoever leaves it.
+      beforeSignOut: () => import('@/lib/teamApp').then((m) => m.forgetThisPhone()),
     })
     shared.start()
   }

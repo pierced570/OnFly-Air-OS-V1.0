@@ -1,0 +1,22 @@
+{
+  "name": "onfly-team-app",
+  "private": true,
+  "description": "The iPhone app for the OnFly team. The screens are the same web app, built into the phone; this folder is the iPhone around it.",
+  "scripts": {
+    "web": "cd ../.. && VITE_NATIVE_APP=team npx vite build --outDir native/team/www",
+    "sync": "cap sync ios"
+  },
+  "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "10.0.0",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2",
+    "@capacitor/push-notifications": "8.1.4",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2",
+    "typescript": "~6.0.2"
+  }
+}

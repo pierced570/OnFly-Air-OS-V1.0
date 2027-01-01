@@ -8,11 +8,16 @@ import { initAppearance } from '@/lib/appearanceStore'
 import { applyInstallProfile } from '@/lib/installProfile'
 import { registerPortalServiceWorker } from '@/lib/registerPortalServiceWorker'
 import { bootNativeClientShell } from '@/lib/nativeClientShell'
+import { isTeamApp } from '@/lib/teamApp'
+import { installPhoneFiles } from '@/lib/teamAppFiles'
+import { TeamAppFrame } from '@/components/TeamAppFrame'
 
 initAppearance()
 applyInstallProfile()
 bootNativeClientShell()
-registerPortalServiceWorker()
+if (isTeamApp) installPhoneFiles()
+// An app on the phone is its own copy: nothing to cache, nothing to go stale.
+else registerPortalServiceWorker()
 
 /**
  * Pages an outsider opens with no sign-in: operator links (/op/…, /ask/…)
@@ -37,7 +42,13 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
       <BrowserRouter>
-        <App />
+        {isTeamApp ? (
+          <TeamAppFrame>
+            <App />
+          </TeamAppFrame>
+        ) : (
+          <App />
+        )}
       </BrowserRouter>
     </AppErrorBoundary>
   </StrictMode>,
