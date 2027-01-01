@@ -34,6 +34,7 @@ const TYPE_LETTER: Record<string, string> = {
   Courier: 'C',
   'Hot shot (pickup and flatbed)': 'H',
   'Air freight and AOG': 'A',
+  'Small truck': 'T',
 }
 
 /**
@@ -46,6 +47,7 @@ const TYPE_COLOR: Record<string, string> = {
   Courier: '#bc70ee',
   'Hot shot (pickup and flatbed)': '#309909',
   'Air freight and AOG': '#1961d4',
+  'Small truck': '#915c08',
 }
 
 export function groundTypeColor(type: string): string {

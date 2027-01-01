@@ -23,6 +23,7 @@ export const GROUND_CARRIER_TYPES = [
   'Courier',
   'Hot shot (pickup and flatbed)',
   'Air freight and AOG',
+  'Small truck',
 ] as const
 
 export type KnownGroundCarrierType = (typeof GROUND_CARRIER_TYPES)[number]
@@ -33,6 +34,7 @@ const TYPE_SHORT: Record<KnownGroundCarrierType, string> = {
   Courier: 'Courier',
   'Hot shot (pickup and flatbed)': 'Hot shot',
   'Air freight and AOG': 'Air freight',
+  'Small truck': 'Small truck',
 }
 
 /** Short chip label; an unknown type shows as written. */
@@ -41,7 +43,7 @@ export function carrierTypeShort(type: string): string {
 }
 
 /**
- * One carrier as stored in the pack. Positional to keep 687 rows small.
+ * One carrier as stored in the pack. Positional to keep 5,000 rows small.
  *
  *  0 key · 1 name · 2 also known as · 3 type (index into pack.types) ·
  *  4 phone · 5 email · 6 website · 7 city · 8 state · 9 nearest airport (ICAO) ·

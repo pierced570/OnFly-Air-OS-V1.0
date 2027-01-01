@@ -160,7 +160,7 @@ export function GroundFinder(props: {
           </label>
         </div>
 
-        <div className={onMap ? 'gnd-row' : 'gnd-scroll'} role="group" aria-label="Type of carrier">
+        <div className={onMap ? 'gnd-row' : 'gnd-scroll gnd-scroll--wrap'} role="group" aria-label="Type of carrier">
           <button
             type="button"
             className={filters.type === 'all' ? 'gnd-chipbtn is-on' : 'gnd-chipbtn'}
@@ -220,12 +220,12 @@ export function GroundFinder(props: {
             {packState === 'loading' || packState === 'idle'
               ? 'Loading the carrier list…'
               : onMap && (origin || !typed)
-                ? `${mapRows.length} on the map${origin ? `, ring is 50 miles round ${origin.label}` : ''}`
+                ? `${mapRows.length.toLocaleString('en-US')} on the map${origin ? `, ring is 50 miles round ${origin.label}` : ''}`
               : origin
                 ? `${ranked.length} within ${radius} mi of ${origin.label}${goodFirst ? ` · ${goodFirst} good first calls` : ''}`
                 : typed
                   ? `Cannot place "${pickup.trim()}" — try an airport code, or City, ST`
-                  : `${ranked.length} on the list — type a pickup to sort by distance`}
+                  : `${ranked.length.toLocaleString('en-US')} on the list — type a pickup to sort by distance`}
           </span>
           {origin && !onMap ? (
             <button type="button" className="gnd-link" onClick={() => setWide((v) => !v)} data-testid="ground-finder-wide">

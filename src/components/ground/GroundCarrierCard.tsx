@@ -376,7 +376,7 @@ export function GroundCarrierCard(props: {
 
   const fleet =
     l.trucks != null || l.drivers != null
-      ? `${l.trucks ?? '—'} trucks · ${l.drivers ?? '—'} drivers`
+      ? `${l.trucks ?? '—'} ${l.trucks === 1 ? 'vehicle' : 'vehicles'} · ${l.drivers ?? '—'} ${l.drivers === 1 ? 'driver' : 'drivers'}`
       : 'Not on file'
 
   return (

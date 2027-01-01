@@ -39,6 +39,7 @@ html[data-appearance="light"] .gnd{
 .gnd-scroll{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:0 4px}
 .gnd-scroll::-webkit-scrollbar{display:none}
 .gnd-scroll > *{flex-shrink:0}
+@media (min-width:900px){.gnd-scroll--wrap{flex-wrap:wrap;overflow:visible}}
 
 /* ---- Banner (quotes held back) ---- */
 .gnd-banner{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:14px;border:1px solid rgba(227,179,65,.45);background:rgba(227,179,65,.1);font:400 13px/1.45 var(--ofa-font);color:var(--gnd-ink)}

@@ -6,6 +6,8 @@
  *
  * Sources (data/ground/):
  *   onfly_ground_vans.csv   one row per trucking or courier company
+ *   us_vans.csv             the rest of the country, from scripts/pull-us-vans.py
+ *   registry_check.csv      which of the first file are still registered, and where
  *   onfly_forklifts.csv     one row per FBO or handler at an airport
  *
  * Output (src/fixtures/):
@@ -59,6 +61,8 @@ const airports: ImportAirport[] = catalog.map((r) => ({
 
 const vans = buildGroundCarrierPack({
   vansCsv: readFileSync(src('onfly_ground_vans.csv'), 'utf8'),
+  usVansCsv: readFileSync(src('us_vans.csv'), 'utf8'),
+  registryCsv: readFileSync(src('registry_check.csv'), 'utf8'),
   airports,
   previousPack: readJson<GroundCarrierPack>(PACK_FILE),
   previousSeed: readJson<GroundCarrierSeed>(SEED_FILE),
@@ -80,8 +84,9 @@ const v = vans.report
 console.log(
   `${v.carriers} carriers from ${v.rows} rows (${v.inactive} no longer on the file) · ${v.goodFirstCall} good first calls · ${v.seedEntries} with OnFly answers`,
 )
-console.log(`Placed on the map by city: ${v.placedByCity} · measured from their airport only: ${v.notPlaced}`)
-if (v.sharedNames.length) console.log(`Names shared by more than one company: ${v.sharedNames.join('; ')}`)
+console.log(`No longer registered, kept but hidden: ${v.notRegistered}`)
+console.log(`Placed on the map: ${v.placedByCity} · measured from their airport only: ${v.notPlaced}`)
+if (v.sharedNames.length) console.log(`Names shared by more than one company: ${v.sharedNames.length}`)
 if (v.websitesInEmail) console.log(`${v.websitesInEmail} row(s) had a website in the email column — kept as a website`)
 if (v.noEmail) console.log(`${v.noEmail} row(s) have no email`)
 if (v.duplicateKeys.length) console.log(`Skipped duplicate rows: ${v.duplicateKeys.join(', ')}`)

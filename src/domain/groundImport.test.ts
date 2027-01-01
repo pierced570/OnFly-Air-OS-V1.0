@@ -30,6 +30,32 @@ const VANS = [
   'Expedited Trucking LLC,,Expedite,No,(301) 555-0103,www.two.example,Laurel,MD,MDT,74,1,1,"$750,000",FF555555,6666666,No,2025-11-03,Unknown,Unknown,New,,',
 ].join('\n')
 
+describe('the rest of the country', () => {
+  const usVansCsv = [
+    'carrier,also_known_as,type,phone,email,city,state,nearest_airport,miles_away,trucks,drivers,liability_on_file,mc_number,dot_number,hazmat,fmcsa_updated,good_first_call,lat,lon',
+    'Big Sky Vans LLC,,Small truck,(406) 555-0104,a@sky.example,Moline,IL,MLI,3,2,2,"$300,000",MC777777,8888888,No,2026-05-01,,41.5071,-90.5152',
+    'Akron Vans Copy LLC,,Courier,(330) 555-0199,b@copy.example,Akron,OH,CAK,12,1,1,"$300,000",MC111111,2222222,No,2026-03-01,,41,-81',
+  ].join('\n')
+  const registryCsv = ['dot_number,registered,lat,lon', '2222222,Yes,41.0801,-81.5191', '4444444,No,,', '6666666,Unknown,,'].join('\n')
+  const result = buildGroundCarrierPack({ vansCsv: VANS, usVansCsv, registryCsv, airports: AIRPORTS })
+  const by = new Map(decodeGroundCarrierPack(result.pack).map((c) => [c.key, c]))
+
+  it('adds the new carriers at their own ZIP code', () => {
+    expect(by.get('dot:8888888')).toMatchObject({ name: 'Big Sky Vans LLC', type: 'Small truck', lat: 41.507, lon: -90.515, active: true })
+  })
+
+  it('leaves a carrier OnFly already had as it was', () => {
+    expect(by.get('dot:2222222')).toMatchObject({ name: 'Akron Vans LLC', phone: '(330) 555-0101', liability: 1000000, goodFirstCall: true })
+    expect(by.get('dot:2222222')).toMatchObject({ lat: 41.08, lon: -81.519 })
+  })
+
+  it('keeps a carrier that is no longer registered, marked inactive', () => {
+    expect(by.get('dot:4444444')?.active).toBe(false)
+    expect(by.get('dot:6666666')?.active).toBe(true)
+    expect(result.report.notRegistered).toBe(1)
+  })
+})
+
 describe('buildGroundCarrierPack', () => {
   const result = buildGroundCarrierPack({ vansCsv: VANS, airports: AIRPORTS })
   const carriers = decodeGroundCarrierPack(result.pack)

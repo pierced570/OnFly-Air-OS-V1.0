@@ -3,6 +3,8 @@
  * packs:
  *
  *   onfly_ground_vans.csv   one row per trucking or courier company
+ *   us_vans.csv             the rest of the country, from scripts/pull-us-vans.py
+ *   registry_check.csv      which of the first file are still registered, and where
  *   onfly_forklifts.csv     one row per FBO or handler at an airport
  *
  * Deterministic: no timestamps, stable ordering, so running it twice on the
@@ -39,6 +41,10 @@ export type GroundCarrierSeed = Record<string, Partial<GroundCarrierFacts>>
 
 export type GroundCarrierImportInput = {
   vansCsv: string
+  /** More carriers, same columns plus lat and lon. A carrier in both keeps its row in vansCsv. */
+  usVansCsv?: string
+  /** dot_number, registered (Yes, No or Unknown), lat, lon — for the rows of vansCsv. */
+  registryCsv?: string
   airports: ImportAirport[]
   previousPack?: GroundCarrierPack | null
   previousSeed?: GroundCarrierSeed | null
@@ -53,6 +59,8 @@ export type GroundCarrierImportReport = {
   notPlaced: number
   unknownAirports: string[]
   duplicateKeys: string[]
+  /** Rows the government no longer lists as registered: kept, marked inactive. */
+  notRegistered: number
   /** Names used by more than one company. */
   sharedNames: string[]
   /** Rows whose "email" was really a website. */
@@ -167,8 +175,14 @@ function orderSeedEntry(e: Partial<GroundCarrierFacts>): Partial<GroundCarrierFa
   return out as Partial<GroundCarrierFacts>
 }
 
+function coordinate(text: string | undefined): number | null {
+  const n = Number.parseFloat(text ?? '')
+  return Number.isFinite(n) ? round3(n) : null
+}
+
 export function buildGroundCarrierPack(input: GroundCarrierImportInput): GroundCarrierImportResult {
-  const rows = parseCsvRecords(input.vansCsv)
+  const rows = [...parseCsvRecords(input.vansCsv), ...parseCsvRecords(input.usVansCsv ?? '')]
+  const registry = new Map(parseCsvRecords(input.registryCsv ?? '').map((r) => [r.dot_number ?? '', r]))
   const idx = airportIndex(input.airports)
 
   const types: string[] = []
@@ -194,6 +208,7 @@ export function buildGroundCarrierPack(input: GroundCarrierImportInput): GroundC
   let websitesInEmail = 0
   let noEmail = 0
   let statusesIgnored = 0
+  let notRegistered = 0
 
   for (const r of rows) {
     const name = r.carrier ?? ''
@@ -214,10 +229,16 @@ export function buildGroundCarrierPack(input: GroundCarrierImportInput): GroundC
     if (r.nearest_airport && !ap) unknownAirports.add(r.nearest_airport)
     const miles = int(r.miles_away)
 
-    // Place the carrier at its city when the map agrees with the file's miles.
-    let lat: number | null = null
-    let lon: number | null = null
-    const city = idx.cityPoint(r.city ?? '', r.state ?? '')
+    const check = registry.get(r.dot_number ?? '')
+    const registered = (check?.registered ?? '').trim().toLowerCase() !== 'no'
+    if (!registered) notRegistered++
+
+    // Its own ZIP code when a file has it; else its city, when the map agrees
+    // with the file's miles.
+    let lat = coordinate(r.lat) ?? coordinate(check?.lat)
+    let lon = coordinate(r.lon) ?? coordinate(check?.lon)
+    if (lat == null || lon == null) lat = lon = null
+    const city = lat == null ? idx.cityPoint(r.city ?? '', r.state ?? '') : null
     if (city && ap && miles != null) {
       const d = haversineMiles(city.lat, city.lon, ap.lat, ap.lon)
       if (Math.abs(d - miles) <= CITY_TOLERANCE_MI) {
@@ -252,7 +273,7 @@ export function buildGroundCarrierPack(input: GroundCarrierImportInput): GroundC
       yes(r.hazmat) ? 1 : 0,
       r.fmcsa_updated ?? '',
       yes(r.good_first_call) ? 1 : 0,
-      1,
+      registered ? 1 : 0,
     ])
 
     const s = seedFromRow(r)
@@ -295,6 +316,7 @@ export function buildGroundCarrierPack(input: GroundCarrierImportInput): GroundC
       notPlaced,
       unknownAirports: [...unknownAirports].sort(),
       duplicateKeys,
+      notRegistered,
       sharedNames: [...nameCount.entries()]
         .filter(([, n]) => n > 1)
         .map(([n]) => n)

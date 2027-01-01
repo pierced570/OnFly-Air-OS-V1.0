@@ -2,7 +2,7 @@
  * Van and courier directory store — the carrier pack, the couriers already on
  * the Ground tab, what a call filled in, and the call log, as one list.
  *
- * The pack (687 carriers) is loaded only when a staff screen asks for it.
+ * The pack (about 5,000 carriers, every state) is loaded only when a staff screen asks for it.
  * Everything a dispatcher changes — a fact learned on a call, a corrected
  * phone, each call result — is kept in this browser, layered over the pack, so
  * a refresh of the file never touches it. Internal only: nothing here is sent

@@ -103,7 +103,7 @@ export function carrierTypePictureName(type: string | null | undefined): string 
   if (!t) return null
   if (/hot ?shot|flatbed/.test(t)) return 'truck-hotshot'
   if (/sprinter/.test(t)) return 'van-high-roof'
-  if (/expedite|box truck|straight truck|air freight|aog/.test(t)) return 'truck-box'
+  if (/expedite|box truck|small truck|straight truck|air freight|aog/.test(t)) return 'truck-box'
   if (/van|courier/.test(t)) return 'van-cargo'
   return null
 }
