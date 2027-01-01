@@ -14,7 +14,7 @@ name: Team iPhone app
 on:
   push:
     branches: ['claude/epic-keller-8oq4d8']
-    paths: ['native/team/**', '.github/workflows/team-app.yml']
+    paths: ['native/team/**', '!native/team/README.md', '.github/workflows/team-app.yml']
   workflow_dispatch:
 
 permissions:
@@ -66,7 +66,7 @@ jobs:
           set -o pipefail
           xcodebuild -version
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build | tail -40
           APP=$(find build/Build/Products -name 'App.app' -maxdepth 3 | head -1)
           ls "$APP" | head -40
           test -f "$APP/ring.wav" && test -f "$APP/public/index.html"
@@ -76,6 +76,9 @@ jobs:
           xcrun simctl launch "$DEV" com.skyiq.onflydispatch
           sleep 25
           xcrun simctl io "$DEV" screenshot "$RUNNER_TEMP/first-screen.png"
+          # A small copy in the log, for whoever can read logs but not artifacts.
+          sips -Z 620 -s format jpeg -s formatOptions 45 "$RUNNER_TEMP/first-screen.png" --out "$RUNNER_TEMP/small.jpg" >/dev/null
+          echo "SCREEN-START"; base64 -b 900 -i "$RUNNER_TEMP/small.jpg"; echo "SCREEN-END"
           # Still running after 25 seconds: it did not crash on opening.
           xcrun simctl spawn "$DEV" launchctl list | grep com.skyiq.onflydispatch
       - uses: actions/upload-artifact@v4
