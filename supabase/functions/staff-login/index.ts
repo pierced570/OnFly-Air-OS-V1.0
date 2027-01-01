@@ -10,6 +10,10 @@
  *     -> { ok: true, token_hash, staff: { id, name } }
  *     -> { ok: false, error: 'wrong_code' | 'expired' | 'too_many_attempts' | 'server_error' }
  *
+ * Email and password (rules in password.ts):
+ *   password | password_code | password_resend | setup_request | setup_finish
+ * Needs migration 0071_staff_passwords.sql.
+ *
  * The browser finishes with
  *   supabase.auth.verifyOtp({ token_hash, type: 'magiclink' })
  * which gives a real session whose token carries app_metadata.staff_id —
@@ -48,9 +52,9 @@ import {
   type AuthUser,
   type AuthUserInput,
   type CodeRow,
-  type StaffLoginDeps,
   type StaffRow,
 } from './core.ts'
+import { handlePasswordLogin, type Credential, type PasswordDeps } from './password.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -77,12 +81,72 @@ function asAuthUser(raw: unknown): AuthUser | null {
   }
 }
 
-function buildDeps(url: string, serviceKey: string): StaffLoginDeps {
+function buildDeps(url: string, serviceKey: string): PasswordDeps {
   const sb = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
+  const credential = async (column: 'email' | 'staff_id', value: string): Promise<Credential | null> => {
+    const { data, error } = await sb
+      .from('staff_credentials')
+      .select('staff_id,email,password_hash,locked_until')
+      .eq(column, value)
+      .maybeSingle()
+    if (error) throw new Error(`sign-in read failed: ${error.message}`)
+    return (data as Credential | null) ?? null
+  }
+  const must = (what: string, error: { message: string } | null) => {
+    if (error) throw new Error(`${what}: ${error.message}`)
+  }
+
   return {
+    randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
+    credentialByEmail: (email) => credential('email', email),
+    credentialByStaff: (id) => credential('staff_id', id),
+    async hasPassword(staffId) {
+      return Boolean((await credential('staff_id', staffId))?.password_hash)
+    },
+    async savePassword(staffId, hash) {
+      const at = new Date().toISOString()
+      const { error } = await sb
+        .from('staff_credentials')
+        .update({ password_hash: hash, password_set_at: at, failed_count: 0, locked_until: null, updated_at: at })
+        .eq('staff_id', staffId)
+      must('password save failed', error)
+    },
+    async countFailure(staffId) {
+      const { data, error } = await sb.rpc('staff_login_failed', { p_staff_id: staffId })
+      must('failure count failed', error)
+      return typeof data === 'string' ? data : null
+    },
+    async clearFailures(staffId) {
+      const { error } = await sb.from('staff_credentials').update({ failed_count: 0, locked_until: null }).eq('staff_id', staffId)
+      must('failure clear failed', error)
+    },
+    async trustedDevice(tokenHash) {
+      const { data, error } = await sb
+        .from('staff_trusted_devices')
+        .update({ last_used_at: new Date().toISOString() })
+        .eq('token_hash', tokenHash)
+        .is('revoked_at', null)
+        .select('staff_id,expires_at')
+        .maybeSingle()
+      must('device read failed', error)
+      return (data as { staff_id: string; expires_at: string } | null) ?? null
+    },
+    async trustDevice(row) {
+      const { error } = await sb.from('staff_trusted_devices').insert(row)
+      must('device save failed', error)
+    },
+    async revokeDevices(staffId) {
+      const { error } = await sb
+        .from('staff_trusted_devices')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('staff_id', staffId)
+        .is('revoked_at', null)
+      must('device clear failed', error)
+    },
+
     now: () => Date.now(),
     randomUint32: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
     pepper: Deno.env.get('STAFF_LOGIN_PEPPER')?.trim() || serviceKey,
@@ -299,7 +363,8 @@ Deno.serve(async (req) => {
   }
 
   try {
-    return json(await handleStaffLogin(body, buildDeps(url, serviceKey)))
+    const deps = buildDeps(url, serviceKey)
+    return json((await handlePasswordLogin(body, deps)) ?? (await handleStaffLogin(body, deps)))
   } catch (e) {
     console.error('[staff-login]', e instanceof Error ? e.message : 'failed')
     return json({ ok: false, error: 'server_error' }, 500)

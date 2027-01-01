@@ -283,22 +283,23 @@ export function maskEmail(email: string | null | undefined): string {
   return `${e.slice(0, 1)}•••${e.slice(at)}`
 }
 
-export type RequestCodeFailure = 'send_failed' | 'too_many' | 'unavailable' | 'off'
+export type RequestCodeFailure = 'send_failed' | 'too_many' | 'use_password' | 'unavailable' | 'off'
 
 export type VerifyCodeFailure =
   | 'wrong_code'
   | 'expired'
   | 'too_many_attempts'
+  | 'use_password'
   | 'session_failed'
   | 'unavailable'
   | 'off'
 
 export function requestCodeFailureFrom(error: unknown): RequestCodeFailure {
-  return error === 'send_failed' || error === 'too_many' ? error : 'unavailable'
+  return error === 'send_failed' || error === 'too_many' || error === 'use_password' ? error : 'unavailable'
 }
 
 export function verifyCodeFailureFrom(error: unknown): VerifyCodeFailure {
-  if (error === 'wrong_code' || error === 'expired' || error === 'too_many_attempts') {
+  if (error === 'wrong_code' || error === 'expired' || error === 'too_many_attempts' || error === 'use_password') {
     return error
   }
   // The server only answers this once the code has been accepted and spent.
@@ -325,6 +326,8 @@ export function staffAuthMessage(
       return 'That code has expired or was already used. Ask for a new one.'
     case 'too_many_attempts':
       return 'Too many wrong tries. Ask for a new code.'
+    case 'use_password':
+      return 'You have a password now. Go back and sign in with your email and password.'
     case 'session_failed':
       return 'The code was right, but we couldn’t finish signing you in. Ask for a new code.'
     case 'off':

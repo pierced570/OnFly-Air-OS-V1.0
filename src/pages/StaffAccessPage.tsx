@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { StaffLoginRow } from '@/components/StaffLoginRow'
+import { loadStaffLogins, type StaffLoginInfo } from '@/lib/staffPassword'
 import PhoneInput from '@/components/PhoneInput'
 import {
   formatPhoneDisplay,
@@ -36,6 +38,10 @@ export default function StaffAccessPage() {
     getStaffSyncStatus,
     getStaffSyncStatus,
   )
+  /** Sign-in emails, by person. Null until read, and for anyone who may not see them. */
+  const [logins, setLogins] = useState<Record<string, StaffLoginInfo> | null>(null)
+  const readLogins = () => void loadStaffLogins().then(setLogins).catch(() => undefined)
+  useEffect(readLogins, [])
   const [editing, setEditing] = useState<StaffMember | null>(null)
   const [status, setStatus] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -57,8 +63,8 @@ export default function StaffAccessPage() {
       <header>
         <h1 className="text-2xl font-semibold text-cream">Staff access</h1>
         <p className="mt-1 text-sm text-muted">
-          You are the only owner, with full access. Set each person&apos;s
-          phone so they can sign in, then tick the sections they can open.
+          You are the only owner, with full access. Add the email each person
+          signs in with, then tick the sections they can open.
           New job and Trip contacts come with Dispatch center, and FBOs comes
           with Network. Nobody else can open this page.
         </p>
@@ -132,8 +138,11 @@ export default function StaffAccessPage() {
                 <div className="avionic text-xs text-muted">
                   {s.phone
                     ? formatPhoneDisplay(s.phone)
-                    : 'phone not set — cannot log in'}
+                    : 'no mobile on file'}
                 </div>
+                {logins ? (
+                  <StaffLoginRow staffId={s.id} name={s.name} info={logins[s.id]} onChanged={readLogins} />
+                ) : null}
                 <div className="mt-1 text-[11px] text-muted">
                   {isOwner
                     ? 'All sections (cannot be limited)'

@@ -88,6 +88,7 @@ export function DispatchShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     void import('@/lib/clientShare').then((m) => m.startClientSharing())
     void import('@/lib/requestInbox').then((m) => m.startRequestInbox())
+    void import('@/lib/staffPassword').then((m) => m.startCodeDueWatch())
   }, [])
 
   // QuickBooks: paid→closed poll + invoice retry flush
@@ -282,7 +283,7 @@ export function DispatchShell({ children }: { children: ReactNode }) {
               to={`/staff/sign-in?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`}
               className="flex min-h-11 shrink-0 items-center font-semibold text-gold underline underline-offset-2"
             >
-              Text me a code
+              Sign in
             </Link>
           </div>
         ) : null}

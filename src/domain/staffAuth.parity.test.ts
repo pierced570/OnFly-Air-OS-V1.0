@@ -166,7 +166,7 @@ describe('staff sign-in: the files around the rules', () => {
   it('the function imports nothing from the app', () => {
     expect(core).not.toMatch(/^\s*import\s/m)
     const imports = [...index.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1])
-    expect(imports).toEqual(['https://esm.sh/@supabase/supabase-js@2.49.1', './core.ts'])
+    expect(imports).toEqual(['https://esm.sh/@supabase/supabase-js@2.49.1', './core.ts', './password.ts'])
   })
 
   it('the database counts the same number of tries per code', () => {

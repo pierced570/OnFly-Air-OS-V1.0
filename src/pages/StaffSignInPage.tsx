@@ -23,6 +23,7 @@ import {
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { BrandLockup } from '@/components/BrandLockup'
 import PhoneInput from '@/components/PhoneInput'
+import { PasswordSignIn } from '@/pages/PasswordSignIn'
 import { formatPhoneDisplay, type StaffMember } from '@/domain/staffAccess'
 import {
   STAFF_CODE_LENGTH,
@@ -539,6 +540,30 @@ export function StaffSignIn({
 }: Pick<ScreenProps, 'embedded' | 'why' | 'onSignedIn' | 'foot'>) {
   const people = useActiveRoster()
   const local = useSyncExternalStore(subscribeStaff, getSession, getSession)
+  // A texted code still works for anyone who has not set a password yet.
+  const [byText, setByText] = useState(false)
+  if (!byText) {
+    return (
+      <PasswordSignIn
+        embedded={embedded}
+        why={why}
+        onSignedIn={() => {
+          const staff = getSession()
+          if (staff) onSignedIn?.(staff)
+        }}
+        foot={
+          <>
+            <div className="ssi-links">
+              <button type="button" className="ssi-link" data-testid="pw-by-text" onClick={() => setByText(true)}>
+                No password yet? Text me a code
+              </button>
+            </div>
+            {foot}
+          </>
+        }
+      />
+    )
+  }
   return (
     <StaffSignInScreen
       api={liveApi}
@@ -587,12 +612,6 @@ export default function StaffSignInPage() {
           <Link to="/login?next=/scratch" className="ssi-link" data-testid="ssi-notes-first">
             Phone ringing? Type notes first
           </Link>
-          {local ? null : (
-            // For a day when no code arrives: in, but little of it saves, and the desk says so.
-            <Link to={`/login?basic=1&next=${encodeURIComponent(next)}`} className="ssi-link" data-testid="ssi-basic">
-              No code coming?
-            </Link>
-          )}
         </div>
       }
     />

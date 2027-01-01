@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { accessForPath } from '@/domain/staffAccess'
+import { useStaffAuth } from '@/lib/staffAuth'
 import {
   getSession,
   logoutStaff,
@@ -13,7 +14,14 @@ const StaffLoginPage = lazy(() => import('@/pages/StaffLoginPage'))
 /** Someone must be signed in to see any staff page. */
 export function StaffGate({ children }: { children: ReactNode }) {
   const session = useSyncExternalStore(subscribeStaff, getSession, getSession)
+  const auth = useStaffAuth()
   const loc = useLocation()
+
+  // A name chosen on this device is not a sign-in: nothing it does would save.
+  const halfIn = session && auth.ready && auth.state === 'signed_out'
+  if (halfIn && loc.pathname !== '/login') {
+    return <Navigate to={`/staff/sign-in?next=${encodeURIComponent(`${loc.pathname}${loc.search}`)}`} replace />
+  }
 
   if (!session) {
     // Preserve destination so Login & parse / deep links return correctly

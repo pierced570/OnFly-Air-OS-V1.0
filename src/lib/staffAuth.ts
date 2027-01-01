@@ -320,6 +320,21 @@ export function createStaffAuth(deps: {
     }
   }
 
+  /** Swap a one-time token from the sign-in function for a session here. */
+  async function withToken(tokenHash: string): Promise<StaffMember | null> {
+    if (!client) return null
+    signingIn += 1
+    try {
+      const otp = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
+      if (otp.error || !otp.data.session) return null
+      return await applySession(otp.data.session)
+    } catch {
+      return null
+    } finally {
+      signingIn -= 1
+    }
+  }
+
   /** Ends the real session and the local choice on this device. */
   async function signOut(): Promise<void> {
     const hadReal = realId !== null
@@ -342,6 +357,7 @@ export function createStaffAuth(deps: {
     },
     requestCode,
     verifyCode,
+    withToken,
     signOut,
   }
 }
@@ -384,6 +400,11 @@ export function requestStaffCode(
 /** Check the code; on success this device has a real staff session. */
 export function verifyStaffCode(who: StaffLoginWho, code: string): Promise<VerifyCodeResult> {
   return staffAuth().verifyCode(who, code)
+}
+
+/** Finish an email and password sign-in (src/lib/staffPassword.ts). */
+export function finishStaffSignIn(tokenHash: string): Promise<StaffMember | null> {
+  return staffAuth().withToken(tokenHash)
 }
 
 export function signOutStaff(): Promise<void> {

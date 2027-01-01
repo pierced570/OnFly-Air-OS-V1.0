@@ -3,10 +3,8 @@
  * Scratchpad: type call notes first, then sign in before moving on.
  * Operations Login: roster name + phone → Dispatch dashboard.
  *
- * With a live database the way in is a texted code (/staff/sign-in): only that
- * lets clients, money and times be saved. This page then keeps the call notes,
- * and the name and phone form only as a fallback (?basic=1) for a day when no
- * code arrives.
+ * With a live database the way in is /staff/sign-in. This page then keeps only
+ * the call notes; the name and phone form is for a copy with no database.
  */
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -79,7 +77,10 @@ export default function StaffLoginPage() {
   const safeNext = rawNext.startsWith('/') ? rawNext : '/dispatch'
 
   const [mode, setMode] = useState<ModeId>(() => modeFromNext(safeNext))
-  const byCode = useStaffAuth().state !== 'off' && params.get('basic') !== '1'
+  const auth = useStaffAuth()
+  const byCode = auth.state !== 'off'
+  /** Someone who only has a name on this device is here to type notes: leave them be. */
+  const isIn = !byCode || auth.state === 'signed_in'
   const [name, setName] = useState(() => readLastName())
   const [phone, setPhone] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -104,14 +105,12 @@ export default function StaffLoginPage() {
           : safeNext
 
   useEffect(() => {
-    const existing = getSession()
-    if (existing) {
-      nav(goPath, { replace: true })
-    }
+    if (!isIn) return
+    if (getSession()) nav(goPath, { replace: true })
     return subscribeStaff(() => {
       if (getSession()) nav(goPath, { replace: true })
     })
-  }, [goPath, nav])
+  }, [goPath, isIn, nav])
 
   useEffect(() => {
     let cancelled = false

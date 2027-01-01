@@ -229,6 +229,9 @@ export type StaffLoginDeps = {
   updateAuthUser(id: string, input: AuthUserInput): Promise<boolean>
   deleteAuthUser(id: string): Promise<boolean>
 
+  /** True once this person has a password: a code alone no longer lets them in. */
+  hasPassword?(staffId: string): Promise<boolean>
+
   /** Never pass a code, a hash or a token here. */
   log(event: string, detail?: Record<string, string | number | boolean>): void
 }
@@ -240,6 +243,7 @@ export type StaffLoginError =
   | 'wrong_code'
   | 'expired'
   | 'too_many_attempts'
+  | 'use_password'
   | 'server_error'
 
 export type StaffLoginResponse =
@@ -291,10 +295,32 @@ async function requestCode(
     return { ok: true }
   }
 
+  if (await deps.hasPassword?.(staff.id)) return { ok: false, error: 'use_password' }
+  return issueCode(staff.id, channel, channel === 'sms' ? loginPhoneDigits(staff.phone)! : loginEmail(staff.email)!, deps)
+}
+
+type CodeFailure = Extract<StaffLoginResponse, { ok: false }>
+
+/**
+ * What a code was sent for. It works for that and nothing else: a texted
+ * sign-in code can never set a password.
+ */
+export type CodePurpose = 'login' | 'second_step' | 'set_password'
+
+const codeScope = (staffId: string, purpose: CodePurpose) => (purpose === 'login' ? staffId : `${staffId}#${purpose}`)
+
+/** Make a code for this person and send it. `to` is ten digits or an email. */
+export async function issueCode(
+  staffId: string,
+  channel: StaffLoginChannel,
+  to: string,
+  deps: StaffLoginDeps,
+  purpose: CodePurpose = 'login',
+): Promise<{ ok: true } | CodeFailure> {
   const now = deps.now()
-  const limit = codeRequestLimit(await deps.recentCodeTimes(staff.id, now - DAY_MS), now)
+  const limit = codeRequestLimit(await deps.recentCodeTimes(staffId, now - DAY_MS), now)
   if (!limit.allowed) {
-    deps.log('request_code.too_many', { staff: staff.id })
+    deps.log('request_code.too_many', { staff: staffId })
     return {
       ok: false,
       error: 'too_many',
@@ -304,8 +330,8 @@ async function requestCode(
 
   const code = generateLoginCode(deps.randomUint32)
   const codeId = await deps.insertCode({
-    staff_id: staff.id,
-    code_hash: await hashLoginCode(staff.id, code, deps.pepper),
+    staff_id: staffId,
+    code_hash: await hashLoginCode(codeScope(staffId, purpose), code, deps.pepper),
     channel,
     expires_at: new Date(now + STAFF_CODE_TTL_MS).toISOString(),
   })
@@ -313,10 +339,10 @@ async function requestCode(
   let sent = false
   try {
     if (channel === 'sms') {
-      sent = await deps.sendSms(loginPhoneDigits(staff.phone)!, staffLoginSmsText(code))
+      sent = await deps.sendSms(to, staffLoginSmsText(code))
     } else {
       const mail = staffLoginEmail(code)
-      sent = await deps.sendEmail(loginEmail(staff.email)!, mail.subject, mail.text)
+      sent = await deps.sendEmail(to, mail.subject, mail.text)
     }
   } catch {
     sent = false
@@ -327,7 +353,7 @@ async function requestCode(
     // (used) so failed sends still count toward the hourly limit. A code that
     // did arrive earlier keeps working.
     await deps.markCodeUsed(codeId, new Date(now).toISOString())
-    deps.log('request_code.send_failed', { staff: staff.id, channel })
+    deps.log('request_code.send_failed', { staff: staffId, channel })
     return { ok: false, error: 'send_failed' }
   }
 
@@ -336,7 +362,7 @@ async function requestCode(
   } catch {
     // Housekeeping only.
   }
-  deps.log('request_code.sent', { staff: staff.id, channel })
+  deps.log('request_code.sent', { staff: staffId, channel })
   return { ok: true }
 }
 
@@ -344,38 +370,15 @@ async function verifyCode(
   req: Record<string, unknown>,
   deps: StaffLoginDeps,
 ): Promise<StaffLoginResponse> {
-  const code = normalizeLoginCode(req.code)
-  if (!code) return { ok: false, error: 'wrong_code' }
+  if (!normalizeLoginCode(req.code)) return { ok: false, error: 'wrong_code' }
 
   const staff = findLoginStaff(await deps.listActiveStaff(), readWho(req))
   // Same answer as a real person with no code out.
   if (!staff) return { ok: false, error: 'expired' }
 
-  // The attempt is spent before the guess is looked at, in one statement, so
-  // a burst of guesses cannot share an attempt.
-  const usable = await deps.takeAttempt(staff.id)
-  if (!usable.length) return { ok: false, error: 'expired' }
-
-  const hash = await hashLoginCode(staff.id, code, deps.pepper)
-  let match: CodeRow | null = null
-  for (const row of usable) {
-    if (constantTimeEqual(row.code_hash, hash)) match = row
-  }
-
-  if (!match) {
-    const left = Math.max(...usable.map((r) => attemptsLeft(r.attempts)))
-    deps.log('verify_code.wrong', { staff: staff.id, attempts_left: left })
-    return left > 0
-      ? { ok: false, error: 'wrong_code', attempts_left: left }
-      : { ok: false, error: 'too_many_attempts' }
-  }
-
-  const usedAt = new Date(deps.now()).toISOString()
-  // Single use: only the request that flips used_at goes on.
-  if (!(await deps.markCodeUsed(match.id, usedAt))) {
-    return { ok: false, error: 'expired' }
-  }
-  await deps.voidCodes(staff.id, usedAt)
+  if (await deps.hasPassword?.(staff.id)) return { ok: false, error: 'use_password' }
+  const checked = await redeemCode(staff.id, req.code, deps)
+  if (!checked.ok) return checked
 
   const token = await signInToken(staff, deps)
   if (!token) {
@@ -386,6 +389,43 @@ async function verifyCode(
   return { ok: true, token_hash: token, staff: { id: staff.id, name: staff.name } }
 }
 
+/** Check a code against the ones this person has out, and spend it. */
+export async function redeemCode(
+  staffId: string,
+  raw: unknown,
+  deps: StaffLoginDeps,
+  purpose: CodePurpose = 'login',
+): Promise<{ ok: true } | CodeFailure> {
+  const code = normalizeLoginCode(raw)
+  if (!code) return { ok: false, error: 'wrong_code' }
+  // The attempt is spent before the guess is looked at, in one statement, so
+  // a burst of guesses cannot share an attempt.
+  const usable = await deps.takeAttempt(staffId)
+  if (!usable.length) return { ok: false, error: 'expired' }
+
+  const hash = await hashLoginCode(codeScope(staffId, purpose), code, deps.pepper)
+  let match: CodeRow | null = null
+  for (const row of usable) {
+    if (constantTimeEqual(row.code_hash, hash)) match = row
+  }
+
+  if (!match) {
+    const left = Math.max(...usable.map((r) => attemptsLeft(r.attempts)))
+    deps.log('verify_code.wrong', { staff: staffId, attempts_left: left })
+    return left > 0
+      ? { ok: false, error: 'wrong_code', attempts_left: left }
+      : { ok: false, error: 'too_many_attempts' }
+  }
+
+  const usedAt = new Date(deps.now()).toISOString()
+  // Single use: only the request that flips used_at goes on.
+  if (!(await deps.markCodeUsed(match.id, usedAt))) {
+    return { ok: false, error: 'expired' }
+  }
+  await deps.voidCodes(staffId, usedAt)
+  return { ok: true }
+}
+
 /**
  * A one-time token the browser swaps for a session as this staff member.
  *
@@ -394,7 +434,7 @@ async function verifyCode(
  * the address without that mark was not made here (someone signed up with the
  * address first), so it is removed and made again rather than adopted.
  */
-async function signInToken(staff: StaffRow, deps: StaffLoginDeps): Promise<string | null> {
+export async function signInToken(staff: StaffRow, deps: StaffLoginDeps): Promise<string | null> {
   const email = staffAuthEmailAddress(staff.id, deps.emailDomain)
   if (!email) {
     deps.log('verify_code.unsupported_id', { staff: staff.id })
