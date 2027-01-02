@@ -25,7 +25,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Seconds, not minutes: are the secrets there, and does Apple accept them?
+  check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node native/team/check-apple.mjs
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
   build:
+    needs: check
+    if: ${{ !cancelled() && needs.check.result != 'failure' }}
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -88,9 +107,24 @@ jobs:
           path: ${{ runner.temp }}/first-screen.png
           retention-days: 7
 
-      - name: Build the real app and send it to TestFlight
-        if: github.event_name == 'workflow_dispatch'
+      # Archived without Apple's signature, then marked with what the app may do
+      # (alerts). Signing during the archive would want an iPhone registered in
+      # the account first; the export below signs it for the store instead.
+      - name: Build the real app
         working-directory: native/team/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO archive | tail -25
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          find "$APP/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \; 2>/dev/null || true
+          codesign --force --sign - --entitlements App/App.entitlements "$APP"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q 'aps-environment'
+          test -f "$APP/ring.wav" && test -f "$APP/public/index.html"
+          echo "REAL APP READY, build $GITHUB_RUN_NUMBER"
+
+      - name: Sign it and send it to TestFlight
+        if: github.event_name == 'workflow_dispatch'
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -98,24 +132,29 @@ jobs:
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -o pipefail
-          if [ -z "$TEAM" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ] || [ -z "$KEY_P8" ]; then
-            echo "::error::The Apple secrets are not in this repo yet. They are listed at the top of this file."; exit 1
-          fi
-          KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"; printf '%s\n' "$KEY_P8" > "$KEY"
-          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            "${AUTH[@]}" archive | tail -40
-          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          node native/team/check-apple.mjs --write "$KEY"
+          plist() {
+            cat > "$RUNNER_TEMP/$1.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$1</string>
+            <key>signingStyle</key><string>automatic</string>
             <key>teamID</key><string>$TEAM</string>
-            <key>testFlightInternalTestingOnly</key><false/>
           </dict></plist>
           PLIST
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" "${AUTH[@]}" | tail -40
+            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath "$RUNNER_TEMP/$1" \
+              -exportOptionsPlist "$RUNNER_TEMP/$1.plist" -allowProvisioningUpdates \
+              -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" | tail -40
+          }
+          # Signed here first, to be sure alerts survived the signing.
+          plist export
+          mkdir "$RUNNER_TEMP/look" && unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/look"
+          codesign -d --entitlements - --xml "$RUNNER_TEMP"/look/Payload/App.app 2>/dev/null > "$RUNNER_TEMP/can.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$RUNNER_TEMP/can.plist")" = production
+          plist upload
+          echo "SENT TO TESTFLIGHT, build $GITHUB_RUN_NUMBER"
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
