@@ -16,7 +16,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
-import { alertKind, appleToken, buildMessage, phonesFor, readAnswer, readCheck, stillTrue, type AlertRequest, type Phone } from './core.ts'
+import { alertKind, appleToken, buildMessage, keyProblem, phonesFor, readAnswer, readCheck, stillTrue, type AlertRequest, type Phone } from './core.ts'
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
 const env = (k: string) => Deno.env.get(k)?.trim() ?? ''
@@ -42,22 +42,36 @@ async function check() {
   const missing = Object.entries({ APNS_KEY: key.pem, APNS_KEY_ID: key.keyId, APNS_TEAM_ID: key.teamId }).flatMap(([k, v]) => (v ? [] : [k]))
   // Names only, never values: a typo in a name shows here.
   if (missing.length) return { missing, similar: Object.keys(Deno.env.toObject()).filter((k) => /APN|APPLE|P8|ASC_|TEAM_ID|KEY_ID/i.test(k)) }
+  const shape = keyProblem(key)
+  if (shape) return { key: shape }
+  const now = Math.floor(Date.now() / 1000)
   let auth: string
   try {
-    auth = await appleToken(key, Math.floor(Date.now() / 1000))
+    auth = await appleToken(key, now)
   } catch {
     return { key: 'APNS_KEY is not a whole key' }
   }
-  const ask = async (host: string) => {
-    const res = await fetch(`https://${host}/3/device/${'0'.repeat(64)}`, {
-      method: 'POST',
-      headers: { authorization: `bearer ${auth}`, 'apns-topic': env('APNS_TOPIC') || 'com.skyiq.onflydispatch', 'apns-push-type': 'background', 'apns-priority': '5' },
-      body: '{"aps":{"content-available":1}}',
-    })
-    return readCheck(res.status, String(((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? ''))
+  // A made-up phone each time, and Apple's own hiccups asked again.
+  const ask = async (host: string, pass: string) => {
+    for (let n = 0; ; n++) {
+      const phone = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')
+      const res = await fetch(`https://${host}/3/device/${phone}`, {
+        method: 'POST',
+        headers: { authorization: `bearer ${pass}`, 'content-type': 'application/json', 'apns-topic': env('APNS_TOPIC') || 'com.skyiq.onflydispatch', 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': '0' },
+        body: '{"aps":{"alert":"Check"}}',
+      })
+      const reason = String(((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? '')
+      if (res.status >= 500 && n < 2) {
+        await new Promise((r) => setTimeout(r, 700))
+        continue
+      }
+      return readCheck(res.status, reason)
+    }
   }
-  const [store, test] = await Promise.all([ask('api.push.apple.com'), ask('api.sandbox.push.apple.com')])
-  return { store, test }
+  // The same question with a wrong key id: shows what Apple says to a stranger.
+  const wrong = await appleToken({ ...key, keyId: 'AAAAAAAAAA' }, now)
+  const [store, test, stranger] = await Promise.all([ask('api.push.apple.com', auth), ask('api.sandbox.push.apple.com', auth), ask('api.push.apple.com', wrong)])
+  return { store, test, stranger }
 }
 
 Deno.serve(async (req) => {

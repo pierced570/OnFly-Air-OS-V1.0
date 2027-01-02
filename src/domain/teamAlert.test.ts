@@ -1,6 +1,6 @@
 /** What the team's phones are told, and when they stay quiet. Made-up people. */
 import { describe, expect, it } from 'vitest'
-import { alertKind, appleToken, buildMessage, pemBytes, phonesFor, readAnswer, readCheck, stillTrue, type AlertRequest, type Phone } from '../../supabase/functions/team-alert/core'
+import { alertKind, appleToken, buildMessage, keyProblem, pemBytes, phonesFor, readAnswer, readCheck, stillTrue, type AlertRequest, type Phone } from '../../supabase/functions/team-alert/core'
 
 const R: AlertRequest = { id: 'r1', kind: 'firm', status: 'new', client_name: 'Northwind', email: 'ops@northwind.test', lane: 'KCAK→KMDW', summary: '2 skids', taken_by_name: null }
 const opts = { topic: 'com.example.app', nowS: 1000, waiting: 2 }
@@ -58,5 +58,12 @@ describe('team alert', () => {
     expect(readCheck(403, 'InvalidProviderToken')).toMatch(/does not know this key/)
     expect(readCheck(403, 'BadEnvironmentKeyInToken')).toMatch(/kind of build/)
     expect(readCheck(503, '')).toBe('503')
+  })
+
+  it('spots a value in the wrong box', () => {
+    const k = { pem: 'x', keyId: 'ABCDE12345', teamId: 'ZYXWV98765' }
+    expect(keyProblem(k)).toBeNull()
+    expect(keyProblem({ ...k, keyId: 'OnFly alerts' })).toMatch(/APNS_KEY_ID is not/)
+    expect(keyProblem({ ...k, teamId: k.keyId })).toMatch(/same value/)
   })
 })
