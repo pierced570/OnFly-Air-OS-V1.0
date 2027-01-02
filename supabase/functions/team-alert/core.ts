@@ -107,11 +107,14 @@ export function readCheck(status: number, reason: string): string {
   return `${status} ${reason}`.trim()
 }
 
-/** A value in the wrong box, said plainly. Null when they look right. */
+/** Values in the wrong box, said plainly and without showing them. Null when they look right. */
 export function keyProblem(key: { pem: string; keyId: string; teamId: string }): string | null {
-  const ten = /^[A-Z0-9]{10}$/
-  if (!ten.test(key.keyId)) return 'APNS_KEY_ID is not ten capital letters and numbers'
-  if (!ten.test(key.teamId)) return 'APNS_TEAM_ID is not ten capital letters and numbers'
-  if (key.keyId === key.teamId) return 'APNS_KEY_ID and APNS_TEAM_ID are the same value'
-  return null
+  const said = (name: string, v: string) =>
+    /^[A-Z0-9]{10}$/.test(v)
+      ? []
+      : [`${name} should be ten capital letters and numbers, and ${/BEGIN|^MIG/.test(v) ? 'looks like the key file' : /^[0-9a-f]{8}-/i.test(v) ? 'looks like the issuer id' : /\s/.test(v) ? `has spaces in it (${v.length} characters)` : /^[A-Za-z0-9]{10}$/.test(v) ? 'has small letters' : `has ${v.length} characters`}`]
+  const all = [...said('APNS_KEY_ID', key.keyId), ...said('APNS_TEAM_ID', key.teamId)]
+  if (!/^(-----BEGIN PRIVATE KEY-----)?\s*MIG/.test(key.pem)) all.push('APNS_KEY does not look like the text of a key file')
+  if (!all.length && key.keyId === key.teamId) all.push('APNS_KEY_ID and APNS_TEAM_ID are the same value')
+  return all.length ? all.join('. ') : null
 }

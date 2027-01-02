@@ -61,9 +61,10 @@ describe('team alert', () => {
   })
 
   it('spots a value in the wrong box', () => {
-    const k = { pem: 'x', keyId: 'ABCDE12345', teamId: 'ZYXWV98765' }
+    const k = { pem: '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMG', keyId: 'ABCDE12345', teamId: 'ZYXWV98765' }
     expect(keyProblem(k)).toBeNull()
-    expect(keyProblem({ ...k, keyId: 'OnFly alerts' })).toMatch(/APNS_KEY_ID is not/)
+    expect(keyProblem({ ...k, keyId: 'OnFly alerts' })).toMatch(/APNS_KEY_ID should be ten.*spaces/)
     expect(keyProblem({ ...k, teamId: k.keyId })).toMatch(/same value/)
+    expect(keyProblem({ ...k, keyId: k.pem, pem: k.keyId })).toMatch(/looks like the key file.*APNS_KEY does not look/)
   })
 })
