@@ -97,3 +97,12 @@ export async function appleToken(key: { pem: string; keyId: string; teamId: stri
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, enc.encode(`${head}.${body}`))
   return `${head}.${body}.${b64url(sig)}`
 }
+
+/** What Apple's answer about a made-up phone says of our key. */
+export function readCheck(status: number, reason: string): string {
+  if (status === 200 || reason === 'BadDeviceToken' || reason === 'DeviceTokenNotForTopic' || reason === 'Unregistered') return 'ok'
+  if (reason === 'InvalidProviderToken') return 'Apple does not know this key: the key, its id and the team id do not belong together'
+  if (reason === 'TopicDisallowed') return 'the key is not for this app'
+  if (/Environment/.test(reason)) return 'the key is not for this kind of build'
+  return `${status} ${reason}`.trim()
+}

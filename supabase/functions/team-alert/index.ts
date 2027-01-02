@@ -2,6 +2,7 @@
  * Sends one alert to the team's iPhones through Apple.
  *
  *   POST { kind: 'ring' | 'estimate' | 'taken', request_id }   with x-team-knock
+ *   POST { kind: 'check' }   does Apple accept the key? Rings nobody.
  *
  * Called only by the database (migration 0073), which proves itself with a
  * secret from the vault. Deploy with JWT verification OFF.
@@ -15,7 +16,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
-import { alertKind, appleToken, buildMessage, phonesFor, readAnswer, stillTrue, type AlertRequest, type Phone } from './core.ts'
+import { alertKind, appleToken, buildMessage, phonesFor, readAnswer, readCheck, stillTrue, type AlertRequest, type Phone } from './core.ts'
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
 const env = (k: string) => Deno.env.get(k)?.trim() ?? ''
@@ -35,6 +36,29 @@ async function send(token: string, sandbox: boolean, auth: string, msg: ReturnTy
   return readAnswer(res.status, reason)
 }
 
+/** Asks Apple about a phone that does not exist: a good key is told just that. */
+async function check() {
+  const key = { pem: env('APNS_KEY'), keyId: env('APNS_KEY_ID'), teamId: env('APNS_TEAM_ID') }
+  const missing = Object.entries({ APNS_KEY: key.pem, APNS_KEY_ID: key.keyId, APNS_TEAM_ID: key.teamId }).flatMap(([k, v]) => (v ? [] : [k]))
+  if (missing.length) return { missing }
+  let auth: string
+  try {
+    auth = await appleToken(key, Math.floor(Date.now() / 1000))
+  } catch {
+    return { key: 'APNS_KEY is not a whole key' }
+  }
+  const ask = async (host: string) => {
+    const res = await fetch(`https://${host}/3/device/${'0'.repeat(64)}`, {
+      method: 'POST',
+      headers: { authorization: `bearer ${auth}`, 'apns-topic': env('APNS_TOPIC') || 'com.skyiq.onflydispatch', 'apns-push-type': 'background', 'apns-priority': '5' },
+      body: '{"aps":{"content-available":1}}',
+    })
+    return readCheck(res.status, String(((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? ''))
+  }
+  const [store, test] = await Promise.all([ask('api.push.apple.com'), ask('api.sandbox.push.apple.com')])
+  return { store, test }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405)
   const url = env('SUPABASE_URL')
@@ -44,6 +68,7 @@ Deno.serve(async (req) => {
     if (ok !== true) return json({ error: 'not allowed' }, 401)
 
     const body = (await req.json().catch(() => ({}))) as { kind?: unknown; request_id?: unknown }
+    if (body.kind === 'check') return json(await check())
     const kind = alertKind(body.kind)
     if (!kind || typeof body.request_id !== 'string') return json({ error: 'bad request' }, 400)
 
