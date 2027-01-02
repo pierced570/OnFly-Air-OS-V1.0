@@ -40,7 +40,8 @@ async function send(token: string, sandbox: boolean, auth: string, msg: ReturnTy
 async function check() {
   const key = { pem: env('APNS_KEY'), keyId: env('APNS_KEY_ID'), teamId: env('APNS_TEAM_ID') }
   const missing = Object.entries({ APNS_KEY: key.pem, APNS_KEY_ID: key.keyId, APNS_TEAM_ID: key.teamId }).flatMap(([k, v]) => (v ? [] : [k]))
-  if (missing.length) return { missing }
+  // Names only, never values: a typo in a name shows here.
+  if (missing.length) return { missing, similar: Object.keys(Deno.env.toObject()).filter((k) => /APN|APPLE|P8|ASC_|TEAM_ID|KEY_ID/i.test(k)) }
   let auth: string
   try {
     auth = await appleToken(key, Math.floor(Date.now() / 1000))
